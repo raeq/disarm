@@ -121,6 +121,13 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
             // changes neither the line nor the cursor, and `strip_control` removes it later.
             continue;
         }
+        if ch == CR && cr {
+            // A `DEL` changes nothing (#1252), so the run of them after a `CR` is consumed
+            // here and `peek` then sees the character that decides: `abc` + `CR` + `DEL`
+            // ends its text as `abc` + `CR` does, and `CR` + `DEL` + `LF` is a `CRLF`.
+            // Consuming them is simpler than scanning ahead from every `CR` (review on #1262).
+            while chars.next_if_eq(&DEL).is_some() {}
+        }
         if ch == BS {
             // Rule 1 (#1252): the cursor moves back one cell and the cell keeps its text. A
             // terminal's backspace moves the cursor and erases nothing; what the reader sees
@@ -132,10 +139,7 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
             // would put it.
             col = col.saturating_sub(1);
         } else if (ch != CR && is_line_break(ch))
-            // The next character that is not a `DEL` decides, because a `DEL` changes
-            // nothing (#1252): `abc` + `CR` + `DEL` ends its text as `abc` + `CR` does,
-            // and `CR` + `DEL` + `LF` is a `CRLF`.
-            || (ch == CR && (!cr || chars.clone().find(|&n| n != DEL).is_none_or(|n| n == LF)))
+            || (ch == CR && (!cr || chars.peek().is_none_or(|&n| n == LF)))
         {
             // Every line break the detector knows, not only `LF`: VT, FF, NEL, LS and PS
             // start a line for `anomalies::overwriting_cr`, and treated as cells here a `CR`

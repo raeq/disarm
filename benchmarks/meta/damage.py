@@ -275,8 +275,15 @@ def occupies_cell(ch: str) -> bool:
 
 def _next_kept(text: str, i: int) -> str:
     """The character after `text[i]` that is not a ``DEL``, or ``""``: a ``DEL`` changes
-    nothing, so it does not decide whether a ``CR`` ends its line (#1252)."""
-    return next((ch for ch in text[i + 1 :] if ch != _DEL), "")
+    nothing, so it does not decide whether a ``CR`` ends its line (#1252).
+
+    An index walk, not a slice: slicing copied the rest of the text at every ``CR``, which
+    made many of them quadratic (review on #1262). The runs of ``DEL`` that two ``CR``s walk
+    are disjoint, so the walks add up to one pass."""
+    j = i + 1
+    while j < len(text) and text[j] == _DEL:
+        j += 1
+    return text[j] if j < len(text) else ""
 
 
 def resolve_deletions(text: str, *, cr: bool = False) -> str:

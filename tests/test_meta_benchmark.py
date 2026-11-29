@@ -3047,6 +3047,25 @@ def test_the_cursor_model_matches_the_core_after_a_return():
     assert r("ab\x08\x08\u200b\x08") == "\u200bab"
 
 
+def test_the_oracle_stays_linear_in_carriage_returns():
+    """Review on #1262: the CR test sliced the rest of the text to find the next
+    character that is not a DEL, a copy per CR. Four times the CRs then cost about
+    sixteen times the time; walking the index costs about four."""
+    import time
+
+    def cost(n: int) -> float:
+        text = "ab\r" * n
+        best = float("inf")
+        for _ in range(3):
+            started = time.perf_counter()
+            damage.resolve_deletions(text, cr=True)
+            best = min(best, time.perf_counter() - started)
+        return best
+
+    ratio = cost(200_000) / cost(50_000)
+    assert ratio < 8, f"4x the CRs cost {ratio:.1f}x the time"
+
+
 def test_the_oracle_matches_the_core_on_every_branch():
     """The parity the docstring promises, checked rather than asserted (#1252).
 

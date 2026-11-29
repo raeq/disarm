@@ -199,7 +199,7 @@ for text in large_dataset:
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal does — each erases the preceding cell, which is a base character with the marks, format characters and conjoining Hangul vowels and finals drawn in it. Runs first (#937). |
+| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal does — each erases the preceding cell: a base character, plus the combining marks, conjoining Hangul vowels and finals, and zero-width format characters after it, none of which moves the cursor. Runs first (#937). |
 | `resolve_cr` | `bool` | `False` | Also resolve a lone overwriting `CR`. Inert without `resolve_deletions`; see the note below. |
 | `normalize` | `str \| None` | `None` | Normalization form: `"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"` |
 | `transliterate` | `bool` | `False` | Convert to ASCII via transliteration tables |

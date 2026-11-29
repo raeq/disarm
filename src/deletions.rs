@@ -36,9 +36,11 @@ use unicode_normalization::char::is_combining_mark;
 /// syllable's cell, and canonical decomposition splits `U+AFFF` into three jamo. Read as
 /// cells, the jamo let one erase take the whole syllable from the NFC spelling and only its
 /// final from the NFD one, and `canonicalize` gave the two different text (property 3 of
-/// the `anomalies` fuzz target, through the overlay rule of #1209). The format half is disarm's own predicates rather than a general
-/// `Cf` test, and that is **narrower on purpose**: `U+0600`–`U+0605`, `U+06DD` and the
-/// Kaithi and Egyptian layout controls are `Cf` and *render*, so they do occupy a cell.
+/// the `anomalies` fuzz target, through the overlay rule of #1209).
+///
+/// The format half is disarm's own predicates rather than a general `Cf` test, and that is
+/// **narrower on purpose**: `U+0600`–`U+0605`, `U+06DD` and the Kaithi and Egyptian layout
+/// controls are `Cf` and *render*, so they do occupy a cell.
 /// [`crate::invisibles::is_other_default_ignorable`] already draws that line and
 /// explains it; reusing it means the two cannot disagree.
 fn occupies_cell(ch: char) -> bool {

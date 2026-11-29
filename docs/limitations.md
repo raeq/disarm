@@ -523,7 +523,7 @@ Two ways of hiding data in ordinary characters report nothing. A mix of NFC and 
 verdict, because canonically equivalent text always does; use `is_normalized`. Trailing spaces and
 tabs are plain ASCII, and no rule reads them. `canonicalize` removes both. A third way, two or more
 kinds of exotic space on one line, reports `compat_fold` (#1207). Only a line feed ends a line, so
-VT, FF, NEL, LS and PS do not split the kinds (#1256). One kind beside ordinary spaces
+VT, FF, a lone CR, NEL, LS and PS do not split the kinds (#1256). One kind beside ordinary spaces
 stays clean, because `Mr.` `U+2009` `Smith` is a space doing its job, so a carrier built from one
 kind reads clean too, and `canonicalize` folds it.
 

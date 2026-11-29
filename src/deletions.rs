@@ -32,13 +32,20 @@ use unicode_normalization::char::is_combining_mark;
 /// Whether `ch` advances the cursor.
 ///
 /// A combining mark joins the cell before it and a format character occupies none, so
-/// neither advances. The format half is disarm's own predicates rather than a general
-/// `Cf` test, and that is **narrower on purpose**: `U+0600`–`U+0605`, `U+06DD` and the
-/// Kaithi and Egyptian layout controls are `Cf` and *render*, so they do occupy a cell.
+/// neither advances. Nor does a conjoining Hangul vowel or final: a terminal draws it in the
+/// syllable's cell, and canonical decomposition splits `U+AFFF` into three jamo. Read as
+/// cells, the jamo let one erase take the whole syllable from the NFC spelling and only its
+/// final from the NFD one, and `canonicalize` gave the two different text (property 3 of
+/// the `anomalies` fuzz target, through the overlay rule of #1209).
+///
+/// The format half is disarm's own predicates rather than a general `Cf` test, and that is
+/// **narrower on purpose**: `U+0600`–`U+0605`, `U+06DD` and the Kaithi and Egyptian layout
+/// controls are `Cf` and *render*, so they do occupy a cell.
 /// [`crate::invisibles::is_other_default_ignorable`] already draws that line and
 /// explains it; reusing it means the two cannot disagree.
 fn occupies_cell(ch: char) -> bool {
     !(is_combining_mark(ch)
+        || matches!(ch, '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
         || crate::invisibles::is_zero_width(ch)
         || crate::invisibles::is_variation_selector(ch)
         || crate::invisibles::is_other_default_ignorable(ch)
@@ -377,6 +384,21 @@ mod tests {
             "the mark joins the e's cell"
         );
         assert_eq!(resolve("ab\u{200B}\u{8}", false), "a");
+    }
+
+    /// A conjoining Hangul vowel or final joins the syllable's cell, so one erase takes a
+    /// syllable whichever way it is spelled.
+    #[test]
+    fn a_conjoining_vowel_or_final_joins_its_syllable() {
+        for syllable in ["\u{AFFF}", "\u{1101}\u{1170}\u{11B6}", "\u{AFF0}\u{11B6}"] {
+            for erase in ["\u{8}", "\u{7F}"] {
+                let text = format!("ab{syllable}{erase}c");
+                assert_eq!(resolve(&text, false), "abc", "{text:?}");
+            }
+        }
+        // Extended-B jamo are conjoining too, and a lone vowel joins whatever is before it.
+        assert_eq!(resolve("a\u{1100}\u{D7B0}\u{8}", false), "a");
+        assert_eq!(resolve("ab\u{1161}\u{8}", false), "a");
     }
 
     /// A `Cf` that renders still occupies a cell — narrower than a blanket category test.

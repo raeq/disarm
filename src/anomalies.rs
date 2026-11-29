@@ -863,11 +863,26 @@ fn paints_over(line: &str, after: &str) -> bool {
         return false;
     }
     if painted.chars().all(|c| c == ' ') {
-        let cells = line.trim_end_matches(' ').chars().count();
+        // Cells, not code points, so a line's composed and decomposed spellings blank alike
+        // (property 3 of the `anomalies` fuzz target, which found `U+00DA` `0` reporting and
+        // `U` `U+0301` `0` not).
+        let cells = line
+            .trim_end_matches(' ')
+            .chars()
+            .filter(|&c| !takes_no_cell(c))
+            .count();
         let spaces = painted.chars().count();
         return cells > 0 && (spaces > CR_SPARED_SPACES || spaces >= cells);
     }
     true
+}
+
+/// A character a terminal draws in the cell of the one before it: a combining mark, or a
+/// conjoining Hangul vowel or final. Those are what canonical decomposition adds to a line,
+/// besides the base it splits from: `U+00DA` is `U` `U+0301`, and `U+D55C` is three jamo.
+fn takes_no_cell(c: char) -> bool {
+    unicode_normalization::char::is_combining_mark(c)
+        || matches!(c, '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
 }
 
 /// `RGI_Emoji_Flag_Sequence` of Emoji 18.0, 259 rows: one row per first letter, one bit per second.
@@ -2977,6 +2992,20 @@ mod tests {
         assert!(!has_anomalies("Power5 chip", &l)); // word + trailing literal number
         assert!(!has_anomalies("covid19 update", &l));
         assert!(!has_anomalies("on the 21st at 3pm", &l)); // ordinal + time
+    }
+
+    #[test]
+    fn a_cr_counts_cells_not_code_points() {
+        // Property 3 of the `anomalies` fuzz target: canonically equivalent lines blank alike.
+        for (composed, decomposed, reports) in [
+            ("\u{DA}0", "U\u{301}0", true),
+            ("\u{D55C}", "\u{1112}\u{1161}\u{11AB}", true),
+            ("\u{DA}ab", "U\u{301}ab", false),
+        ] {
+            let (nfc, nfd) = (format!("{composed}\r  "), format!("{decomposed}\r  "));
+            assert_eq!(overwriting_cr(&nfc).is_some(), reports, "{nfc:?}");
+            assert_eq!(overwriting_cr(&nfd).is_some(), reports, "{nfd:?}");
+        }
     }
 
     #[test]

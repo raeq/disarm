@@ -159,6 +159,12 @@ class TestOutput:
         assert ESC not in out and RLO not in out
         assert out.startswith("a\\u{1b}[2Kb\\u{202e}:1:5: ")
 
+    def test_only_line_and_paragraph_separators_are_escaped(self, check) -> None:  # type: ignore[no-untyped-def]
+        """`Zl` and `Zp` break a report line, and are escaped; a `Zs` draws as a space, and is
+        kept (review on #1261)."""
+        out = check(B, "--name", "a" + chr(0x2028) + "b" + chr(0x2003) + "c")[1]
+        assert out.startswith("a\\u{2028}b" + chr(0x2003) + "c:1:5: ")
+
     def test_json_is_ascii_and_carries_the_fingerprint(self, check) -> None:  # type: ignore[no-untyped-def]
         code, out, _ = check(B, "--json", "--name", "a.py")
         assert code == EXIT_OK

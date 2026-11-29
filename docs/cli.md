@@ -239,7 +239,7 @@ better. It replaced `disarm scan` in 0.20.0 (#1253). That command's tree walker 
 
 `--name NAME`
 :   The name the text is reported under; the default is `<stdin>`. In text output, control,
-    format, separator, private-use and surrogate characters in it are written as `\u{XXXX}`,
+    format, line and paragraph separator, private-use and surrogate characters in it are written as `\u{XXXX}`,
     as a finding's token is, so a hostile file name cannot recolour or rewrite a report line.
 
 `--json`

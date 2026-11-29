@@ -43,13 +43,15 @@ BASELINE_VERSION = 1
 #: A UTF-8 byte order mark. One at the start of a stream is its encoding mark, not its text.
 _BOM = bytes((0xEF, 0xBB, 0xBF))
 _BACKSLASH = chr(92)
-#: Categories a name is escaped for: what a terminal would act on or reorder.
+#: Categories a name is escaped for: what a terminal would act on or reorder. Line and paragraph
+#: separators (Zl, Zp) are; a space separator (Zs) is not, since it draws as a space.
 _UNPRINTABLE = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs"})
 
 
 def _escape(text: str) -> str:
-    """`text` with every control, format, separator, private-use and surrogate character
-    written as `\\u{XXXX}`, the way a finding's `reason` writes its token (P3.1)."""
+    """`text` with every control, format, line or paragraph separator, private-use and
+    surrogate character written as `\\u{XXXX}`, the way a finding's `reason` writes its token
+    (P3.1). A space separator is kept: it draws as a space."""
     return "".join(
         f"{_BACKSLASH}u{{{ord(c):x}}}" if unicodedata.category(c) in _UNPRINTABLE else c
         for c in text

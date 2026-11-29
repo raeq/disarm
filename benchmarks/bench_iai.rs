@@ -20,12 +20,14 @@
 //! (the macros emit the harness; Valgrind is invoked at run time, not build time).
 #![allow(missing_docs)]
 
+use std::collections::HashSet;
 use std::hint::black_box;
 
 use disarm::api::strip_log_injection;
 use disarm::api::{canonicalize, canonicalize_strict, ml_normalize, search_key, strip_obfuscation};
 use disarm::api::{escape_html, percent_encode, UrlComponent};
 use disarm::api::{find_confusables, is_confusable, normalize_confusables, skeleton_key};
+use disarm::api::{has_anomalies, inspect_anomalies};
 use disarm::api::{normalize, DigitPolicy, NormalizationForm, TargetScript};
 use disarm::api::{try_slugify, SlugConfig};
 use disarm::api::{OnUnknown, Transliterate};
@@ -213,6 +215,40 @@ fn skeleton_key_doc(text: String) -> usize {
 
 // The list syntax (`,` and `[...]`) is the one gungraun's docs use since 0.17.1, and the
 // one rustfmt can format; the `;` form these groups were written in still parses.
+/// `unit` after `prefix`, repeated to 16 KB: the shapes #1246 made linear.
+fn detector_shape(prefix: &str, unit: &str) -> String {
+    let mut text = prefix.to_owned();
+    while text.len() < 16 * 1024 {
+        text.push_str(unit);
+    }
+    text
+}
+
+// The four detector rules #1246 made linear, one shape each, at 16 KB. Each was quadratic, so
+// a rule that turns quadratic again moves estimated cycles by about a hundred times on the
+// push run that measures `main`, far past the 5% bound. 16 KB and not more, so that a
+// regressed bench still finishes under callgrind.
+#[library_benchmark]
+#[bench::zero_width(detector_shape("", "\u{200B}"))]
+#[bench::emoji_zwj(detector_shape("", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"))]
+#[bench::chinese_prose(detector_shape(
+    "",
+    "\u{6211}\u{4EEC}\u{53BB}\u{516C}\u{56ED}\u{FF0C}\u{5929}\u{6C14}\u{FF01}"
+))]
+#[bench::enclosing_marks(detector_shape("a", "\u{20DD}"))]
+fn has_anomalies_doc(text: String) -> bool {
+    black_box(has_anomalies(black_box(&text), &HashSet::new()))
+}
+
+// The order of the decodes, which only `inspect_anomalies` builds (#1246).
+#[library_benchmark]
+#[bench::tag_payloads(detector_shape("", "\u{E0041} "))]
+fn inspect_anomalies_doc(text: String) -> usize {
+    black_box(inspect_anomalies(black_box(&text), &HashSet::new()))
+        .findings
+        .len()
+}
+
 library_benchmark_group!(
     name = perf_gate,
     // Cache simulation on → gungraun reports Estimated Cycles, the gated metric (V10).
@@ -246,4 +282,11 @@ library_benchmark_group!(
     ]
 );
 
-main!(library_benchmark_groups = [perf_gate, entry_points]);
+// The detector, gated on estimated cycles like every other group (#1246).
+library_benchmark_group!(
+    name = detector,
+    config = LibraryBenchmarkConfig::default().tool(Callgrind::with_args(["--cache-sim=yes"])),
+    benchmarks = [has_anomalies_doc, inspect_anomalies_doc]
+);
+
+main!(library_benchmark_groups = [perf_gate, entry_points, detector]);

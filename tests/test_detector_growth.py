@@ -1,23 +1,14 @@
-"""The detector's cost grows with its input, not with the square of it (#1246).
+"""What the four rules #1246 made linear still report, and in what order.
 
-`src/limits.rs` tells callers that every operation is linear (#80), and THREAT_MODEL.md
-counts super-linear blowup on some input as a vulnerability. The linear-time tests in
-`tests/test_cve_vectors.py` covered only `normalize`. Four rules in the detector rescanned
-their context once per character, or inserted at the front of a vector once per payload, so
-four times the input cost sixteen times the time: 32,000 U+200B took 12 s in `has_anomalies`.
-
-Each shape below is one of those four rules, at the size where it was measured. The bound
-is the one `test_cost_is_linear_in_input_length` uses: under 8x for 4x the input, loose
-enough for shared CI hardware and far below the 15x to 16x the quadratic rules produced.
+The growth itself is held by `tests/test_growth_census.py`, which probes every public
+function on every shape these rules broke, with a probe cheap enough to stay in the suite.
+This file pins that the fixes changed the cost and nothing else.
 
 The inputs are spelled with `chr` so this file holds no invisible character of its own,
 which `tests/test_tree_invisible_characters.py` forbids.
 """
 
 from __future__ import annotations
-
-import time
-from collections.abc import Callable
 
 import pytest
 
@@ -33,37 +24,6 @@ ZH = "".join(
 ENCLOSING_CIRCLE = chr(0x20DD)
 #: One two-letter tag payload, then a space: `x` + TAG LATIN CAPITAL A + B.
 TAGS = "x" + chr(0xE0041) + chr(0xE0042) + " "
-
-#: (name, function, prefix, repeating unit, n). Each `n` is where the rule was measured.
-SHAPES = [
-    ("invisible run", disarm.has_anomalies, "", ZWSP, 2000),
-    ("digit and invisible", disarm.has_anomalies, "", "1" + ZWSP, 2000),
-    ("emoji ZWJ sequence", disarm.has_anomalies, "", FAMILY, 500),
-    ("Chinese prose", disarm.has_anomalies, "", ZH, 250),
-    ("enclosing marks", disarm.has_anomalies, "a", ENCLOSING_CIRCLE, 5000),
-    ("smuggled payloads", disarm.inspect_anomalies, "", TAGS, 2500),
-]
-
-
-def _cost(f: Callable[[str], object], text: str) -> float:
-    best = float("inf")
-    for _ in range(5):
-        start = time.perf_counter()
-        f(text)
-        best = min(best, time.perf_counter() - start)
-    return best
-
-
-@pytest.mark.parametrize(
-    ("f", "prefix", "unit", "n"),
-    [pytest.param(f, prefix, unit, n, id=name) for name, f, prefix, unit, n in SHAPES],
-)
-def test_cost_is_linear_in_input_length(
-    f: Callable[[str], object], prefix: str, unit: str, n: int
-) -> None:
-    small = _cost(f, prefix + unit * n)
-    large = _cost(f, prefix + unit * (4 * n))
-    assert large < small * 8, f"4x input cost {large / small:.1f}x time"
 
 
 @pytest.mark.parametrize(

@@ -59,6 +59,28 @@ regenerated header. Source-level assertions would not have caught either defect.
 `gen_confusables.py` can silently *remove* rows, and a passing suite does not prove it
 did not — that is how an over-broad filter deleted `Ç → C` during #593.
 
+### The growth census
+
+`src/limits.rs` tells callers that every operation is linear in its input (#80). Four detector
+rules broke that for years while the suite was green, because only `normalize` had a growth test
+(#1246). Three files now hold the claim, and together they take under two seconds of one worker:
+
+- `tests/test_growth_census.py` probes every callable in `disarm.__all__`, every profile from
+  `list_profiles()` and `disarm scan`'s line and column lookup, on twenty input shapes, plus a run of
+  every character in `fuzz/seeds/` and every seed with its spaces removed. One call on the large
+  input is compared with sixteen calls on an input a sixteenth its size, timed with
+  `time.thread_time` so other xdist workers do not move it. Linear work reads about 1x, quadratic
+  work about 16x, and the bound is 4x.
+- `tests/detector_growth.rs` repeats the probe in Rust over `api::has_anomalies` and
+  `api::inspect_anomalies`.
+- `tests/test_no_front_insert.py` fails on a new `.insert(0, ..)` in `src/`.
+
+The census is read from the public API, not written out. A new function that takes one text is
+probed with no edit. One that takes more fails `test_every_public_function_is_probed_or_exempt`
+until it has a `CALLS` entry, saying how to call it, or an `EXEMPT` entry, saying why it is not
+probed. The iai gate has detector rows too, at 16 KB, so every push to `main` measures them in
+instructions.
+
 ### The iai estimated-cycles gate
 
 `benchmarks/bench_iai.rs` runs each benchmark once under Valgrind's Callgrind and counts

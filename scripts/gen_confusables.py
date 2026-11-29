@@ -1028,6 +1028,25 @@ def generate_mappings(
         # can add a missing fold or re-point an existing one.
         for cp, target in (supplement or {}).items():
             merged[cp] = target
+        # #1236: no ASCII source. TR39 lists three printable ones, `"` -> `''`, the backtick
+        # -> `'` and `|` -> `l`, and every text surface applied them: 0 of the 13 pure-ASCII
+        # JSON files in this repository parsed after `canonicalize`. UTS #39 section 6.1 says
+        # a skeleton "should definitely not be used as a normalization", and disarm already
+        # held that line for every other ASCII row (`m` -> `rn`, the `I`/`l`/`1` and `O`/`0`
+        # merges). The three fold in `skeleton_key` only, through `prototype_fold_into`.
+        # The non-latin tables keep their ASCII rows: folding ASCII into the target script
+        # is what `target_script=` asks for.
+        for cp in [cp for cp in merged if cp < 0x80]:
+            del merged[cp]
+        # A source canonically equivalent to one ASCII character answers as that character
+        # does, which with the rows above gone is itself. U+1FEF GREEK VARIA is U+0060 under
+        # NFD and folded to `'` while the backtick did; kept, its row would give two
+        # canonically equivalent spellings two answers. U+037E and U+212A already fold to
+        # their equivalents `;` and `K`, so only U+1FEF moves.
+        for cp in list(merged):
+            nfd = ucd_nfd(cp)
+            if len(nfd) == 1 and nfd.isascii():
+                merged[cp] = nfd
         return list(merged.items())
 
     # For non-Latin: also invert equivalence classes

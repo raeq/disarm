@@ -82,7 +82,6 @@ REPORTS = {
     "every other letter": "".join(
         letter + (SHY + STRIKE if i % 2 == 0 else "") for i, letter in enumerate("password")
     ),
-    "pipe": _fill("password", "|"),
     "degree celsius": _fill("password", chr(0x2103)),
     "kangxi one": _fill("password", chr(0x2F00)),
     "circled ideograph": _fill("password", chr(0x3280)),
@@ -92,6 +91,9 @@ STAYS_CLEAN = {
     "digit": _fill("password", "1"),
     "star": _fill("password", chr(0x2605)),
     "equals": _fill("password", "="),
+    # Reported while the latin table folded `|` to `l`, which put a letter under each strike
+    # in the canonical form. `|` keys as itself since #1236, so it is `=`'s case.
+    "pipe": _fill("password", "|"),
     "unassigned": _fill("password", chr(0x378)),
     "two negations": "x=" + SLASH + "y=" + SLASH + "z",
     "one negation": "a=" + SLASH + "b",
@@ -140,7 +142,7 @@ def test_the_other_mark_rules_hold_on_the_same_fillers(filler: str) -> None:
 
 
 def test_a_finding_from_the_canonical_form_points_at_the_first_mark_in_the_input() -> None:
-    text = _fill("password", "|")
+    text = _fill("password", chr(0x2103))
     zalgo = [f for f in disarm.inspect_anomalies(text).findings if f.kind == "zalgo"]
     assert len(zalgo) == 1
     assert zalgo[0].token == STRIKE

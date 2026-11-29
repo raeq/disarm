@@ -240,7 +240,7 @@ const MIN_WHOLLY_CONFUSABLE: usize = 4;
 /// script" and "Latin letters wearing a disguise":
 ///
 /// 1. every non-space character folds to an ASCII **letter**, which also rules out any
-///    ASCII letter, since none of the table's three ASCII sources (#725) is one,
+///    ASCII letter, since the latin table has no ASCII source (#1236),
 /// 2. at least [`MIN_WHOLLY_CONFUSABLE`] of them,
 /// 3. the token's script is Latin, or it has none at all,
 /// 4. and it is not wholly drawn from a block where a whole token is ordinary text.
@@ -258,9 +258,9 @@ fn is_wholly_confusable_word(part: &str) -> bool {
     if core.len() < MIN_WHOLLY_CONFUSABLE {
         return false;
     }
-    // No explicit "contains no ASCII letter" check: the table has three ASCII sources
-    // (#725) and none is a letter, so an ASCII letter fails the fold test below and the
-    // check would be redundant. Mutation testing is what showed that — deleting it left
+    // No explicit "contains no ASCII letter" check: the latin table has no ASCII source
+    // (#1236), so an ASCII letter fails the fold test below and the check would be
+    // redundant. Mutation testing is what showed that — deleting it left
     // every test passing, which is the only honest reason to know.
     let folds_to_letter = |c: char| {
         crate::tables::lookup_confusable(c, "latin")

@@ -12,20 +12,19 @@
 use crate::tables;
 /// Whether a *detection* should ignore `ch` because it is printable ASCII (#957).
 ///
-/// `"` (U+0022), `` ` `` (U+0060) and `|` (U+007C) are TR39 confusable **sources**: the
-/// bundled table folds them to `''`, `'` and `l`. That is correct for the fold and
-/// deliberate — #725 records the three rows and which surfaces apply them — but it made
-/// `is_confusable` return `true` for any quoted sentence or JSON document. Measured over
-/// this repository's own prose: 588 of 1,342 pure-ASCII lines.
+/// `"` (U+0022), `` ` `` (U+0060) and `|` (U+007C) are TR39 confusable **sources**, and
+/// the latin table folded them to `''`, `'` and `l` until #1236 moved them to
+/// `skeleton_key`. While it did, `is_confusable` returned `true` for any quoted sentence or
+/// JSON document. Measured over this repository's own prose: 588 of 1,342 pure-ASCII lines.
 ///
-/// So the rows stay in the fold and stop counting as detections. The rule is the whole
-/// printable range rather than those three code points, so a row added to the table later
-/// cannot quietly turn ordinary punctuation into a detection; `printable_ascii_is_not_a_detection`
-/// in the tests below sweeps U+0021–U+007E to hold that.
+/// The rule is the whole printable range rather than those three code points, so a row added
+/// to a table later cannot quietly turn ordinary punctuation into a detection;
+/// `printable_ascii_is_not_a_detection` in the tests below sweeps U+0021–U+007E to hold that.
+/// The cyrillic, hebrew and arabic tables still map ASCII sources, and the rule keeps those
+/// out of the detectors too.
 ///
 /// **This is not the ASCII fast path #252 O6.1 rejected.** That one would have skipped
-/// ASCII in `normalize_confusables`, where it is wrong precisely because the fold does
-/// rewrite these three. The fold is untouched here.
+/// ASCII in `normalize_confusables`, which the non-latin targets still rewrite.
 ///
 /// Tested before the table probe rather than after, so ASCII text — the common case for a
 /// screen — pays a range check instead of a PHF lookup per character.
@@ -536,9 +535,9 @@ pub(crate) fn normalize_confusables_into(
 
     // Resolve the confusables map once (#236 / #233 review item) instead of
     // re-dispatching `target_script` for every character. `validate_target_script`
-    // above guarantees `Some`. There is deliberately no ASCII fast path: the
-    // latin table maps ASCII source code points (U+007C `|`→`l`, U+0022 `"`→`''`,
-    // U+0060 `` ` ``→`'`), so ASCII input is not identity even for `target="latin"`.
+    // above guarantees `Some`. There is no ASCII fast path: the cyrillic, hebrew and
+    // arabic tables map ASCII sources, so ASCII input is not identity for them. The latin
+    // table has held none since #1236.
     let map = tables::resolve_confusable_map(target_script);
 
     // The policy is applied here rather than assumed (#646 §2). Until this took a
@@ -754,18 +753,18 @@ mod tests {
         }
     }
 
-    /// Both halves. #725 keeps the three rows in the fold; #957 stops them being
-    /// detections. Asserting only the second would pass if the rows had been deleted,
-    /// which is the fix #957 explicitly did not ask for.
+    /// Both halves. #1236 took the three rows out of the text fold and gave them to the
+    /// skeleton; #957 already kept them out of the detectors. Asserting only the text half
+    /// would pass if the rows had been dropped everywhere, which #1236 did not ask for.
     #[test]
-    fn the_fold_still_rewrites_what_the_detector_ignores() {
+    fn the_three_rows_fold_in_the_skeleton_and_nowhere_else() {
         for (source, folded) in [('|', "l"), ('"', "''"), ('`', "'")] {
             let s = source.to_string();
-            assert_eq!(
-                normalize_confusables(&s, "latin", "numeric").unwrap(),
-                folded
-            );
+            assert_eq!(normalize_confusables(&s, "latin", "numeric").unwrap(), s);
             assert!(!is_confusable(&s, "latin").unwrap());
+            let mut out = String::new();
+            assert!(prototype_fold_into(&s, DigitPolicy::Numeric, &mut out));
+            assert_eq!(out, folded);
         }
     }
 
@@ -1326,7 +1325,7 @@ mod tests {
             /// yields the same result as applying it once. It holds because the
             /// fold iterates to a fixed point (#522), not because of the table's
             /// shape: 35 Latin rows map to a non-ASCII value (U+0101 to U+00E3),
-            /// and three ASCII characters are sources themselves (#725). The Lean
+            /// and the non-latin tables hold ASCII sources. The Lean
             /// model in `formal/lean/Confusables` proves idempotence from
             /// convergence alone.
             #[test]
@@ -1388,6 +1387,13 @@ mod tests {
 /// This applies that last step, for the one caller that wants it: a key whose only job is
 /// to make two confusable identifiers collide, and whose output is never displayed.
 ///
+/// TR39's three printable ASCII rows live here for the same reason (#1236): `"` to `''`,
+/// the backtick to `'`, and `|` to `l`. The latin table carried them until 0.20.0, and
+/// every text surface applied them, so 0 of the 13 pure-ASCII JSON files in the repository
+/// parsed after `canonicalize` and `<|im_end|>` reached a model as `<lim_endl>`. UTS #39
+/// section 6.1: a skeleton "should definitely not be used as a normalization". None of the
+/// three has case, so the rule below does not constrain them.
+///
 /// **It must run on cased text.** Applied before a case fold the letter half costs six
 /// collision groups in the 235,976 entries of `/usr/share/dict/words`; applied after, when
 /// `I ≡ l` has become `i ≡ l`, it costs 264 — `boiling`/`bolling`, `doit`/`dolt`,
@@ -1401,22 +1407,25 @@ mod tests {
 pub(crate) fn prototype_fold_into(input: &str, digits: DigitPolicy, out: &mut String) -> bool {
     let fold_digits = matches!(digits, DigitPolicy::Tr39);
     // Nothing here is multi-byte, so a scan for the sources is exact and cheap.
-    let hit = input
-        .bytes()
-        .any(|b| b == b'I' || (fold_digits && (b == b'1' || b == b'0')));
+    let hit = input.bytes().any(|b| {
+        matches!(b, b'I' | b'"' | b'`' | b'|') || (fold_digits && (b == b'1' || b == b'0'))
+    });
     if !hit {
         return false;
     }
     out.clear();
     out.reserve(input.len());
     for c in input.chars() {
-        out.push(match c {
-            // TR39's prototype for the I-family is `l`, not `I`.
-            'I' => 'l',
-            '1' if fold_digits => 'l',
-            '0' if fold_digits => 'O',
-            other => other,
-        });
+        match c {
+            // TR39's prototype for the I-family is `l`, not `I`, and `|` is in that class.
+            'I' | '|' => out.push('l'),
+            '1' if fold_digits => out.push('l'),
+            '0' if fold_digits => out.push('O'),
+            // Two apostrophes, as TR39 writes the prototype.
+            '"' => out.push_str("''"),
+            '`' => out.push('\''),
+            other => out.push(other),
+        }
     }
     true
 }
@@ -1478,6 +1487,44 @@ mod prototype_fold_tests {
     fn lowercase_o_is_left_alone() {
         assert_eq!(fold("book", DigitPolicy::Tr39), "book");
         assert_eq!(fold("BOOK", DigitPolicy::Tr39), "BOOK");
+    }
+
+    /// TR39's three printable ASCII rows fold here, for the skeleton, and under every digit
+    /// policy, since none of the three is a digit (#1236).
+    #[test]
+    fn the_three_ascii_rows_fold_here() {
+        for policy in [
+            DigitPolicy::Numeric,
+            DigitPolicy::Preserve,
+            DigitPolicy::Tr39,
+        ] {
+            assert_eq!(fold(r#"{"q": "a | b"}"#, policy), "{''q'': ''a l b''}");
+            assert_eq!(fold("`x`", policy), "'x'");
+            assert_eq!(fold("paypa|", policy), "paypal");
+        }
+        let mut out = String::new();
+        for s in ["a|b", "a\"b", "a`b"] {
+            assert!(
+                prototype_fold_into(s, DigitPolicy::Numeric, &mut out),
+                "{s}"
+            );
+        }
+    }
+
+    /// And the latin table holds no ASCII source, so no text surface rewrites printable
+    /// ASCII: 0 of the 13 pure-ASCII JSON files in the repository parsed after
+    /// `canonicalize` while it held the three (#1236).
+    #[test]
+    fn the_latin_table_has_no_ascii_source() {
+        let rewritten: Vec<char> = (0u8..0x80)
+            .filter(|&b| crate::tables::is_ascii_confusable_latin(b))
+            .map(char::from)
+            .collect();
+        assert!(rewritten.is_empty(), "{rewritten:?}");
+        for c in (0u8..0x80).map(char::from) {
+            let s = format!("x{c}y");
+            assert_eq!(normalize_confusables(&s, "latin", "numeric").unwrap(), s);
+        }
     }
 
     /// Non-ASCII passes through untouched — the confusables fold ran before this.

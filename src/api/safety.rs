@@ -315,15 +315,17 @@ pub struct UnmappedConfusable {
 /// the table's actual behaviour. Allocates on every call — it is an introspection
 /// entry point, not a hot path; hoist it if you need it per-request.
 ///
-/// # The set includes five ASCII characters
-/// For [`TargetScript::Latin`] the residue contains `%`, `0`, `1`, `I` and `m`. That
-/// is not a bug and not an oversight. TR39 is a *skeleton* transform: it reduces `m`
-/// to `rn`, `I` and `1` to `l`, and `0` to `O`, so those five are sources in the
-/// upstream file. disarm does not apply those rows, because folding a legitimate ASCII
-/// `m` to `rn` corrupts prose — see the digit-policy and contraction issues.
+/// # The set includes eight ASCII characters
+/// For [`TargetScript::Latin`] the residue contains `"`, `%`, `0`, `1`, `I`, `` ` ``, `m`
+/// and `|`. That is not a bug and not an oversight. TR39 is a *skeleton* transform: it
+/// reduces `m` to `rn`, `I`, `1` and `|` to `l`, `0` to `O`, `"` to `''` and `` ` `` to
+/// `'`, so those eight are sources in the upstream file. disarm's table does not apply
+/// those rows, because folding a legitimate ASCII `m` to `rn` corrupts prose and folding
+/// `"` to `''` breaks every JSON document (#1236); `skeleton_key` applies all of them but
+/// `m` and `%`, the digits under the `tr39` policy.
 ///
 /// The consequence is that a per-input scan over ordinary English **will** report the
-/// letter `m`. Nothing here filters it out: this API answers "what does the table not
+/// letter `m` and any quotation. Nothing here filters it out: this API answers "what does the table not
 /// fold", and a coverage report that quietly drops rows reads as coverage it does not
 /// have. Filter on your own threat model at the call site.
 #[must_use]

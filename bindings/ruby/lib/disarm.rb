@@ -482,9 +482,10 @@ module Disarm
     # `list_scripts` and avoiding a `require "set"` in the gem entrypoint.
     #
     # Read as exposure, not as a score — this is where an adaptive attacker goes once
-    # the mapped sources stop working. It includes five ASCII characters ("%", "0",
-    # "1", "I", "m"): TR39 is a skeleton transform, and disarm deliberately does not
-    # apply those rows because folding a legitimate "m" to "rn" corrupts prose.
+    # the mapped sources stop working. It includes eight ASCII characters ('"', "%",
+    # "0", "1", "I", "`", "m", "|"): TR39 is a skeleton transform, and disarm's table
+    # deliberately does not apply those rows because folding a legitimate "m" to "rn"
+    # corrupts prose and folding '"' to "''" breaks every JSON document (#1236).
     def unmapped_confusables(target: :latin)
       translate_errors { _unmapped_confusables(target.to_s) }
     end

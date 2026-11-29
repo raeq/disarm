@@ -913,9 +913,10 @@ fn disarm_sanitize_filename(
 /// Every upstream confusable source the bundled `target` table does not fold, as a
 /// JSON array of single-character strings. Free with [`disarm_string_free`].
 ///
-/// Read as exposure, not as a score. The set includes five ASCII characters
-/// (`%`, `0`, `1`, `I`, `m`): TR39 is a skeleton transform, and disarm deliberately
-/// does not apply those rows because folding a legitimate `m` to `rn` corrupts prose.
+/// Read as exposure, not as a score. The set includes eight ASCII characters
+/// (`"`, `%`, `0`, `1`, `I`, `` ` ``, `m`, `|`): TR39 is a skeleton transform, and
+/// disarm's table deliberately does not apply those rows because folding a legitimate
+/// `m` to `rn` corrupts prose and folding `"` to `''` breaks every JSON document (#1236).
 #[ffi_export]
 fn disarm_unmapped_confusables(target: char_p::Ref<'_>) -> DisarmResult {
     match arg(target).parse::<api::TargetScript>() {

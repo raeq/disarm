@@ -19,10 +19,10 @@ use disarm::api::{self, DigitPolicy, TargetScript};
 /// fold can expose a composition and vice versa. U+0327 is the one from #586.
 const MARKS: &[char] = ['\u{0300}', '\u{0301}', '\u{0308}', '\u{0327}'].as_slice();
 
-/// The whole BMP, surrogates excluded. ASCII is deliberately **in**: the Latin table
-/// maps ASCII sources (`|`→`l`, `"`→`\'\'`, `` ` ``→`\'`), so an ASCII base is not
-/// identity even for the Latin target, and an ASCII base carrying a composing mark is
-/// exactly the shape this file exists to check.
+/// The whole BMP, surrogates excluded. ASCII is deliberately **in**: the Cyrillic table
+/// maps ASCII sources (`a`→`а`), so an ASCII base is not identity for that target, and an
+/// ASCII base carrying a composing mark is exactly the shape this file exists to check.
+/// The Latin table has held no ASCII source since #1236.
 fn bmp_bases() -> impl Iterator<Item = char> {
     (0x0000_u32..=0xFFFF)
         .filter(|cp| !(0xD800..=0xDFFF).contains(cp))

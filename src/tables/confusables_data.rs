@@ -4,7 +4,7 @@
 //! release is not restated here — [`CONFUSABLES_VERSION`] carries it, parsed from the
 //! TSV header by build.rs so there is exactly one place it can be wrong (#560).
 //!
-//! Contains 2,356 non-Latin → Latin mappings and 1,352 non-Cyrillic →
+//! Contains 2,353 non-Latin → Latin mappings and 1,352 non-Cyrillic →
 //! Cyrillic mappings. Uses compile-time perfect hash maps (`phf`) for O(1)
 //! lookups. Covers Cyrillic, Greek, Armenian, Georgian, CJK compatibility,
 //! mathematical symbols, fullwidth forms, and other confusable characters.
@@ -99,10 +99,10 @@ pub fn lookup(ch: char, target_script: &str) -> Option<&'static str> {
 /// (#236 / #233 review item) and probe the resolved map directly. Returns
 /// `None` for an unknown script.
 ///
-/// Note: there is intentionally **no** ASCII fast path built on top of this —
-/// the latin table maps ASCII source code points (e.g. U+007C `|`→`l`,
-/// U+0022 `"`→`''`, U+0060 `` ` ``→`'`), so ASCII input is *not* identity even
-/// for `target="latin"`.
+/// Note: there is **no** ASCII fast path built on top of this. The cyrillic, hebrew and
+/// arabic tables map ASCII sources, because folding ASCII into the target script is what
+/// they are for, so ASCII input is *not* identity for them. The latin table has held no
+/// ASCII source since #1236, which moved `|`, `"` and the backtick to `skeleton_key`.
 #[inline]
 pub fn resolve_map(target_script: &str) -> Option<ConfusableMap> {
     let (map, bmp) = match target_script {
@@ -121,7 +121,7 @@ pub fn resolve_map(target_script: &str) -> Option<ConfusableMap> {
 ///
 /// Almost every character a fold or a check reads is not a key, and the bitmap answers
 /// that with one bit where the map would hash the character first: `normalize_confusables`
-/// on ASCII text spent 170 instructions a byte probing a map that holds three ASCII keys.
+/// on ASCII text spent 170 instructions a byte probing a map that held three ASCII keys.
 /// [`get`](Self::get) and [`contains_key`](Self::contains_key) consult it; everything else
 /// is the map's own, through `Deref`. Both are generated from the same rows by build.rs,
 /// and `tests::key_bitmaps_match_the_maps` holds them equal over the BMP.

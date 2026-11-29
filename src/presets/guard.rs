@@ -41,6 +41,10 @@ pub(super) struct Actionable {
     /// policy is a runtime value, so `0` and `1` count as actionable under every policy.
     /// Under `Numeric` that costs a pass on text the fold would not change, which is a
     /// wasted pass and never a wrong answer.
+    ///
+    /// `"`, the backtick and `|` joined it in #1236, when they left the latin table for the
+    /// prototype fold: the table's byte set no longer names them, so without them here
+    /// `skeleton_key("paypa|")` skipped the pipeline and stopped colliding with `paypal`.
     pub(super) prototype: bool,
 }
 
@@ -387,9 +391,9 @@ fn scan_ascii_run(
         if mask.confusables && crate::tables::is_ascii_confusable_latin(b) {
             return None;
         }
-        // `I` is covered by `fold_case` wherever both are set; `0` and `1` are
-        // covered by nothing else. See the `prototype` field.
-        if mask.prototype && matches!(b, b'I' | b'0' | b'1') {
+        // `I` is covered by `fold_case` wherever both are set; `0`, `1`, `"`, the
+        // backtick and `|` are covered by nothing else. See the `prototype` field.
+        if mask.prototype && matches!(b, b'I' | b'0' | b'1' | b'"' | b'`' | b'|') {
             return None;
         }
         // ── ASCII whitespace `collapse_whitespace` would fold ⇒ note, keep

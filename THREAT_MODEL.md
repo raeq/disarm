@@ -335,11 +335,13 @@ behavior, not a vulnerability:
   gives assurance the library cannot keep, which is worse than none. Encode at prompt
   assembly, with the vocabulary that owns the template.
 
-  **The fold's effect here is an artefact, not a control.** `canonicalize` leaves 11 of 26
-  delimiters across six families intact, and the split is not a policy: TR39 row `U+007C`
-  folds `|` to `l`, so `<|im_end|>` becomes `<lim_endl>` and the four families that use a
-  pipe are mangled, while `<start_of_turn>` and `[INST]` pass through whole. Do not build on
-  it. `collapse_whitespace` is a second, quieter rewrite of template syntax: Llama 3's
+  **The fold's effect here was an artefact, not a control.** While the latin table folded
+  `|` to `l`, `canonicalize` left 11 of 26 delimiters across six families intact: `<|im_end|>`
+  became `<lim_endl>` and the four families that use a pipe were mangled, while
+  `<start_of_turn>` and `[INST]` passed through whole. #1236 moved that row to `skeleton_key`,
+  and `canonicalize` leaves all 26 intact; `llm_guardrail` leaves 20, because it folds case,
+  so `[INST]` and `<|User|>` arrive lowercased. Neither is a control, and neither was the
+  old split. `collapse_whitespace` is a second, quieter rewrite of template syntax: Llama 3's
   `<|start_header_id|>system<|end_header_id|>\n\n` loses a structural newline (#742).
 - **Metacharacter unmasking via NFKC (important).** NFKC normalization — step 1 of
   `canonicalize` and `canonicalize_strict` — maps fullwidth and compatibility lookalikes

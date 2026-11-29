@@ -472,12 +472,14 @@ removes it unconditionally — but if your source *embeds* ZWJ-joined text in li
 literal changes and the file still parses, so nothing will tell you. Compare before and
 after if that describes your corpus.
 
-**The confusable fold cannot run on code, and that is the design rather than an omission.**
-Exactly three ASCII code points are TR39 confusable sources: `"` folds to two apostrophes,
-the backtick folds to one, and `|` folds to `l`. All three are load-bearing syntax, so
-`normalize_confusables` — the primitive [adversarial defense](../security/adversarial-defense.md)
-describes as costing "nothing beyond the fold" — breaks 287 of 287 Python files in this
-repository while preserving every line.
+**The confusable fold leaves ASCII alone, and code still needs its own profile.** Three ASCII
+code points are TR39 confusable sources: `"` folds to two apostrophes, the backtick to one,
+and `|` to `l`. All three are load-bearing syntax, and until #1236 the latin table applied
+them, so `normalize_confusables` — the primitive
+[adversarial defense](../security/adversarial-defense.md) describes as costing "nothing
+beyond the fold" — broke 287 of 287 Python files in this repository while preserving every
+line. They fold in `skeleton_key` only since. The fold still rewrites a non-ASCII homoglyph
+inside a string literal or an identifier, which changes what the code means.
 
 So the homoglyph class is **reported, not rewritten**:
 

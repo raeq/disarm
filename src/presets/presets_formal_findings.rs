@@ -22,12 +22,13 @@ fn catalog(text: &str, policy: DigitPolicy) -> String {
 /// Finding 2. Under `tr39` or `preserve` the only fold `search_key` and `sort_key` have
 /// is the pre-fold on the raw text, and `FoldCase` and `Transliterate` make sources
 /// after it: U+A760 has no row and folds to U+A761, which does; U+01C1 transliterates
-/// to `||`; under `tr39`, U+0100 folds to U+0101, whose row is U+00E3.
+/// to `||`, which keyed as `ll` until #1236 took `|` out of the latin table and keys as
+/// itself since; under `tr39`, U+0100 folds to U+0101, whose row is U+00E3.
 #[test]
 fn the_policy_keys_are_fixed_points_on_the_lean_witnesses() {
     for policy in POLICIES {
         assert_eq!(search("\u{A760}", policy), "w", "{policy:?}");
-        assert_eq!(search("\u{01C1}", policy), "ll", "{policy:?}");
+        assert_eq!(search("\u{01C1}", policy), "||", "{policy:?}");
         assert_eq!(sort("\u{A760}", policy), "w", "{policy:?}");
         assert_eq!(sort("\u{0100}", policy), "\u{E3}", "{policy:?}");
         for input in ["\u{A760}", "\u{01C1}", "\u{0100}", "|\"`", "x\u{A760}y"] {

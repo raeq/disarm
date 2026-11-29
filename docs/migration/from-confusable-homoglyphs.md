@@ -120,6 +120,6 @@ assert disarm.find_unmapped_confusables("p\u0430ypal") == []
 ```
 
 Most of that set is out of scope rather than missing (a source folding to a non-Latin
-target does not belong in a to-Latin table), and it includes five ASCII characters
+target does not belong in a to-Latin table), and it includes eight ASCII characters
 because TR39 is a *skeleton* transform. See
 [Knowing what is NOT covered](../user-guide/confusables.md#knowing-what-is-not-covered).

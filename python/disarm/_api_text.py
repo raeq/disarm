@@ -74,21 +74,22 @@ def normalize_confusables(
         **The presets fold a different table, because NFKC runs first (#834).**
         Every preset and profile that folds confusables normalizes to NFKC
         before doing it, so the fold sees a decomposed image of the input and
-        **65 code points get a different answer** than they do here (5 for the
+        **67 code points get a different answer** than they do here (5 for the
         Cyrillic target)::
 
             normalize_confusables("\u017f")   # 'f'  — TR39: a long s looks like an f
             canonicalize("\u017f")            # 's'  — NFKC decomposed it first
 
-        Neither order is right everywhere, which is why both ship: 43 of the 65
-        favour the preset answer (``\u2474`` is ``(1)`` rather than ``(l)``, and
-        the mathematical ``m`` is ``m`` rather than ``rn``), 15 favour this one
+        Neither order is right everywhere, which is why both ship: 45 of the 67
+        favour the preset answer (``\u2474`` is ``(1)`` rather than ``(l)``, the
+        mathematical ``m`` is ``m`` rather than ``rn``, and the fullwidth ``"`` is
+        ``"`` rather than ``''``, #1236), 15 favour this one
         (``\u00b4`` is ``'`` here and a space plus a combining acute there), and
         7 are judgment calls. What matters is that they differ.
 
         The consequence for keys: this function alone is **not** a canonical
         skeleton. ``\u2474`` folds to ``(l)`` while ASCII ``(1)`` stays ``(1)``,
-        because the table has only three ASCII sources (#725) — so two strings
+        because the table has no ASCII source (#1236) — so two strings
         a reader cannot tell apart get different keys here and the same key
         under any preset. Build keys with ``canonicalize`` or ``search_key``.
 
@@ -102,7 +103,7 @@ def normalize_confusables(
     Args:
         text: Input string potentially containing homoglyphs.
         target_script: Script to normalize toward. Supported values:
-            ``"latin"`` (default, 2,356 mappings), ``"cyrillic"`` (1,352 mappings),
+            ``"latin"`` (default, 2,353 mappings), ``"cyrillic"`` (1,352 mappings),
             ``"arabic"`` (373 mappings) and ``"hebrew"`` (261 mappings).
 
             The two RTL targets exist because generation drops an equivalence

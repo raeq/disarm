@@ -322,8 +322,9 @@ anyway, a non-default policy changes the digit rows the fold reads. On `catalog_
 `search_key` and `sort_key` it does more: `policy_pre_fold` runs the **whole** confusable
 table on the raw text, before transliteration, and `search_key` and `sort_key` have no
 fold of their own at all under the default. So under `"tr39"` or `"preserve"` a Cyrillic
-spelling of `paypal` keys as `paypal` rather than `raural`, and `search_key` and
-`sort_key` rewrite `|`, `"` and `` ` `` as the other folding surfaces do.
+spelling of `paypal` keys as `paypal` rather than `raural`. The table holds no ASCII row,
+so ASCII is kept under every policy; until #1236 `search_key` and `sort_key` rewrote `|`,
+`"` and `` ` `` here as the other folding surfaces did.
 
 ```python
 from disarm import search_key
@@ -332,7 +333,7 @@ cyrillic_paypal = "".join(map(chr, (0x440, 0x430, 0x443, 0x440, 0x430, 0x6C)))
 assert search_key(cyrillic_paypal) == "raural"
 assert search_key(cyrillic_paypal, digit_policy="preserve") == "paypal"
 assert search_key("a|b") == "a|b"
-assert search_key("a|b", digit_policy="tr39") == "alb"
+assert search_key("a|b", digit_policy="tr39") == "a|b"
 ```
 
 `"preserve"` is named for what it does to numerals, not for leaving the rest of the key

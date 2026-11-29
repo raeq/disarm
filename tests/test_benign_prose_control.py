@@ -88,13 +88,15 @@ def test_inspect_anomalies_reports_nothing(source: str) -> None:
 
 
 @pytest.mark.parametrize("char", ['"', "`", "|"])
-def test_the_fold_still_rewrites_what_the_detector_now_ignores(char: str) -> None:
-    """Both halves. #725 keeps these rows in the fold; #957 stops them being detections.
+def test_the_skeleton_still_folds_what_the_text_surfaces_and_detector_leave(char: str) -> None:
+    """Both halves. #1236 moved these rows from the text fold to `skeleton_key`; #957 stopped
+    them being detections.
 
-    Asserting only the detector half would pass if the rows had been deleted from the
-    table, which is the fix #957 explicitly did not ask for.
+    Asserting only the text half would pass if the rows had been dropped everywhere, which
+    #1236 did not ask for: a skeleton exists to make `paypa|` and `paypal` collide.
     """
-    assert disarm.normalize_confusables(char) != char
+    assert disarm.normalize_confusables(char) == char
+    assert disarm.skeleton_key(char) != char
     assert disarm.is_confusable(char) is False
     assert disarm.find_confusables(char) == []
 

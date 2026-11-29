@@ -653,6 +653,22 @@ def render_rlo(text: str) -> str:
     return text[len(RLO) : -len(PDF)][::-1]
 
 
+@pytest.mark.parametrize("erase", ["\b", "\x7f"], ids=ascii)
+def test_an_erase_takes_a_hangul_syllable_however_it_is_spelled(erase: str) -> None:
+    """A conjoining Hangul vowel or final joins its syllable's cell. Read as cells of their
+    own, the NFD jamo lost only the final to an erase, so `canonicalize` gave the two
+    spellings different text and the overlay rule reported `zalgo` on one of them. The
+    `anomalies` fuzz target found it as a canonical-equivalence failure."""
+    text = f"\uafff{erase}\u0338e\u0338"
+    nfc, nfd = disarm.normalize(text, form="NFC"), disarm.normalize(text, form="NFD")
+    assert nfc != nfd
+    assert disarm.canonicalize(nfc) == disarm.canonicalize(nfd)
+    assert inspect_anomalies(nfc).kinds == inspect_anomalies(nfd).kinds
+    resolve = disarm.TextPipeline(resolve_deletions=True)
+    assert resolve(f"ab\uafff{erase}c") == "abc"
+    assert resolve(f"ab\u1101\u1170\u11b6{erase}c") == "abc"
+
+
 def test_the_rlo_render_model_is_not_circular() -> None:
     assert render_rlo(RLO + "cba" + PDF) == "abc"
     assert render_rlo("abc") == "abc", "no run, no reordering"

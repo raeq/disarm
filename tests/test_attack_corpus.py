@@ -478,6 +478,28 @@ def test_two_spaces_count_cells_not_code_points(
         assert ("deletion" in inspect_anomalies(text).kinds) is reports, ascii(text)
 
 
+@pytest.mark.parametrize(
+    ("cover", "spaces", "reports"),
+    [
+        ("\u4e2d\u6587", 2, False),
+        ("\u4e2d", 1, True),
+        ("a\u4e2d", 2, True),
+        ("\U0001f600x", 2, False),
+        ("\U0001f468\u200d\U0001f469\u200d\U0001f467", 1, True),
+        ("\tx", 2, False),
+    ],
+    ids=ascii,
+)
+def test_a_space_clears_both_halves_of_a_wide_character(
+    cover: str, spaces: int, reports: bool
+) -> None:
+    """The line is measured in terminal cells. A CJK ideograph or a wide emoji takes two, and
+    a space written into either half clears both: two spaces blank all of `a` + `U+4E2D` and
+    leave the `U+6587` of `U+4E2D U+6587` showing. Counting code points reported that one."""
+    text = _blanked(cover, spaces)
+    assert ("deletion" in inspect_anomalies(text).kinds) is reports, ascii(text)
+
+
 def test_a_line_of_spaces_has_nothing_to_hide_at_any_count() -> None:
     assert not has_anomalies("    \r      \nnext")
 

@@ -58,7 +58,7 @@ jobs:
 
       - name: Install maturin
         # Same pin as tier3.yml / pyproject's build-system requirement.
-        run: pip install "maturin[patchelf]>=1.13.3,<2"
+        run: pip install "maturin[patchelf]>=1.14.0,<2"
 
       - name: Build wheel and install
         run: |

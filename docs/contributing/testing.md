@@ -69,7 +69,7 @@ has it. The counts are deterministic, so the required
 against its merge base. Run it the way CI does:
 
 ```bash
-# needs valgrind and: cargo install gungraun-runner --version 0.20.0 --locked
+# needs valgrind and: cargo install gungraun-runner --version 0.20.1 --locked
 git checkout --detach origin/main
 CARGO_PROFILE_BENCH_STRIP=false cargo bench --no-default-features --bench bench_iai -- --save-baseline=base
 git checkout -

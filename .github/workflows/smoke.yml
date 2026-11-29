@@ -118,7 +118,7 @@ jobs:
       - uses: Swatinem/rust-cache@f0d9c3887740aee45f6153b24b3a6b815192ec16  # master
 
       - name: Install maturin
-        run: pip install "maturin[patchelf]>=1.13.3,<2"
+        run: pip install "maturin[patchelf]>=1.14.0,<2"
 
       - name: Build the ${{ matrix.artifact }}
         # --release for the wheel to match what publish.yml ships (#658). The

@@ -112,7 +112,7 @@ criterion = { version = "0.8", features = ["html_reports"] }
 # at 0.17.0 (#983, #984). Exact, because the `gungraun-runner` binary that runs the
 # bench must be this version: `GUNGRAUN_RUNNER_VERSION` in perf-gate.yml, which
 # tests/test_iai_gate_measures.py holds equal to it.
-gungraun = "=0.20.0"
+gungraun = "=0.20.1"
 stats_alloc = "0.1.10"
 
 [[bench]]

@@ -76,8 +76,8 @@ jobs:
 
       - name: Install maturin
         # Pin to the same range as the project's build-system requirement
-        # (pyproject: maturin>=1.13.3,<2) so a future maturin 2.x can't break the gate.
-        run: pip install "maturin[patchelf]>=1.13.3,<2"
+        # (pyproject: maturin>=1.14.0,<2) so a future maturin 2.x can't break the gate.
+        run: pip install "maturin[patchelf]>=1.14.0,<2"
 
       - name: Build wheel and install (for formal invariants)
         run: |

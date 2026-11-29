@@ -51,7 +51,7 @@ env:
   CARGO_TERM_COLOR: always
   # The `gungraun` pin in Cargo.toml, exactly: the library refuses a runner of another
   # version (tests/test_iai_gate_measures.py holds the two equal).
-  GUNGRAUN_RUNNER_VERSION: "0.20.0"
+  GUNGRAUN_RUNNER_VERSION: "0.20.1"
   # The gate metric and threshold (V10/V11): estimated cycles, directional —
   # fails only on a regression beyond this percentage vs the merge-base baseline.
   CYCLES_LIMIT: "EstimatedCycles=5%"

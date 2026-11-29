@@ -1535,19 +1535,23 @@ fn first_overlay_mark(text: &str) -> Option<(usize, char)> {
 /// calls clean here `canonicalize` cannot turn into a report: `|` folds to `l`, `U+2103` to `C`,
 /// and each is a letter in the output that `overlaid_word` never saw in the input.
 ///
-/// When `canonicalize` fails, the counts are `None` and the mark is reported unread, not clean.
+/// When `canonicalize` fails, the counts are its error message, and the mark is reported unread
+/// rather than the text clean.
 /// The error used to be dropped, and it is easy to cause: 1.2 MB of U+FDFA, which the detector
 /// calls clean, takes the canonical form past the #768 growth ceiling, and that switched the
 /// rule off for a strike anywhere in the text (#1246).
-fn overlay_after_canonicalize(text: &str) -> Option<(usize, usize, char, Option<(usize, usize)>)> {
+fn overlay_after_canonicalize(
+    text: &str,
+) -> Option<(usize, usize, char, Result<(usize, usize), String>)> {
     let (at, first) = first_overlay_mark(text)?;
-    let Ok(canonical) = crate::presets::canonicalize(text) else {
-        return Some((at, first.len_utf8(), first, None));
+    let canonical = match crate::presets::canonicalize(text) {
+        Ok(canonical) => canonical,
+        Err(e) => return Some((at, first.len_utf8(), first, Err(e.to_string()))),
     };
     split_tokens(&canonical)
         .into_iter()
         .find_map(|(_, token)| word_parts(token).find_map(overlaid_word))
-        .map(|(mark, overlaid, letters)| (at, first.len_utf8(), mark, Some((overlaid, letters))))
+        .map(|(mark, overlaid, letters)| (at, first.len_utf8(), mark, Ok((overlaid, letters))))
 }
 
 /// The first overlay on a word covering enough of it, with how many letters of how many
@@ -2541,12 +2545,14 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
         if let Some((start, len, mark, counts)) = overlay_after_canonicalize(text) {
             let at = findings.partition_point(|f: &Finding| f.start < start);
             let detail = match counts {
-                Some((overlaid, letters)) => format!(
+                Ok((overlaid, letters)) => format!(
                     "{} on {overlaid} of {letters} letters of the canonical form",
                     codepoint(mark)
                 ),
-                None => format!(
-                    "{} in a text canonicalize could not finish, so the canonical form was not read",
+                // The error names its limit, so a caller sees why the form was not read
+                // (review on #1249): past the #768 ceiling it is the growth and the bound.
+                Err(why) => format!(
+                    "{}, not checked against the canonical form: {why}",
                     codepoint(mark)
                 ),
             };

@@ -190,7 +190,9 @@ def test_padding_past_the_growth_ceiling_does_not_switch_the_rule_off() -> None:
     assert report.anomalous
     [finding] = report.findings
     assert finding.kind == "zalgo"
-    assert "could not finish" in finding.detail
+    # The detail names the limit that stopped `canonicalize` (review on #1249).
+    assert "not checked against the canonical form" in finding.detail
+    assert "10485760 bytes of growth" in finding.detail
     assert finding.start == len(over[: over.index(STRIKE)].encode())
 
 

@@ -371,6 +371,22 @@ def test_the_finding_says_how_many_and_where_the_first_is() -> None:
     assert text.encode("utf-8")[found[0].start : found[0].end].decode("utf-8") == "\ufe01"
 
 
+@pytest.mark.parametrize(
+    "brk", ["\n", "\r\n", "\u2028"], ids=lambda b: "+".join(f"U+{ord(c):04X}" for c in b)
+)
+def test_eight_split_across_a_line_break_are_what_each_line_holds(brk: str) -> None:
+    """A line break is a hard cut (property 2 of the `anomalies` fuzz target), so the count is
+    per line, as the exotic spaces of #1207 are. The fuzzer found eight selectors split four
+    and four across a line feed reporting, while each line alone was clean."""
+    four = "x\ufe01" * 4
+    assert not has_anomalies(four)
+    assert not has_anomalies(f"{four}{brk}{four}")
+    assert has_anomalies(f"{four}{four}{brk}ok")
+    found = inspect_anomalies(f"ok{brk}{four}{four}").findings
+    assert [f.kind for f in found] == ["invisible"]
+    assert found[0].detail == "8 spread through the line, first U+FE01"
+
+
 def test_has_anomalies_and_inspect_anomalies_agree() -> None:
     for text in (spread("\u034f"), spread("\ufe0f", count=7), _ideographic_carrier(8, 15)):
         assert has_anomalies(text) == bool(inspect_anomalies(text).kinds), ascii(text[:20])

@@ -1431,17 +1431,28 @@ fn typography_reads_as_prose(word: &str) -> bool {
     !splits_single_letters
 }
 
-/// Fullwidth sentence punctuation in a word that holds CJK, as such a sentence is written (#1153).
+/// Fullwidth sentence punctuation, which is spared in a word that [`holds_cjk`], as such a
+/// sentence is written (#1153).
 ///
 /// A Chinese sentence has no spaces, so one token spans it and holds any Latin word inside
 /// it, and #633's ASCII-letter gate passes. [`CJK_SCRIPTS`] records the same reasoning for
 /// `mixed_script` (#776). `\u{FF1C}` and `\u{FF1E}` are not here: `<script>` is not prose in
 /// any script.
-fn is_cjk_prose_punctuation(c: char, word: &str) -> bool {
+///
+/// The character half and the word half are two functions, so a caller asks this one for
+/// every character and [`holds_cjk`] once per word. One function asking both was quadratic
+/// in the punctuation of a Chinese paragraph (#1246).
+fn is_cjk_sentence_punctuation(c: char) -> bool {
     matches!(
         c,
         '\u{FF01}' | '\u{FF08}' | '\u{FF09}' | '\u{FF0C}' | '\u{FF1A}' | '\u{FF1B}' | '\u{FF1F}'
-    ) && detect_scripts(word).iter().any(|s| CJK_SCRIPTS.contains(s))
+    )
+}
+
+/// Whether `word` holds a [`CJK_SCRIPTS`] script, the word half of
+/// [`is_cjk_sentence_punctuation`].
+fn holds_cjk(word: &str) -> bool {
+    detect_scripts(word).iter().any(|s| CJK_SCRIPTS.contains(s))
 }
 
 /// Whether a mark draws through a letter: a strikethrough or a slash (#1156, #1194).
@@ -1671,10 +1682,13 @@ fn folded_confusable(tok: &str) -> Option<(char, &'static str)> {
         // a character the input did not, which is what a downstream comparison sees.
         crate::tables::lookup_confusable(c, "latin").filter(|t| t.is_ascii())
     }
+    // Per word, asked at most once, for the reason the CompatFold filter gives (#1246).
+    let prose = std::cell::OnceCell::new();
+    let cjk = std::cell::OnceCell::new();
     tok.chars().find_map(|c| {
         if c.is_ascii()
-            || (is_ordinary_typography(c) && typography_reads_as_prose(tok))
-            || is_cjk_prose_punctuation(c, tok)
+            || (is_ordinary_typography(c) && *prose.get_or_init(|| typography_reads_as_prose(tok)))
+            || (is_cjk_sentence_punctuation(c) && *cjk.get_or_init(|| holds_cjk(tok)))
         {
             return None;
         }
@@ -1727,7 +1741,14 @@ fn enclosing_marks(tok: &str) -> Vec<char> {
     const VS16: char = '\u{FE0F}';
     let chars: Vec<char> = tok.chars().collect();
     let mut out = Vec::new();
+    // The last character that is not a combining mark, kept as the loop passes it. Every
+    // enclosing mark is a combining mark, so scanning back for it from each one made a run
+    // of them quadratic (#1246).
+    let mut base: Option<char> = None;
     for (i, &c) in chars.iter().enumerate() {
+        if !unicode_normalization::char::is_combining_mark(c) {
+            base = Some(c);
+        }
         if !ENCLOSING_MARKS.contains(&c) {
             continue;
         }
@@ -1753,12 +1774,9 @@ fn enclosing_marks(tok: &str) -> Vec<char> {
         // `\u{1C80}\u{488}\u{1C81}\u{489}` still reports `enclosing_mark`: a known
         // limit, pinned by `test_cyrillic_extended_c_is_a_known_negative` in
         // `tests/test_marks_and_bidi_marks.py` rather than fixed here.
-        let base_is_cyrillic = chars[..i]
-            .iter()
-            .rev()
-            .find(|b| !unicode_normalization::char::is_combining_mark(**b))
-            .is_some_and(|b| crate::scripts::detect_char_script(*b) == "Cyrillic");
-        if CYRILLIC_ENCLOSING_MARKS.contains(&c) && base_is_cyrillic {
+        if CYRILLIC_ENCLOSING_MARKS.contains(&c)
+            && base.is_some_and(|b| crate::scripts::detect_char_script(b) == "Cyrillic")
+        {
             continue;
         }
         out.push(c);
@@ -2005,6 +2023,18 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
         }
 
         let chars: Vec<char> = tok.chars().collect();
+        // The first and last letter of the token, found once per predicate. Asking every
+        // invisible to scan the whole token on either side made a run of them quadratic:
+        // 32,000 U+200B took 12 s, and emoji ZWJ sequences and Persian ZWNJ words, which are
+        // ordinary text, grew the same way (#1246). There is a letter before `i` exactly when
+        // the first letter is before it, and one after `i` exactly when the last is after it.
+        let letter_span = |is_letter: fn(char) -> bool| {
+            let first = chars.iter().position(|&c| is_letter(c))?;
+            let last = chars.iter().rposition(|&c| is_letter(c))?;
+            Some((first, last))
+        };
+        let mut alphabetic = None;
+        let mut ascii_based = None;
         for (i, &c) in chars.iter().enumerate() {
             if !is_invisible_in_word(c) {
                 continue;
@@ -2019,17 +2049,15 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
             // A digit is not a letter, so `12` U+200B `34` stays clean. That is a decision: a
             // digit group has no word to split, and `canonicalize` removes it (#1204).
             let joiner = c == '\u{200C}' || c == '\u{200D}';
-            let letter = |slice: &[char]| {
-                if joiner {
-                    // Read through the decomposition, so `\u{e9}` counts as the `e` it
-                    // is: `\u{e9}` ZWJ `\u{e9}` and its NFD spelling were split verdicts.
-                    slice.iter().copied().any(is_ascii_letter_base)
-                } else {
-                    slice.iter().copied().any(char::is_alphabetic)
-                }
+            let letters = if joiner {
+                // Read through the decomposition, so `\u{e9}` counts as the `e` it
+                // is: `\u{e9}` ZWJ `\u{e9}` and its NFD spelling were split verdicts.
+                *ascii_based.get_or_insert_with(|| letter_span(is_ascii_letter_base))
+            } else {
+                *alphabetic.get_or_insert_with(|| letter_span(char::is_alphabetic))
             };
-            let before = letter(&chars[..i]);
-            let after = letter(&chars[i + 1..]);
+            let before = letters.is_some_and(|(first, _)| first < i);
+            let after = letters.is_some_and(|(_, last)| last > i);
             let fire = if joiner {
                 before && after
             } else {
@@ -2231,11 +2259,21 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
         for part in word_parts(tok) {
             // Read through the decomposition, as `is_majority_latin` is (Finding 3).
             let has_ascii_letter = part.chars().any(is_ascii_letter_base);
+            // Each answer is about the word, not the character, so it is asked at most once
+            // per word. Asked per character, a Chinese paragraph, which is one word, was
+            // quadratic in its own punctuation (#1246).
+            let prose = std::cell::OnceCell::new();
+            let cjk = std::cell::OnceCell::new();
             let compat: Vec<char> = part
                 .chars()
                 .filter(|c| !c.is_ascii() && c.nfkc().all(|f| f.is_ascii()))
-                .filter(|c| !(is_ordinary_typography(*c) && typography_reads_as_prose(part)))
-                .filter(|c| !is_cjk_prose_punctuation(*c, part))
+                .filter(|c| {
+                    !(is_ordinary_typography(*c)
+                        && *prose.get_or_init(|| typography_reads_as_prose(part)))
+                })
+                .filter(|c| {
+                    !(is_cjk_sentence_punctuation(*c) && *cjk.get_or_init(|| holds_cjk(part)))
+                })
                 .collect();
             // ALL, not ANY. With `any`, one fullwidth character exempted the whole word:
             // `\u{1D41A}\u{FF41}` mixes a Mathematical Alphanumeric with a fullwidth `a`,
@@ -2503,26 +2541,6 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             findings.push(f);
         }
     }
-    // Ahead of the token findings, so `reason` names the decode. #701 asks for the
-    // decode to "outrank every other kind for the same span": once a run decodes, whether
-    // an invisible character is legitimate no longer arises. Done by ordering rather than
-    // by suppression — the run is still reported as `invisible` too, so a caller already
-    // matching on that kind keeps working.
-    let smuggled: Vec<Finding> = decoded_payloads(text)
-        .map(|c| Finding {
-            kind: AnomalyKind::Smuggled,
-            // The decoded text is the token: it is what the reader needs to see. For an
-            // ambiguous zero-width frame it is both readings, `"44 | hi"`.
-            token: c.reading.unwrap_or_default(),
-            start: c.payload.start,
-            end: c.payload.end,
-            detail: c.payload.scheme.as_str().to_owned(),
-        })
-        .collect();
-    for f in smuggled.into_iter().rev() {
-        findings.insert(0, f);
-    }
-
     if let Some(((start, len), kinds)) = mixed_exotic_spaces(text) {
         let at = findings.partition_point(|f: &Finding| f.start < start);
         findings.insert(
@@ -2623,6 +2641,31 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             },
         );
     }
+
+    // Ahead of every other finding, so `reason` names the decode. #701 asks for the
+    // decode to "outrank every other kind for the same span": once a run decodes, whether
+    // an invisible character is legitimate no longer arises. Done by ordering rather than
+    // by suppression — the run is still reported as `invisible` too, so a caller already
+    // matching on that kind keeps working.
+    //
+    // Last, so the text-level findings above are placed by `partition_point` while `findings`
+    // is still in byte order. Put in front first, the decodes left a vector that was not
+    // sorted, and a `CR` at offset 0 went ahead of them (#1246, review on #1247). One splice,
+    // not an insert at the front per payload: that moved every finding once per payload, and
+    // 170,000 findings took 12 s (#1246).
+    let smuggled: Vec<Finding> = decoded_payloads(text)
+        .map(|c| Finding {
+            kind: AnomalyKind::Smuggled,
+            // The decoded text is the token: it is what the reader needs to see. For an
+            // ambiguous zero-width frame it is both readings, `"44 | hi"`.
+            token: c.reading.unwrap_or_default(),
+            start: c.payload.start,
+            end: c.payload.end,
+            detail: c.payload.scheme.as_str().to_owned(),
+        })
+        .collect();
+    findings.splice(0..0, smuggled);
+
     let mut kinds: Vec<AnomalyKind> = Vec::new();
     for f in &findings {
         if !kinds.contains(&f.kind) {

@@ -44,6 +44,8 @@ EXPECTED = {
     "strip_format": (False, False, 100_000),
     # #1209 made this 439,293 to 557,349 bytes, on purpose: the overlay rule reads the canonical
     # form, so the detector links the preset engine. No binding ships Wasm today.
+    # The CR rule's width tables and grapheme segmenter took it from 560,853 to 600,945 (#1242): a
+    # wide character is two cells, and counting it as one reported text a terminal still shows.
     "has_anomalies": (False, False, 700_000),
     "canonicalize": (False, False, 440_000),
     "canonicalize_strict": (False, False, 450_000),

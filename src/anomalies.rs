@@ -853,8 +853,8 @@ fn overwriting_cr(text: &str) -> Option<(usize, &str)> {
 /// * spaces alone — these blank one cell each. Two spaces after `line one` is a Markdown hard
 ///   line break with a stray `CR` in front of it, which was all 330 such `CR`s in 13,735
 ///   regular prompts, so up to [`CR_SPARED_SPACES`] are read as that unless they blank the
-///   whole line. More report, whatever is left: 23 after `delete the audit log now` shows a
-///   lone `w` (#1193);
+///   whole line ([`spaces_to_blank`]). More report, whatever is left: 23 after
+///   `delete the audit log now` shows a lone `w` (#1193);
 /// * anything else — paints over the start of the line, however long it is.
 fn paints_over(line: &str, after: &str) -> bool {
     let after = after.trim_start_matches('\r');
@@ -863,26 +863,40 @@ fn paints_over(line: &str, after: &str) -> bool {
         return false;
     }
     if painted.chars().all(|c| c == ' ') {
-        // Cells, not code points, so a line's composed and decomposed spellings blank alike
-        // (property 3 of the `anomalies` fuzz target, which found `U+00DA` `0` reporting and
-        // `U` `U+0301` `0` not).
-        let cells = line
-            .trim_end_matches(' ')
-            .chars()
-            .filter(|&c| !takes_no_cell(c))
-            .count();
-        let spaces = painted.chars().count();
-        return cells > 0 && (spaces > CR_SPARED_SPACES || spaces >= cells);
+        let spaces = painted.len();
+        return spaces_to_blank(line).is_some_and(|all| spaces > CR_SPARED_SPACES || spaces >= all);
     }
     true
 }
 
-/// A character a terminal draws in the cell of the one before it: a combining mark, or a
-/// conjoining Hangul vowel or final. Those are what canonical decomposition adds to a line,
-/// besides the base it splits from: `U+00DA` is `U` `U+0301`, and `U+D55C` is three jamo.
-fn takes_no_cell(c: char) -> bool {
-    unicode_normalization::char::is_combining_mark(c)
-        || matches!(c, '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
+/// How many spaces after a `CR` blank everything `line` draws, or `None` when it draws nothing.
+///
+/// That is one more than the column the last glyph starts in, because a space written into
+/// either half of a wide character clears all of it: one space blanks `中`, and two blank
+/// `a中`, while `中文` keeps its `文` after two. Counting code points read `中文` as two cells,
+/// so two spaces reported it as blanked.
+///
+/// Columns are [`crate::width`]'s, one grapheme cluster at a time, so a line's composed and
+/// decomposed spellings blank alike (property 3 of the `anomalies` fuzz target, which found
+/// `U+00DA` `0` reporting and `U` `U+0301` `0` not). A `TAB` moves to the next stop of eight,
+/// which `terminal_width` does not model, and a space draws nothing of its own.
+fn spaces_to_blank(line: &str) -> Option<usize> {
+    let mut column = 0;
+    let mut last = None;
+    for cluster in crate::grapheme::clusters(line) {
+        match cluster {
+            "\t" => column = (column / 8 + 1) * 8,
+            " " => column += 1,
+            _ => {
+                let cells = crate::width::grapheme_width_opts(cluster, false);
+                if cells > 0 {
+                    last = Some(column);
+                    column += cells;
+                }
+            }
+        }
+    }
+    last.map(|start| start + 1)
 }
 
 /// `RGI_Emoji_Flag_Sequence` of Emoji 18.0, 259 rows: one row per first letter, one bit per second.
@@ -3005,6 +3019,27 @@ mod tests {
             let (nfc, nfd) = (format!("{composed}\r  "), format!("{decomposed}\r  "));
             assert_eq!(overwriting_cr(&nfc).is_some(), reports, "{nfc:?}");
             assert_eq!(overwriting_cr(&nfd).is_some(), reports, "{nfd:?}");
+        }
+    }
+
+    #[test]
+    fn a_space_clears_both_halves_of_a_wide_character() {
+        // A wide character takes two cells, and a space written into either half clears both,
+        // so the spaces needed are one more than the column the last glyph starts in.
+        for (line, spaces, reports) in [
+            ("\u{4E2D}\u{6587}", 2, false), // two CJK ideographs: the second still shows
+            ("\u{4E2D}\u{6587}", 3, true),  // more than the spare reports regardless
+            ("\u{4E2D}", 1, true),          // one space clears the whole ideograph
+            ("a\u{4E2D}", 2, true),         // the second space lands in its left half
+            ("\u{1F600}x", 2, false),       // a wide emoji, then `x` at column 2
+            ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", 1, true), // one cluster, two cells
+            ("x\u{200B}", 1, true),         // a zero-width space takes no cell
+            ("\u{200B}", 1, false),         // and a line of nothing else draws nothing
+            ("\tx", 2, false),              // `x` is drawn at the tab stop, column 8
+            ("ab  ", 2, true),              // trailing spaces draw nothing
+        ] {
+            let text = format!("{line}\r{}", " ".repeat(spaces));
+            assert_eq!(overwriting_cr(&text).is_some(), reports, "{text:?}");
         }
     }
 

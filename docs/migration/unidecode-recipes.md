@@ -143,9 +143,12 @@ The confusable fold is what sets `catalog_key` apart — typographic variants of
 title collapse to the same key:
 
 ```python
-assert catalog_key("naïve “quote”") == "naive ''quote''"  # quotes folded
-assert search_key("naïve “quote”") == 'naive "quote"'  # quotes preserved
+assert catalog_key("naïve e\u2010mail") == "naive e-mail"  # the hyphen folded
+assert search_key("naïve e\u2010mail") == "naive e\u2010mail"  # the hyphen preserved
 ```
+
+Curly quotes reach the same key either way: transliteration turns them into `"`, and the
+fold has left `"` alone since #1236, so both give `naive "quote"`.
 
 That fold runs *after* transliteration, so it does **not** reverse cross-script
 homoglyph spoofs (Cyrillic `р` is already romanised to `r` by then). For that,

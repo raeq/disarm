@@ -134,3 +134,17 @@ def test_the_guide_states_the_rule() -> None:
         (ROOT / "docs/user-guide/anomaly-detection.md").read_text(encoding="utf-8").split()
     )
     assert "a run of **regional indicators** that is not a sequence of registered flags" in guide
+
+
+@pytest.mark.parametrize(
+    ("composed", "decomposed"),
+    [("\u00eb\U0001f1fd", "e\u0308\U0001f1fd"), ("\u00e9\U0001f1fd 1", "e\u0301\U0001f1fd 1")],
+    ids=ascii,
+)
+def test_a_lone_indicator_beside_a_marked_letter_gets_one_verdict(
+    composed: str, decomposed: str
+) -> None:
+    """One indicator beside a letter reports, and `e` + `U+0308` is the letter `U+00EB` is.
+    The `anomalies` fuzz target found the two spellings disagreeing (property 3)."""
+    assert disarm.inspect_anomalies(composed).kinds == disarm.inspect_anomalies(decomposed).kinds
+    assert "confusable" in disarm.inspect_anomalies(decomposed).kinds

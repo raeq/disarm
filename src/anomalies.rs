@@ -925,9 +925,12 @@ fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
         }
         let len = at - start;
         let reports = if len == 4 {
+            // Through any marks, so `e` + `U+0308` is the letter that `U+00EB` is: canonically
+            // equivalent spellings get one verdict (property 3 of the `anomalies` fuzz target).
             text[..start]
                 .chars()
-                .next_back()
+                .rev()
+                .find(|&c| !unicode_normalization::char::is_combining_mark(c))
                 .is_some_and(char::is_alphabetic)
                 || text[at..].chars().next().is_some_and(char::is_alphabetic)
         } else {
@@ -2908,6 +2911,24 @@ mod tests {
         assert!(!has_anomalies("Power5 chip", &l)); // word + trailing literal number
         assert!(!has_anomalies("covid19 update", &l));
         assert!(!has_anomalies("on the 21st at 3pm", &l)); // ordinal + time
+    }
+
+    #[test]
+    fn a_lone_indicator_reads_its_neighbour_through_marks() {
+        // #1206, and property 3 of the `anomalies` fuzz target, which found `U+00EB` beside one
+        // indicator reporting in NFC and not in NFD.
+        // The decomposed spelling is one byte longer before the indicator.
+        for (nfc, nfd) in [
+            ("\u{EB}\u{1F1FD}", "e\u{308}\u{1F1FD}"),
+            ("\u{E9}\u{1F1FD} 1", "e\u{301}\u{1F1FD} 1"),
+        ] {
+            let composed = unregistered_indicator_run(nfc);
+            assert!(composed.is_some(), "{nfc:?}");
+            let shifted = composed.map(|(at, len)| (at + 1, len));
+            assert_eq!(unregistered_indicator_run(nfd), shifted, "{nfd:?}");
+        }
+        // A mark with nothing before it is no letter.
+        assert_eq!(unregistered_indicator_run("\u{308}\u{1F1FD} 1"), None);
     }
 
     #[test]

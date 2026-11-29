@@ -103,7 +103,7 @@ const RUN_THRESHOLD_VARIATION_SELECTOR: usize = 2;
 const RUN_THRESHOLD_ZERO_WIDTH: usize = 8;
 const RUN_THRESHOLD_PRIVATE_USE: usize = 4;
 const RUN_THRESHOLD_NONCHARACTER: usize = 1;
-/// How many carriers spread through a text report, with none touching (#1134).
+/// How many carriers spread through one line report, with none touching (#1134).
 ///
 /// The run floors above see only marks that touch, and a selector or `U+034F` after each
 /// letter touches nothing. Eight is the zero-width floor's reasoning again: enough to spell
@@ -972,8 +972,14 @@ fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// Carriers spread through a text, as `(first carrier's byte offset and length, count)`, once
-/// there are enough to report (#1134).
+/// Carriers spread through a line, as `(first carrier's byte offset and length, count)`, once
+/// one line holds enough to report (#1134).
+///
+/// Counted per line, so a line break is a hard cut (property 2 of the `anomalies` fuzz target,
+/// `hasAnomalies_append_lf` in `formal/lean/Detection`), as the exotic spaces of #1207 are. The
+/// text-wide count reported eight selectors split four and four across a line feed, while each
+/// line alone was clean. A line starts as the text does: a selector after a line break has no
+/// base.
 ///
 /// Counts a selector after a base no sequence registers, and `U+034F` before a non-mark,
 /// since its legitimate use holds a mark away from its base. A selector touching another is
@@ -986,16 +992,20 @@ fn spread_carriers(text: &str) -> Option<((usize, usize), usize)> {
     if text.is_ascii() {
         return None;
     }
-    let mut first = None;
-    let mut count = 0usize;
-    let mut ideographic_first = None;
-    let mut ideographic_count = 0usize;
-    let mut ideographic = HashSet::new();
-    let mut splits_word = false;
+    let mut line = SpreadCount::default();
+    let mut line_start = 0;
     let mut private_use_start = 0;
     let mut previous = None;
     let mut chars = text.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
+        if is_line_break(c) {
+            if let Some(found) = std::mem::take(&mut line).verdict() {
+                return Some(found);
+            }
+            line_start = i + c.len_utf8();
+            previous = None;
+            continue;
+        }
         let next = chars.peek().map(|&(_, n)| n);
         if crate::invisibles::is_pua(c) {
             if !previous.is_some_and(crate::invisibles::is_pua) {
@@ -1004,42 +1014,61 @@ fn spread_carriers(text: &str) -> Option<((usize, usize), usize)> {
             // Read at the end of a run, so a run bounded by letters counts once.
             if let Some(after) = next.filter(|&n| !crate::invisibles::is_pua(n)) {
                 let run = private_use_start..i + c.len_utf8();
-                let verdict =
-                    private_use_between_letters(&text[..run.start], &text[run.clone()], after);
+                let before = &text[line_start..run.start];
+                let verdict = private_use_between_letters(before, &text[run.clone()], after);
                 if let Some(split) = verdict {
-                    first.get_or_insert_with(|| (run.start, run.len()));
-                    count += 1;
-                    splits_word |= split;
+                    line.first.get_or_insert_with(|| (run.start, run.len()));
+                    line.count += 1;
+                    line.splits_word |= split;
                 }
             }
         } else if c == CGJ {
             if next.is_none_or(|n| !unicode_normalization::char::is_combining_mark(n)) {
-                first.get_or_insert_with(|| (i, c.len_utf8()));
-                count += 1;
+                line.first.get_or_insert_with(|| (i, c.len_utf8()));
+                line.count += 1;
             }
         } else if crate::invisibles::is_variation_selector(c) {
             let base = previous.filter(|b| !crate::invisibles::is_variation_selector(*b));
             let ideograph = base.is_some_and(|b| crate::scripts::detect_char_script(b) == "Han");
             if ideograph && c >= '\u{E0100}' {
-                ideographic.insert(c);
+                line.ideographic.insert(c);
             }
             if base.is_some_and(|b| crate::tables::is_registered_ideographic_variation(b, c)) {
-                ideographic_first.get_or_insert_with(|| (i, c.len_utf8()));
-                ideographic_count += 1;
+                line.ideographic_first
+                    .get_or_insert_with(|| (i, c.len_utf8()));
+                line.ideographic_count += 1;
             } else if base.is_some_and(|b| !crate::tables::is_registered_variation(b, c)) {
-                first.get_or_insert_with(|| (i, c.len_utf8()));
-                count += 1;
+                line.first.get_or_insert_with(|| (i, c.len_utf8()));
+                line.count += 1;
             }
         }
         previous = Some(c);
     }
-    if ideographic.len() >= SPREAD_IDEOGRAPHIC_SELECTOR_FLOOR {
-        count += ideographic_count;
-        first = first.or(ideographic_first);
+    line.verdict()
+}
+
+/// What [`spread_carriers`] has counted on one line.
+#[derive(Default)]
+struct SpreadCount {
+    first: Option<(usize, usize)>,
+    count: usize,
+    ideographic_first: Option<(usize, usize)>,
+    ideographic_count: usize,
+    ideographic: HashSet<char>,
+    splits_word: bool,
+}
+
+impl SpreadCount {
+    /// The line's finding, or `None` while it holds too few.
+    fn verdict(mut self) -> Option<((usize, usize), usize)> {
+        if self.ideographic.len() >= SPREAD_IDEOGRAPHIC_SELECTOR_FLOOR {
+            self.count += self.ideographic_count;
+            self.first = self.first.or(self.ideographic_first);
+        }
+        (self.count >= SPREAD_CARRIER_FLOOR || self.splits_word)
+            .then(|| self.first.map(|at| (at, self.count)))
+            .flatten()
     }
-    (count >= SPREAD_CARRIER_FLOOR || splits_word)
-        .then(|| first.map(|at| (at, count)))
-        .flatten()
 }
 
 /// Two or more kinds of exotic space on one line, as the first one's byte offset and length,
@@ -2533,7 +2562,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
                 start,
                 end: start + len,
                 detail: format!(
-                    "{count} {} the text, first {}",
+                    "{count} {} the line, first {}",
                     if count < SPREAD_CARRIER_FLOOR {
                         "inside a word of"
                     } else {
@@ -3041,6 +3070,27 @@ mod tests {
             let text = format!("{line}\r{}", " ".repeat(spaces));
             assert_eq!(overwriting_cr(&text).is_some(), reports, "{text:?}");
         }
+    }
+
+    #[test]
+    fn spread_carriers_are_counted_per_line() {
+        // Property 2 of the `anomalies` fuzz target: a line break is a hard cut. The fuzzer
+        // found eight variation selectors split across a line feed reporting, with each line
+        // clean on its own.
+        let l = lex(&[]);
+        let four = "x\u{FE01}".repeat(4);
+        for brk in [
+            "\n", "\u{B}", "\u{C}", "\r", "\r\n", "\u{85}", "\u{2028}", "\u{2029}",
+        ] {
+            let text = format!("{four}{brk}{four}");
+            assert_eq!(spread_carriers(&text), None, "{brk:?}");
+        }
+        // A selector after a line break has no base, as one at the start of the text has none.
+        assert_eq!(spread_carriers(&format!("{four}\n\u{FE01}{four}")), None);
+        assert!(!has_anomalies(&format!("{four}\n{four}"), &l));
+        let eight = format!("ok\n{four}{four}");
+        assert_eq!(spread_carriers(&eight), Some(((4, 3), 8)));
+        assert!(has_anomalies(&eight, &l));
     }
 
     #[test]

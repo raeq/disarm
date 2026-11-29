@@ -214,11 +214,14 @@ The other direction is the security-relevant one: `A` + `U+E0100` is a base carr
 ignorable selector that no registration justifies, which is the shape of a smuggling carrier.
 `canonicalize` removes it, so it does not survive into a key. One of them reports nothing, so a
 caller inspecting rather than transforming sees nothing. Eight spread through one line report
-`invisible`, and so do eight `U+034F` before a non-mark (#1134). The count is per line, so a
-carrier that puts seven on each line is not reported. A selector after an ideograph
+`invisible`, and so do eight `U+034F` before a non-mark (#1134). The count is per line, and only
+a line feed ends a line: VT, FF, a lone CR, NEL, LS and PS do not, since a browser shows them inside
+one paragraph (#1256). A carrier that puts seven on each line is not reported. Every line that holds
+eight is reported, each with its own finding, so a baseline that accepted one line does not hide
+the next (#1257). A selector after an ideograph
 answers to the IVD the same way (#1196): eight sequences that release 2026-08-03 does not register
 report, so 48 bits on `U+E0100` and `U+E0101` over 48 arbitrary kanji report, with 23 unregistered.
-Registered sequences report only when a text uses eight different selectors, because registered
+Registered sequences report only when a line uses eight different selectors, because registered
 variants repeat. A sequence registered after that release counts as unregistered until the table is
 regenerated.
 
@@ -519,7 +522,8 @@ drops rows reads as coverage it does not have. See
 Two ways of hiding data in ordinary characters report nothing. A mix of NFC and NFD gets one
 verdict, because canonically equivalent text always does; use `is_normalized`. Trailing spaces and
 tabs are plain ASCII, and no rule reads them. `canonicalize` removes both. A third way, two or more
-kinds of exotic space on one line, reports `compat_fold` (#1207). One kind beside ordinary spaces
+kinds of exotic space on one line, reports `compat_fold` (#1207). Only a line feed ends a line, so
+VT, FF, NEL, LS and PS do not split the kinds (#1256). One kind beside ordinary spaces
 stays clean, because `Mr.` `U+2009` `Smith` is a space doing its job, so a carrier built from one
 kind reads clean too, and `canonicalize` folds it.
 

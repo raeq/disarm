@@ -79,14 +79,22 @@ def test_the_finding_points_at_the_first_exotic_space() -> None:
     assert "2 kinds of exotic space" in finding.detail
 
 
-@pytest.mark.parametrize(
-    "brk", ["\n", "\x0b", "\x0c", "\r\n", "\x85", "\u2028", "\u2029"], ids=ascii
-)
-def test_a_line_break_ends_the_count(brk: str) -> None:
+@pytest.mark.parametrize("brk", ["\n", "\r\n"], ids=ascii)
+def test_a_line_feed_ends_the_count(brk: str) -> None:
     """A line feed is a hard cut (`hasAnomalies_append_lf`), so one kind on each of two lines
     reads as each line does. Counted across the text, the `anomalies` fuzz target broke."""
     text = "the" + EN + "quick" + brk + "brown" + EM + "fox"
     assert "compat_fold" not in disarm.inspect_anomalies(text).kinds
+
+
+@pytest.mark.parametrize(
+    "brk", [chr(0x0B), chr(0x0C), "\r", chr(0x85), chr(0x2028), chr(0x2029)], ids=ascii
+)
+def test_a_break_that_is_not_a_line_feed_does_not_end_the_count(brk: str) -> None:
+    """Only a line feed ends a line, as for the spread carriers (#1256). The other breaks let
+    one kind sit on each side and read clean, while a browser shows them in one paragraph."""
+    text = "the" + EN + "quick" + brk + "brown" + EM + "fox"
+    assert "compat_fold" in disarm.inspect_anomalies(text).kinds
 
 
 def test_the_fuzz_counterexample_is_a_cut() -> None:

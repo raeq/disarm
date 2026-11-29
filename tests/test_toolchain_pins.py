@@ -424,6 +424,21 @@ def test_java_ci_floor_is_the_declared_floor() -> None:
     assert not below, f"CI builds on a JDK below the toolchain floor {floor}: {below}"
 
 
+def test_the_test_jvm_is_a_major_version_ci_passes() -> None:
+    """`-PtestJdk` picks the JVM the suites run on, one per entry of ci.yml's java matrix.
+    Without it Gradle runs the tests on the toolchain floor, so every leg tested 21. A value
+    that is not a major version fails with a message naming it, not inside the toolchain API
+    (#1239 review)."""
+    build = (ROOT / "bindings/java/build.gradle.kts").read_text(encoding="utf-8")
+    assert "requested.toIntOrNull()" in build
+    assert "-PtestJdk takes a Java major version" in build
+    assert "JavaLanguageVersion.of(major)" in build
+    steps = _job("ci.yml", "java")["steps"]
+    [run] = [s["run"] for s in steps if "gradlew" in str(s.get("run", ""))]
+    assert '-PtestJdk="$TEST_JDK"' in run
+    assert "org.gradle.java.installations.fromEnv" in run
+
+
 #: Versions upstream has already retired, with the date and the source it was read from.
 #: Deterministic on purpose: the test never consults the clock, so it cannot turn red on a
 #: pull request that changed nothing. It stops a floor from going *back* to a line known

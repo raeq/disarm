@@ -14,7 +14,9 @@ val testJdk = providers.gradleProperty("testJdk")
 subprojects {
     tasks.withType<Test>().configureEach {
         val requested = testJdk.orNull ?: return@configureEach
+        val major = requested.toIntOrNull()
+            ?: throw GradleException("-PtestJdk takes a Java major version such as 25, not '$requested'")
         val toolchains = project.extensions.getByType<JavaToolchainService>()
-        javaLauncher.set(toolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(requested)) })
+        javaLauncher.set(toolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(major)) })
     }
 }

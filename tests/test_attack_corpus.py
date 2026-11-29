@@ -458,6 +458,26 @@ def test_the_count_starts_after_any_further_crs() -> None:
     assert has_anomalies("line one\r\r   \nnext")
 
 
+@pytest.mark.parametrize(
+    ("composed", "decomposed", "reports"),
+    [
+        ("\u00da0", "U\u03010", True),
+        ("\ud55c", "\u1112\u1161\u11ab", True),
+        ("\u00daab", "U\u0301ab", False),
+    ],
+    ids=ascii,
+)
+def test_two_spaces_count_cells_not_code_points(
+    composed: str, decomposed: str, reports: bool
+) -> None:
+    """A combining mark and a conjoining Hangul vowel or final take no cell, so a line's
+    composed and decomposed spellings blank alike. The `anomalies` fuzz target found
+    `U+00DA` `0` with two spaces reporting `deletion` and its NFD spelling clean."""
+    for line in (composed, decomposed):
+        text = f"{line}\r  "
+        assert ("deletion" in inspect_anomalies(text).kinds) is reports, ascii(text)
+
+
 def test_a_line_of_spaces_has_nothing_to_hide_at_any_count() -> None:
     assert not has_anomalies("    \r      \nnext")
 

@@ -1543,8 +1543,9 @@ fn first_overlay_mark(text: &str) -> Option<(usize, char)> {
 /// found in the canonical form (#1209).
 ///
 /// So the seam holds by construction and no list of fillers has to stay right. What the rule
-/// calls clean here `canonicalize` cannot turn into a report: `|` folds to `l`, `U+2103` to `C`,
-/// and each is a letter in the output that `overlaid_word` never saw in the input.
+/// calls clean here `canonicalize` cannot turn into a report: `U+2103` folds to `C`, a letter in
+/// the output that `overlaid_word` never saw in the input. `|` folded to `l` the same way until
+/// #1236 kept it as written.
 ///
 /// When `canonicalize` fails, the counts are its error message, and the mark is reported unread
 /// rather than the text clean.

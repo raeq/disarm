@@ -185,7 +185,9 @@ def test_padding_past_the_growth_ceiling_does_not_switch_the_rule_off() -> None:
     """#1246: `canonicalize` failed past the #768 growth ceiling, the error was dropped, and
     the overlay rule read the whole text as clean. It needs a megabyte of padding to reach the
     ceiling, so this makes the one call that shows it and the one control beside it."""
-    struck = ("|" + STRIKE) * 3
+    # U+2103 rather than `|`: since #1236 the canonical form keeps `|`, so struck bars are
+    # clean, and the ceiling has to be shown on a filler the canonical form makes a letter.
+    struck = (chr(0x2103) + STRIKE) * 3
     assert disarm.inspect_anomalies(PADDING * 1000 + " " + struck).kinds == ["zalgo"]
     over = PADDING * 400_000 + " " + struck
     report = disarm.inspect_anomalies(over)

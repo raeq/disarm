@@ -199,7 +199,7 @@ for text in large_dataset:
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal draws them (#1252): `DEL` changes nothing, and `BS` moves the cursor back one cell and erases nothing, so the next character that takes a cell overwrites the cell under the cursor. A cell is a base character, plus the combining marks, conjoining Hangul vowels and finals, zero-width format characters and controls after it, none of which moves the cursor. `TAB` moves to the end of the line. Runs first (#937). |
+| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal draws them (#1252): `DEL` changes nothing, and `BS` moves the cursor back one column and erases nothing, so the next glyph overwrites the columns under the cursor. A glyph is a grapheme cluster, as wide as the CR detector measures its composed form: two columns for a CJK ideograph, one for a letter with its marks or a Hangul syllable in either spelling (#1255). A glyph written into part of a wider one clears all of it, and the columns it does not take emit nothing. A zero-width format character or a control joins the cell before the cursor and does not move it. `TAB` moves to the next stop of eight. Runs first (#937). |
 | `resolve_cr` | `bool` | `False` | Also resolve a lone overwriting `CR`. Inert without `resolve_deletions`; see the note below. |
 | `normalize` | `str \| None` | `None` | Normalization form: `"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"` |
 | `transliterate` | `bool` | `False` | Convert to ASCII via transliteration tables |

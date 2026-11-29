@@ -395,7 +395,23 @@ pub fn unicode_version() -> &'static str {
 /// `normalize_confusables`, `strip_format`, `code_context` and the other five profiles move on
 /// none. The corpus held 34 rows with a `BS` or `DEL`, and 11 were added for the new cases;
 /// 30 of the 23,369 rows move, on the six functions that resolve.
-pub const KEY_SCHEMA_VERSION: u32 = 15;
+///
+/// Bumped to 16 by #1255: the resolver counts terminal columns, with the CR rule's measure. A
+/// glyph is a grapheme cluster as wide as `crate::width` measures its composed form, a `BS`
+/// moves back one column, a `TAB` moves to the next stop of eight, and a glyph written into
+/// part of a wide one clears all of it. `canonicalize("x\u{4E2D}\u{8}\u{8}Y")` was `Y\u{4E2D}`
+/// and is `xY`, and `canonicalize("a\u{605}1\u{8}X")` was `a\u{605}X` and is `aX`: a prepended
+/// number sign alone has no width, where #937 gave it a cell. Measured against the tree before
+/// it over every scalar value in three contexts — `x`, the character, `BS`, `Y`; the same with
+/// two `BS`; and `ab`, `BS`, the character — through the fixture's eight functions,
+/// `skeleton_key`, `ml_normalize`, `strip_format` and every profile. After one `BS`, 199 code
+/// points move on the six functions that resolve, `skeleton_key` and `ml_normalize`. After two,
+/// 182,729 resolve differently, every wide character among them, and up to 182,716 move
+/// (`canonicalize`). After `ab` + `BS`, 678 move: the code points that start a cluster and on
+/// which `occupies_cell` and `crate::width` disagreed. `normalize_confusables`, `fold_case`,
+/// `strip_format` and every profile move on none. The corpus held no row with a wide character
+/// after a `BS`, a `TAB` stop or a cluster that starts after a `BS`, so 12 rows were added.
+pub const KEY_SCHEMA_VERSION: u32 = 16;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
 ///
@@ -430,7 +446,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 15;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "762d963a553012f1ab03faa16a108d228ba3a9ac514fa12f0c588c9cc6d4caca";
+    "285b02e9cf3c4506a720609473865bdad5bc1827bd5e1983e16ca69e8d1654c8";
 
 /// The key-schema counter, as a function (#645).
 ///

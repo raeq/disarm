@@ -769,28 +769,14 @@ fn leet_sub(c: char) -> Option<char> {
 /// The first character a backspace in `token` lets a later character overwrite, if any.
 ///
 /// Boucher et al. §VI-A build the class as one printable character followed by `BKSP`:
-/// `"pX\u{8}a"` renders as `pa`, because the `a` lands in the `X`'s cell. This replays
-/// `deletions::resolve_deletions_into`'s cursor over the token (#1252): `BS` moves it back one
-/// cell, `DEL` and the controls no display draws change nothing, and a character that takes a
-/// cell overwrites the cell under the cursor when one is there. A `BS` that nothing overwrites,
-/// and any `DEL`, change nothing on screen, so this returns `None` and the caller keeps the
-/// plain wording. The token never holds a line break or a `TAB`: both split tokens.
+/// `"pX\u{8}a"` renders as `pa`, because the `a` lands in the `X`'s cell. This is
+/// [`crate::deletions::first_overwritten`]: the resolver's own line, in columns (#1255), so the
+/// finding names the character the resolver overwrites. Replayed here with a cursor of its own,
+/// it counted one cell per character while the resolver counted columns. A `BS` that nothing
+/// overwrites, and any `DEL`, change nothing on screen, so this returns `None` and the caller
+/// keeps the plain wording.
 fn overwritten_after_backspace(token: &str) -> Option<char> {
-    let mut cells: Vec<char> = Vec::new();
-    let mut col = 0usize;
-    for c in token.chars() {
-        if c == '\u{8}' {
-            col = col.saturating_sub(1);
-        } else if c.is_control() || !crate::deletions::occupies_cell(c) {
-            // `DEL`, a control no display draws, or a mark: no cell and no cursor move.
-        } else if let Some(&overwritten) = cells.get(col) {
-            return Some(overwritten);
-        } else {
-            cells.push(c);
-            col += 1;
-        }
-    }
-    None
+    crate::deletions::first_overwritten(token)
 }
 
 /// The mandatory line breaks of UAX #14 — every character that starts a new line.
@@ -873,16 +859,7 @@ fn paints_over(line: &str, after: &str) -> bool {
     }
     if painted.chars().all(|c| c == ' ') {
         let spaces = painted.len();
-        // Measured composed, so both spellings of a line get one verdict (#1254). Measured as
-        // spelled, `U+0CC0` drew one column and its NFD spelling, which starts with a sign of
-        // no width, drew none, so one space reported the one and not the other.
-        let line = if line.is_ascii() {
-            std::borrow::Cow::Borrowed(line)
-        } else {
-            std::borrow::Cow::Owned(line.nfc().collect::<String>())
-        };
-        return spaces_to_blank(&line)
-            .is_some_and(|all| spaces > CR_SPARED_SPACES || spaces >= all);
+        return spaces_to_blank(line).is_some_and(|all| spaces > CR_SPARED_SPACES || spaces >= all);
     }
     true
 }
@@ -894,21 +871,22 @@ fn paints_over(line: &str, after: &str) -> bool {
 /// `a中`, while `中文` keeps its `文` after two. Counting code points read `中文` as two cells,
 /// so two spaces reported it as blanked.
 ///
-/// Columns are [`crate::width`]'s, one grapheme cluster at a time. A cluster is measured by
-/// its first scalar, so the spelling matters, and [`paints_over`] passes the composed line:
-/// that is what gives both spellings one verdict (property 3 of the `anomalies` fuzz target,
-/// which found `U+00DA` `0` reporting and `U` `U+0301` `0` not, and later `U+0CC0`, #1254). A
-/// `TAB` moves to the next stop of eight, which `terminal_width` does not model, and a space
-/// draws nothing of its own.
+/// Columns are [`crate::deletions::cluster_columns`], one grapheme cluster at a time: the
+/// resolver's measure, so the spaces counted here as blanking a line are the spaces after
+/// which `TextPipeline(resolve_deletions=True, resolve_cr=True)` returns a line that draws
+/// nothing (#1255). It measures each cluster composed, which is what gives both spellings of
+/// a line one verdict (property 3 of the `anomalies` fuzz target, which found `U+00DA` `0`
+/// reporting and `U` `U+0301` `0` not, and later `U+0CC0`, #1254). A `TAB` moves to the next
+/// stop of eight, which `terminal_width` does not model, and a space draws nothing of its own.
 fn spaces_to_blank(line: &str) -> Option<usize> {
     let mut column = 0;
     let mut last = None;
     for cluster in crate::grapheme::clusters(line) {
         match cluster {
-            "\t" => column = (column / 8 + 1) * 8,
+            "\t" => column = crate::deletions::next_tab_stop(column),
             " " => column += 1,
             _ => {
-                let cells = crate::width::grapheme_width_opts(cluster, false);
+                let cells = crate::deletions::cluster_columns(cluster);
                 if cells > 0 {
                     last = Some(column);
                     column += cells;
@@ -3188,6 +3166,60 @@ mod tests {
         ] {
             let text = format!("{line}\r{}", " ".repeat(spaces));
             assert_eq!(overwriting_cr(&text).is_some(), reports, "{text:?}");
+        }
+    }
+
+    /// #1255: the detector and the resolver count columns alike. The spaces that blank a
+    /// line for `spaces_to_blank` are the spaces after which the resolver's line draws
+    /// nothing, on every line `a_space_clears_both_halves_of_a_wide_character` and
+    /// `a_cr_verdict_reads_the_composed_line` measure. The resolver overwrote one character
+    /// per space, so it blanked `中文` with two where a terminal still shows `文`.
+    #[test]
+    fn the_resolver_blanks_a_line_when_the_detector_counts_it_blanked() {
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        let mut lines: Vec<String> = [
+            "\u{4E2D}\u{6587}",
+            "\u{4E2D}",
+            "a\u{4E2D}",
+            "\u{1F600}x",
+            family,
+            "x\u{200B}",
+            "\u{200B}",
+            "\tx",
+            "ab  ",
+            "line one",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        for cp in [0x0CC0, 0x0CC7, 0x1B3B] {
+            let nfc = char::from_u32(cp).unwrap().to_string();
+            let nfd: String = nfc.nfd().collect();
+            lines.extend([
+                nfc.clone(),
+                nfd.clone(),
+                format!("\t{nfc}"),
+                format!("\t{nfd}"),
+            ]);
+        }
+        for line in &lines {
+            let all = spaces_to_blank(&line.nfc().collect::<String>());
+            for spaces in 1..=4 {
+                let text = format!("{line}\r{}\n", " ".repeat(spaces));
+                let mut out = String::new();
+                let resolved = if crate::deletions::resolve_deletions_into(&text, true, &mut out) {
+                    out
+                } else {
+                    text.clone()
+                };
+                let shown = resolved.trim_end_matches('\n');
+                let blanked = all.is_none_or(|all| spaces >= all);
+                assert_eq!(
+                    spaces_to_blank(shown).is_none(),
+                    blanked,
+                    "{text:?} resolved to {resolved:?}; the detector needs {all:?} spaces"
+                );
+            }
         }
     }
 

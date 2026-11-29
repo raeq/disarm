@@ -15,18 +15,24 @@ cut down to a minimal counterexample, then reproduced on the built library.
 Written against `main` at `bec93cf`. Line numbers (`L114`) refer to `src/deletions.rs` at
 that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 
-> **The terminal model (#1252).** The library no longer erases: `BS` moves the cursor and
-> only the next character that takes a cell overwrites, `DEL` changes nothing, a control no
-> display draws takes no cell, and `TAB` moves to the end of the line.
-> `Deletions/Terminal.lean` models that loop (`resolveT`), replays the Rust tests on it, and
-> checks ten properties exhaustively up to length 6. `step` and `stepFixed` below describe
-> the code as it was at `bec93cf` and are kept for the record. `scripts/difftest.py` now
-> compares the library with `resolveT`.
+> **The terminal model (#1252, #1255).** The library no longer erases: `BS` moves the cursor
+> back one column and only the next glyph overwrites, `DEL` changes nothing, a control no
+> display draws takes no column, and `TAB` moves to the next stop of eight. Since #1255 a
+> glyph is a grapheme cluster as wide as `crate::width` measures it, which is the CR
+> detector's measure. A glyph written into part of a wider one clears all of it, and the
+> columns it does not take are emptied: they keep their place and emit nothing.
+> `Deletions/Terminal.lean` models that loop (`resolveT`) with a one-column class `v`, a
+> two-column class `w` and a no-column class `z`, replays the Rust tests on it, and checks ten
+> properties exhaustively up to length 6. `step` and `stepFixed` below describe the code as it
+> was at `bec93cf` and are kept for the record. `scripts/difftest.py` now compares the library
+> with `resolveT`: with `--exhaustive 6 --random 300000 --seed 1255`, every word of length 6 or
+> less over `B D R L T c0 v0 v1 w0 z0 n0` and 300,000 random words, 4,497,434 of 4,497,434
+> comparisons agree (#1255).
 >
-> **Assumption.** One base character is one cell, in the model as in the code. A terminal
-> gives an East Asian Wide character two columns, so `漢` + `BS` + `a` leaves half a damaged
-> glyph on screen and `a` in the model. `TAB` goes to the end of the line, which is the next
-> tab stop only while the line is shorter than one.
+> **What the alphabet cannot say.** A token is one grapheme cluster, so the differential test
+> leaves out what joins two of them: a ZWJ before an emoji, a prepended number sign such as
+> `U+0605` before a digit, the two regional indicators of a flag. The Rust measures each of
+> those as one glyph, and its own tests cover them.
 
 ## Layout
 
@@ -41,7 +47,7 @@ that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 | `Deletions/Vectors.lean` | Every `resolve` assertion from the Rust unit tests and the Python boundary test, replayed on the model. |
 | `Deletions/Bounded.lean` | Bounded exhaustive checks (`native_decide`, N = 7). |
 | `Deletions/Findings.lean` | The failed properties, as minimal counterexamples checked by the kernel. |
-| `Deletions/Terminal.lean` | The terminal model of #1252 (`resolveT`): its alphabet adds `tab` and `ctl`, the Rust test vectors replayed, and ten bounded exhaustive checks (N = 6): `DEL` changes nothing, a trailing `BS` and the controls change no text, a `TAB` overwrites nothing, clean output, idempotence, line breaks kept, nothing invented. |
+| `Deletions/Terminal.lean` | The terminal model of #1252 (`resolveT`), in columns since #1255: its alphabet adds `tab`, `ctl` and the wide class `w`, the Rust test vectors replayed, and ten bounded exhaustive checks (N = 6): `DEL` changes nothing, a trailing `BS` and the controls change no text, a `TAB` overwrites nothing, clean output, idempotence, line breaks kept, nothing invented. |
 | `Deletions/Axioms.lean` | `#print axioms` for the headline theorems (not in the default build). |
 | `Main.lean`, `scripts/difftest.py` | The differential test: the library against `resolveT`, with the `bec93cf` models reported beside it. |
 
@@ -56,6 +62,11 @@ an identity (`Nat`), so outputs can be compared character by character.
 | `v i` | `occupies_cell` is true | `a`-`z`, `U+0605`, `TAB`, `NUL`, `中`, `U+00AD` |
 | `z i` | `occupies_cell` is false (L41-46) | `U+200B`, `U+0301`, `U+200D`, `U+FE0F`, `U+2060`, `U+202E`, `U+E0041`, `U+034F` (one per predicate) |
 | `brk i` | `VT`, `FF`, `NEL`, `LS`, `PS`. `occupies_cell` is true, so the current code treats these exactly like `v`. | `\x0b`, `\x0c`, `\x85`, `U+2028`, `U+2029` |
+
+These are the `bec93cf` classes. The terminal model's alphabet is in `scripts/difftest.py`:
+`v` is `a`-`z`, `w` is `中` and `U+FF21`, `z` adds `U+00AD`, which has no width, and `U+0605`
+is left out, because it joins the cluster after it (#1255). `occupies_cell` itself is gone:
+the resolver measures clusters with `cluster_columns`.
 
 The state `St` has the fields `out`, `line : List Cell`, `col`, `lead` and `occ`, which
 match `out`, `line`, `col`, `lead` and `occupied`. A `Cell` is a `List C`, and `[]` is a

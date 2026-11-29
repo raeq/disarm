@@ -3069,15 +3069,18 @@ def test_the_oracle_stays_linear_in_carriage_returns():
 def test_the_oracle_matches_the_core_on_every_branch():
     """The parity the docstring promises, checked rather than asserted (#1252).
 
-    Over an alphabet both models read alike: letters, the four controls, a mark, a
-    zero-width space, TAB, NUL, BEL and a space. The oracle's `occupies_cell` is a
-    category test, narrower than the core's, so characters where the two differ by
-    design are left out.
+    Over an alphabet both models read alike: letters, a wide ideograph, the four
+    controls, a mark, a zero-width space, TAB, NUL, BEL and a space. The oracle measures
+    one character with `unicodedata` where the core measures a grapheme cluster with
+    `crate::width`, so characters where the two differ by design are left out. A word
+    runs to ten characters, which TABs and wide characters take past the first stop of
+    eight (#1255).
     """
     alphabet = [
         "a",
         "b",
         "X",
+        chr(0x4E2D),
         "\x08",
         "\x7f",
         "\r",

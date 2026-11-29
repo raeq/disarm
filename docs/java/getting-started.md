@@ -48,7 +48,8 @@ describes.
 
 Both artifacts are built with `JavaLanguageVersion.of(21)`, and the Java module
 uses a `Cleaner` to back up the native handles described below. There is no
-supported path on an older JDK.
+supported path on an older JDK. CI runs both test suites on JDK 21 and on JDK 25,
+the newest LTS.
 
 ### Bundled platforms
 

@@ -31,7 +31,7 @@ proposed; the pull requests above say where the shipped fix differs.
 
 ## Running them
 
-Lean: core Lean 4.34.0, no Mathlib (each project's `lean-toolchain` pins it).
+Lean: core Lean 4.36.0, no Mathlib (each project's `lean-toolchain` pins it).
 
 ```bash
 cd formal/lean/Confusables && lake build      # about 2 minutes

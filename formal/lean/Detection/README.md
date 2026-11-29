@@ -11,7 +11,7 @@ the hostname screen in `src/api/safety.rs`, which has no model.
 
 Written against `main` at `595fbda`. Line numbers (`L1247`) refer to that commit. The
 library under test is the `0.16.0` wheel built from the same commit. The toolchain is core
-Lean 4.34.0, with no Mathlib.
+Lean 4.36.0, with no Mathlib.
 
 Non-ASCII characters appear in this directory only as escapes (`\u200f`) or as `U+200F`.
 
@@ -450,7 +450,7 @@ alternative, add the soft hyphen, `U+034F`, the Mongolian free variation selecto
 ## Re-running
 
 ```bash
-export PATH=/path/to/lean-4.34.0/bin:$PATH
+export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Detection
 lake build                               # every proof; about 1.5 minutes clean, Bounded.lean ~40 s
 lake env lean Detection/Axioms.lean      # the axiom audit

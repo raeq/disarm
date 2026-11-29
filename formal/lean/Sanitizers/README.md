@@ -15,7 +15,7 @@ They were swept directly against the library instead: every Unicode scalar alone
 embedded, plus the targeted grids below.
 
 Written against `main` at `595fbda`. Line numbers (`L326`) refer to that commit. The
-toolchain is core Lean 4.34.0 only, with no Mathlib.
+toolchain is core Lean 4.36.0 only, with no Mathlib.
 
 ## Layout
 
@@ -575,7 +575,7 @@ This is the right behaviour for polytonic Greek; the docs should say "at most tw
 ## Re-running
 
 ```bash
-export PATH=/path/to/lean-4.34.0/bin:$PATH
+export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Sanitizers
 lake build                               # every proof; about 2 minutes from clean, 1.5 of them Bounded.lean
 lake env lean Sanitizers/Axioms.lean     # the axiom audit

@@ -765,8 +765,9 @@ jobs:
       matrix:
         # Exactly the Node lines upstream still supports, and the first entry is the
         # floor package.json `engines` declares. Node 20 reached end of life on
-        # 2026-04-30 (nodejs/Release schedule.json), so 22 is the floor; 24 is LTS
-        # and 26 is Current. `tests/test_toolchain_pins.py` holds `engines`, this
+        # 2026-04-30 (nodejs/Release schedule.json), so 22 is the floor; 24 and 26
+        # are LTS, 26 since 2026-10-28 (checked 2026-11-29; no line is Current until
+        # 27 ships). `tests/test_toolchain_pins.py` holds `engines`, this
         # list, the release/audit jobs and the READMEs to the same number. When a
         # line reaches end of life, drop it here and raise `engines` in one change.
         node: ["22", "24", "26"]
@@ -835,8 +836,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 21 is the supported floor; the ABI-stable JNI lib loads on any 21+ JVM.
-        java: ["21"]
+        # The supported floor and every newer LTS: the suites run on each, and both
+        # modules still compile for 21. 25 is the newest LTS (Adoptium, checked
+        # 2026-11-29). The first entry is the Gradle toolchain floor, which
+        # `tests/test_toolchain_pins.py` holds to the build and the READMEs.
+        java: ["21", "25"]
     defaults:
       run:
         working-directory: bindings/java
@@ -870,10 +874,19 @@ jobs:
       - name: Validate the Gradle wrapper
         uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
 
+      # A leg above the floor tests on its own JDK but compiles with the 21 toolchain, so
+      # it needs both. Installed first, so the floor below stays JAVA_HOME and Gradle runs
+      # where it always has; `-PtestJdk` picks the test JVM (bindings/java/build.gradle.kts).
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        if: matrix.java != '21'
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Build the native lib + run the coverage-gated suites against the local core
         # `check` runs both modules — disarm-java (JUnit) and disarm-kotlin (kotlin
@@ -882,7 +895,14 @@ jobs:
         # `javadoc` too: it is not part of `check`, and the Maven publish is the only
         # other place it runs. v0.16.0's Java publisher failed there on a `{@link}` to a
         # method the binding does not have, after every PR gate had passed (#980).
-        run: ./gradlew --no-daemon check :disarm-java:javadoc
+        # setup-java exports `JAVA_HOME_<major>_X64` for each JDK, which is how Gradle
+        # finds the test JVM that `testJdk` asks for.
+        env:
+          TEST_JDK: ${{ matrix.java }}
+        run: >-
+          ./gradlew --no-daemon check :disarm-java:javadoc
+          -PtestJdk="$TEST_JDK"
+          -Porg.gradle.java.installations.fromEnv="JAVA_HOME_${TEST_JDK}_X64"
 
 
   cabi:

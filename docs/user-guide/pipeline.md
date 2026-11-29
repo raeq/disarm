@@ -199,7 +199,7 @@ for text in large_dataset:
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal does — each erases the preceding cell: a base character, plus the combining marks, conjoining Hangul vowels and finals, and zero-width format characters after it, none of which moves the cursor. Runs first (#937). |
+| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal draws them (#1252): `DEL` changes nothing, and `BS` moves the cursor back one cell and erases nothing, so the next character that takes a cell overwrites the cell under the cursor. A cell is a base character, plus the combining marks, conjoining Hangul vowels and finals, zero-width format characters and controls after it, none of which moves the cursor. `TAB` moves to the end of the line. Runs first (#937). |
 | `resolve_cr` | `bool` | `False` | Also resolve a lone overwriting `CR`. Inert without `resolve_deletions`; see the note below. |
 | `normalize` | `str \| None` | `None` | Normalization form: `"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"` |
 | `transliterate` | `bool` | `False` | Convert to ASCII via transliteration tables |
@@ -216,7 +216,7 @@ for text in large_dataset:
 
 Operations always execute in this order, regardless of how you specify them:
 
-1. **Resolve deletions** — apply `BS`/`DEL`, before anything else
+1. **Resolve deletions** — apply `BS`/`DEL` as a terminal draws them, before anything else
 2. **Normalize** — Unicode normalization
 3. **Confusables** — Replace homoglyphs
 4. **Demojize** — Expand emoji to text
@@ -228,13 +228,29 @@ Operations always execute in this order, regardless of how you specify them:
 10. **Collapse whitespace** — Whitespace normalization
 
 !!! note "Why `resolve_deletions` runs first, and why `resolve_cr` is separate"
-    The renderer saw the code points **as written**, so every later step changes what "the
-    preceding cell" is. `ﬁ` + `BS` erases to nothing; after NFKC it is `f` + `i` + `BS` and
-    erases to `f`. `щ` + `BS` erases to nothing; after transliteration it is `shc` + `BS`
-    and erases to `sh`.
+    The renderer saw the code points **as written**, so every later step changes what the
+    cell under the cursor is. `ﬁ` + `BS` + `x` overwrites the ligature and gives `x`; after
+    NFKC it is `f` + `i` + `BS` + `x` and gives `fx`. `щ` + `BS` + `x` gives `x`; after
+    transliteration it is `shch` + `BS` + `x` and gives `shcx`.
 
-    `BS` and `DEL` have no legitimate use in text, so the presets and the `llm_guardrail`
-    and `rag_ingest` profiles resolve them. A lone `CR` is different: it is a rendering
+    A `BS` draws nothing in a browser, a chat UI or an LLM's input, and a terminal only moves
+    the cursor, so `do not` + 3×`BS` + ` delete the log` is `do  delete the log` in a terminal
+    and `do not delete the log` everywhere else. Each surface follows the reader it serves
+    (#1252):
+
+    | Surface | Reader assumed | `BS` |
+    |---|---|---|
+    | `canonicalize`, `canonicalize_strict`, `strip_obfuscation`, `ml_normalize`, `search_key`, `catalog_key`, `sort_key`, `skeleton_key` | terminal | resolved: the cursor moves back, and the next character overwrites |
+    | `llm_guardrail`, `rag_ingest` | browser, chat UI | removed by `strip_control`, nothing overwritten |
+    | `strip_format`, `code_context` | none | unchanged |
+
+    The key builders exist so an attack string and its clean string compare equal. The two
+    profiles return text a person reviews where a `BS` draws nothing, so resolving it would
+    hand the model a sentence its reviewer never saw. A caller whose reviewers read in a
+    terminal runs `TextPipeline(resolve_deletions=True)` before the profile. `DEL` changes
+    nothing anywhere: no display erases on it.
+
+    A lone `CR` is different: it is a rendering
     overwrite in a terminal and a **classic Mac OS line ending** in a file from before
     2001, and the two are byte-identical. Nothing resolves it for you — `resolve_cr=True`
     does, and turning it on means `line1<CR>line2` becomes `line2`.

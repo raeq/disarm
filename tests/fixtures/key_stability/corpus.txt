@@ -23356,3 +23356,14 @@ a|b
 ࿐࿑
 \U000107b6\U000107b7
 ״ ″ ˋ ∣
+do not\x7f\x7f\x7f delete the log
+transfer $100\x7f\x7f to bob
+abc\x08
+abc\x08\x08X
+pX\x08aX\x08yX\x08pX\x08aX\x08lX\x08
+pX\x08aX\x08yX\x08pX\x08aX\x08lX\x08 login
+abc\x08\x00
+abc\x08\x1b
+abc\x08\tx
+abc\x08́
+do not\x08\x08\x08 delete the log

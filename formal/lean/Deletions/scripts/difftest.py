@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Differential test: the Lean model of `resolve_deletions_into` against the real library.
+"""Differential test: the Lean models of `resolve_deletions_into` against the real library.
 
     python3 scripts/difftest.py [--random N] [--exhaustive LEN] [--seed S]
 
@@ -9,7 +9,10 @@ surface a user reaches: `TextPipeline(resolve_deletions=True)` and
 `TextPipeline(resolve_deletions=True, resolve_cr=True)`.
 
 The abstract alphabet maps to concrete characters through injective tables, so equal
-strings mean equal abstract outputs. Exit status is 0 only when every case agrees.
+strings mean equal abstract outputs. The library implements the terminal model of #1252
+(`Deletions/Terminal.lean`, `resolveT`), so that is the model it must agree with; the two
+`bec93cf` models are reported for the record. Exit status is 0 only when every case agrees
+with `resolveT`.
 """
 
 from __future__ import annotations
@@ -26,14 +29,16 @@ import disarm
 HERE = pathlib.Path(__file__).resolve().parent.parent
 EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 
-#: `v<n>`: characters `occupies_cell` answers true for. Letters, a rendering Cf (U+0605),
-#: TAB, NUL, a wide CJK ideograph, and SOFT HYPHEN (Cf, but a cell to this code).
-VIS = [chr(ord("a") + i) for i in range(26)] + ["\u0605", "\t", "\x00", "中", "\u00ad"]
+#: `v<n>`: characters that take a cell. Letters, a rendering Cf (U+0605), a wide CJK
+#: ideograph (one cell to this code, the model's stated assumption), and SOFT HYPHEN.
+VIS = [chr(ord("a") + i) for i in range(26)] + ["\u0605", "中", "\u00ad"]
+#: `c<n>`: the controls of #1252's rule 3, which take no cell and do not move the cursor.
+CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b"]
 #: `z<n>`: characters `occupies_cell` answers false for, one per predicate it ORs.
 ZW = ["\u200b", "\u0301", "\u200d", "\ufe0f", "\u2060", "\u202e", "\U000e0041", "\u034f"]
 #: `n<n>`: the UAX #14 mandatory breaks other than CR/LF.
 BRK = ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"]
-CTRL = {"B": "\b", "D": "\x7f", "R": "\r", "L": "\n"}
+CTRL = {"B": "\b", "D": "\x7f", "R": "\r", "L": "\n", "T": "\t"}
 
 
 def concrete(toks: list[str]) -> str:
@@ -42,7 +47,7 @@ def concrete(toks: list[str]) -> str:
         if t in CTRL:
             out.append(CTRL[t])
         else:
-            table = {"v": VIS, "z": ZW, "n": BRK}[t[0]]
+            table = {"v": VIS, "z": ZW, "n": BRK, "c": CTL}[t[0]]
             out.append(table[int(t[1:])])
     return "".join(out)
 
@@ -60,8 +65,12 @@ def random_case(rng: random.Random) -> list[str]:
             toks.append("R")
         elif r < 0.44:
             toks.append("L")
-        elif r < 0.50:
+        elif r < 0.48:
             toks.append(f"n{rng.randrange(len(BRK))}")
+        elif r < 0.52:
+            toks.append("T")
+        elif r < 0.56:
+            toks.append(f"c{rng.randrange(len(CTL))}")
         elif r < 0.68:
             toks.append(f"z{rng.randrange(len(ZW))}")
         else:
@@ -78,7 +87,7 @@ def main() -> int:
 
     rng = random.Random(args.seed)
     cases: list[list[str]] = []
-    small = ["B", "D", "R", "L", "v0", "v1", "z0", "n0"]
+    small = ["B", "D", "R", "L", "T", "c0", "v0", "v1", "z0", "n0"]
     for n in range(args.exhaustive + 1):
         cases.extend(list(p) for p in itertools.product(small, repeat=n))
     cases.extend(random_case(rng) for _ in range(args.random))
@@ -94,26 +103,26 @@ def main() -> int:
         0: disarm.TextPipeline(resolve_deletions=True),
         1: disarm.TextPipeline(resolve_deletions=True, resolve_cr=True),
     }
-    compared = agree = fixed_differs = 0
+    compared = agree = old_differs = 0
     failures = []
     i = 0
     for c in cases:
         text = concrete(c)
         for f in (0, 1):
-            model, fixed = (s.split() for s in answers[i].split("|"))
+            _old, fixed, terminal = (s.split() for s in answers[i].split("|"))
             i += 1
             real = pipes[f](text)
             compared += 1
-            if concrete(model) == real:
+            if concrete(terminal) == real:
                 agree += 1
             elif len(failures) < 20:
-                failures.append((f, c, real, concrete(model)))
+                failures.append((f, c, real, concrete(terminal)))
             if concrete(fixed) != real:
-                fixed_differs += 1
+                old_differs += 1
 
     print(f"cases compared: {compared} ({len(cases)} inputs x 2 flags)")
-    print(f"model == library: {agree}/{compared}")
-    print(f"proposed fix differs from library on: {fixed_differs}/{compared}")
+    print(f"terminal model == library: {agree}/{compared}")
+    print(f"bec93cf fixed model differs from the library on: {old_differs}/{compared}")
     for f, c, real, model in failures:
         print(f"DISAGREE cr={bool(f)} {c} real={real!r} model={model!r}")
     return 0 if agree == compared else 1

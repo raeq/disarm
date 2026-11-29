@@ -14,9 +14,11 @@ import inspect
 import json
 import math
 import os
+import random
 
 import pytest
 
+import disarm
 from benchmarks.meta import base, damage, fetch, leaderboard, registry, runner, subjects
 from benchmarks.meta import baseline as baseline_module
 from benchmarks.meta import report as report_module
@@ -2980,27 +2982,38 @@ def test_the_erase_classes_recovery_is_reachable_without_a_renderer():
     assert apply_erase("ab\x7fc") == "ac"
 
 
-def test_the_cursor_model_erases_cells_not_code_points():
+def test_the_cursor_model_overwrites_cells_not_code_points():
     """A stack over code points gets two branches wrong, and the corpus hides both.
 
-    Its 4,820 deletion rows carry BS only — no DEL, no CR — so a per-code-point
-    pop scores 100% there while leaving the `X` in `X<ZWSP><BS>` and the `e` in
-    `e<U+0301><BS>`, and turning `line1\\r\\nline2` into `\\nline2`. These are the
-    reference assertions from #937.
+    Its 4,820 deletion rows carry BS only — no DEL, no CR. The cell an overwrite
+    replaces carries its marks and format characters: a per-code-point model
+    leaves the `X` of `X<ZWSP><BS>Y` behind the `Y`. These were #937's reference
+    assertions, restated for the terminal model of #1252, where BS moves the
+    cursor and only a later character overwrites.
     """
     r = damage.resolve_deletions
 
-    # The paper's §VI-A construction.
-    assert r("".join(ch + "X\x08" for ch in "paypal")) == "paypal"
+    # The paper's §VI-A construction: the last X stays without text after it.
+    attack = "".join(ch + "X\x08" for ch in "paypal")
+    assert r(attack + " login") == "paypal login"
+    assert r(attack) == "paypalX"
 
     # A cell is a base character with its marks and attached format characters.
-    assert r("X\u200b\x08") == "", "a zero-width joins the cell"
+    assert r("X\u200b\x08Y") == "Y", "a zero-width joins the cell"
     # NFD, deliberately: a precomposed U+00E9 is one code point and never
     # reaches the mark branch, so it passes on a naive stack too and asserts
-    # nothing. The cell is e + COMBINING ACUTE, and BS must erase both.
-    assert r("e\u0301\x08") == "", "a combining mark joins the cell"
-    assert r("e\u0301\u0302\x08") == "", "and so does a second mark"
-    assert r("\x08\x08a") == "a", "erasing past column 0 is not an error"
+    # nothing. The cell is e + COMBINING ACUTE, and the overwrite takes both.
+    assert r("e\u0301\x08a") == "a", "a combining mark joins the cell"
+    assert r("e\u0301\u0302\x08a") == "a", "and so does a second mark"
+    assert r("\x08\x08a") == "a", "backing past column 0 is not an error"
+
+    # BS erases nothing on its own, and DEL changes nothing (#1252).
+    assert r("abc\x08") == "abc"
+    assert r("abc\x08\x08X") == "aXc"
+    assert r("ab\x7fc") == "abc"
+    # A control no display draws takes no cell, and TAB goes to the end of the line.
+    assert r("abc\x08\x00") == "ab\x00c"
+    assert r("abc\x08\tX") == "abc\tX"
 
     # man-page overstrike: the one non-attack use, and it resolves to what is shown.
     assert r("c\x08c") == "c", "overstrike bold"
@@ -3018,21 +3031,52 @@ def test_the_cursor_model_erases_cells_not_code_points():
 def test_the_cursor_model_matches_the_core_after_a_return():
     """The oracle is kept identical to `src/deletions.rs`, and after a CR it was not.
 
-    It still erased with `del line[col:]`, which #995 fixed in the core: a
-    backspace after a CR discarded the rest of the line, or at column 0 the line.
-    And a character that takes no cell, met at column 0 after a CR, took cell 0
-    and moved the cursor, contradicting `occupies_cell`'s own docstring (Copilot
-    on #1001). The corpus has no CR, so neither moved a score.
+    It erased with `del line[col:]` after #995 fixed that in the core, and after
+    #1005 a character that takes no cell still took cell 0 of an empty line.
+    Since #1252 a backspace moves the cursor and erases nothing.
     """
     r = damage.resolve_deletions
-    assert r("abc\rX\x08", cr=True) == "bc", "erase one cell, not the rest"
-    assert r("abc\rXY\x08", cr=True) == "Xc"
-    assert r("abc\r\x08", cr=True) == "abc", "at column 0 there is nothing to erase"
-    assert r("aa\ra\x08a", cr=True) == "aa", "the cell is blanked, not removed"
+    assert r("abc\rX\x08", cr=True) == "Xbc", "a backspace takes no cell"
+    assert r("abc\rXY\x08", cr=True) == "XYc"
+    assert r("abc\r\x08", cr=True) == "abc", "at column 0 it does nothing"
+    assert r("aa\ra\x08a", cr=True) == "aa", "the cell is overwritten, not removed"
     assert r("abc\r\u200bY", cr=True) == "\u200bYbc", "a zero-width takes no cell"
     assert r("abc\r\u0301Y", cr=True) == "\u0301Ybc", "nor does a mark"
-    # Blank cells to the right are not a line to keep: no CR, no change.
-    assert r("ab\x08\x08\u200b\x08") == r("\u200b\x08") == ""
+    assert r("abc\r\x00", cr=True) == "\x00abc", "nor does a NUL (#1252)"
+    assert r("\u200bZZZZZZ\rpaypal", cr=True) == "\u200bpaypal", "not on an empty line"
+    assert r("ab\x08\x08\u200b\x08") == "\u200bab"
+
+
+def test_the_oracle_matches_the_core_on_every_branch():
+    """The parity the docstring promises, checked rather than asserted (#1252).
+
+    Over an alphabet both models read alike: letters, the four controls, a mark, a
+    zero-width space, TAB, NUL, BEL and a space. The oracle's `occupies_cell` is a
+    category test, narrower than the core's, so characters where the two differ by
+    design are left out.
+    """
+    alphabet = [
+        "a",
+        "b",
+        "X",
+        "\x08",
+        "\x7f",
+        "\r",
+        "\n",
+        "\u0301",
+        "\u200b",
+        "\t",
+        "\x00",
+        "\x07",
+        " ",
+    ]
+    rng = random.Random(1252)
+    core = disarm.TextPipeline(resolve_deletions=True)
+    core_cr = disarm.TextPipeline(resolve_deletions=True, resolve_cr=True)
+    for _ in range(20_000):
+        text = "".join(rng.choice(alphabet) for _ in range(rng.randint(1, 10)))
+        assert damage.resolve_deletions(text) == core(text), ascii(text)
+        assert damage.resolve_deletions(text, cr=True) == core_cr(text), ascii(text)
 
 
 def test_the_row_limit_is_a_cap_across_the_classes():

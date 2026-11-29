@@ -7,3 +7,4 @@ import Deletions.Spec
 import Deletions.Vectors
 import Deletions.Bounded
 import Deletions.Findings
+import Deletions.Terminal

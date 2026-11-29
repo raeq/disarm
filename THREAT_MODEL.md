@@ -115,13 +115,31 @@ Each is a *mechanism*, defined by its data and algorithm, not by an outcome prom
 | `strip_bidi` | Remove the UAX#9 bidi formatting/isolate/override code points enumerated in the implementation. **Keeps the logical order** — a pure filter, so the output is the byte order, not the order a reader saw. Correct for a compiler, a filesystem or an identifier comparison; wrong for a search index or content moderation, which want the display order no surface here returns (#740, [limitations](https://github.com/raeq/disarm/blob/main/docs/limitations.md)). |
 | `strip_zalgo` / `is_zalgo` | Remove or detect runs of combining marks above a configurable threshold. |
 | zero-width / invisible stripping | Remove the enumerated zero-width and invisible code points. |
-| `resolve_deletions` | Apply `BS`/`DEL` as a terminal does: each erases the preceding **cell** — a base character with its combining marks and any format characters attached to it. Runs before every other step, because the renderer saw the code points as written. A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending (#937). |
+| `resolve_deletions` | Apply `BS`/`DEL` as a terminal draws them (#1252). `DEL` changes nothing. `BS` moves the cursor back one **cell** — a base character with its combining marks and any format characters attached to it — and erases nothing; the next character that takes a cell overwrites the cell under the cursor. A control no display draws takes no cell, and `TAB` moves to the end of the line. Runs before every other step, because the renderer saw the code points as written. The surfaces that run it are the ones that assume a terminal reader (below). A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending (#937). |
 | `strip_obfuscation` / `canonicalize` / `canonicalize_strict` | Compose the above in a fixed order. The output is "more canonical," not "safe." (`canonicalize` / `canonicalize_strict` were named `security_clean` / `normalize_user_input` before 0.11 — deprecated aliases, removed in 1.0.) |
 | `is_suspicious_hostname` | Flag **mixed-script** labels and labels containing bundled-table confusables. A not-suspicious result asserts no problem was *found*, not that the host is safe. |
 | `normalize` (NFC/NFD/NFKC/NFKD), `fold_case` | Standard Unicode normalization / full case folding for the bundled Unicode data version. |
 | `escape_html` | HTML entity escaping of the five metacharacters (`& < > " '`) for element-body / quoted-attribute context. |
 | `percent_encode` | RFC 3986 percent-encoding of a value for a named URL component (`path`/`segment`/`query`/`form`). |
 | `strip_log_injection` | Replace CR/LF/NEL/LS/PS, NUL, C0/C1 controls, ESC, and DEL (optionally `\t`) with a replacement, making untrusted text safe to *write* as a log line. |
+
+**Which reader the deletion model assumes (#1252).** A `BS` draws nothing in a browser, a
+chat UI or an LLM's input, and a terminal only moves the cursor, so `do not` + 3×`BS` +
+` delete the log` is `do  delete the log` in a terminal and `do not delete the log` everywhere
+else. No rule makes those readers agree, so each surface follows the reader it serves:
+
+| Surface | Reader assumed | `BS` |
+|---|---|---|
+| `canonicalize`, `canonicalize_strict`, `strip_obfuscation`, `ml_normalize`, `search_key`, `catalog_key`, `sort_key`, `skeleton_key` | terminal | resolved: the cursor moves back, and the next character overwrites |
+| `llm_guardrail`, `rag_ingest` | browser, chat UI | removed by `strip_control`, nothing overwritten |
+| `strip_format`, `code_context` | none | unchanged |
+
+The key surfaces exist so an attack string and its clean string compare equal, and a wrong answer
+is a wrong match. `llm_guardrail` and `rag_ingest` return text a person reviews in a browser or a
+chat window; resolving the `BS` there would hand the model a sentence its reviewer never saw. The
+cost is stated: those two profiles return the Boucher construction with its inserted characters,
+and the detector reports the control. A caller whose reviewers read in a terminal runs
+`TextPipeline(resolve_deletions=True)` before the profile.
 
 **Documented invariants** (these we *do* stand behind, and treat failures as bugs):
 
@@ -401,8 +419,8 @@ behavior, not a vulnerability:
   you bound length downstream.
 - **Linguistic correctness** of transliteration (context-free romanization is lossy for
   CJK/Indic/abjad — that is a quality property, not a security property).
-- **Resolving a lone `CR` by default (#937).** `BS` and `DEL` are resolved — see *In
-  scope* — because they have no legitimate use in text. A `CR` that is not part of a
+- **Resolving a lone `CR` by default (#937).** `BS` is resolved on the surfaces that assume a
+  terminal reader, and `DEL` changes nothing — see *In scope* (#1252). A `CR` that is not part of a
   `CRLF` and not at end of text is a rendering overwrite in a terminal, a **classic Mac
   OS line ending** in a file from before 2001, and a stray `CR` pasted into a prompt, and
   they are byte-identical. A `CR` before a Markdown hard line break, two spaces and a line
@@ -416,8 +434,10 @@ behavior, not a vulnerability:
   `line1<CR>line2` to `line2` is right for one reading and destroys the other, so no
   preset or profile makes that call: `TextPipeline(resolve_deletions=True,
   resolve_cr=True)` does. The detector reports it either way, as kind `deletion`.
-- **Reproducing a renderer in general.** `resolve_deletions` implements the erase rules of
-  §IV-G and nothing else. Terminal emulation — cursor addressing, scroll regions, the rest
+- **Reproducing a renderer in general.** `resolve_deletions` implements a terminal's cursor
+  for `BS`, `DEL`, `TAB` and `CR` (#1252) and nothing else. One base character is one cell, where
+  a terminal gives a wide character two columns, and `TAB` goes to the end of the line, which is
+  the next tab stop only while the line is shorter than one. Terminal emulation — cursor addressing, scroll regions, the rest
   of the ANSI escape repertoire — is out, and `strip_control` removes the introducer.
 - `normalize_confusables(text, target)` emits a code point the **bundled** table maps to
   `target`;

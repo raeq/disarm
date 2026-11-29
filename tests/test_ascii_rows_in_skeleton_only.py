@@ -186,7 +186,8 @@ def test_fixed_points_hold(s: str) -> None:
 
 
 def test_the_key_schema_moved() -> None:
-    assert disarm.KEY_SCHEMA_VERSION == 14
+    # 14 is #1236's bump; a later key change moves the counter further.
+    assert disarm.KEY_SCHEMA_VERSION >= 14
 
 
 def _tracked(suffix: str) -> list[Path]:

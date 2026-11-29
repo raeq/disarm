@@ -15,6 +15,19 @@ cut down to a minimal counterexample, then reproduced on the built library.
 Written against `main` at `bec93cf`. Line numbers (`L114`) refer to `src/deletions.rs` at
 that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 
+> **The terminal model (#1252).** The library no longer erases: `BS` moves the cursor and
+> only the next character that takes a cell overwrites, `DEL` changes nothing, a control no
+> display draws takes no cell, and `TAB` moves to the end of the line.
+> `Deletions/Terminal.lean` models that loop (`resolveT`), replays the Rust tests on it, and
+> checks ten properties exhaustively up to length 6. `step` and `stepFixed` below describe
+> the code as it was at `bec93cf` and are kept for the record. `scripts/difftest.py` now
+> compares the library with `resolveT`.
+>
+> **Assumption.** One base character is one cell, in the model as in the code. A terminal
+> gives an East Asian Wide character two columns, so `漢` + `BS` + `a` leaves half a damaged
+> glyph on screen and `a` in the model. `TAB` goes to the end of the line, which is the next
+> tab stop only while the line is shorter than one.
+
 ## Layout
 
 | File | Contents |
@@ -28,8 +41,9 @@ that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 | `Deletions/Vectors.lean` | Every `resolve` assertion from the Rust unit tests and the Python boundary test, replayed on the model. |
 | `Deletions/Bounded.lean` | Bounded exhaustive checks (`native_decide`, N = 7). |
 | `Deletions/Findings.lean` | The failed properties, as minimal counterexamples checked by the kernel. |
+| `Deletions/Terminal.lean` | The terminal model of #1252 (`resolveT`): its alphabet adds `tab` and `ctl`, the Rust test vectors replayed, and ten bounded exhaustive checks (N = 6): `DEL` changes nothing, a trailing `BS` and the controls change no text, a `TAB` overwrites nothing, clean output, idempotence, line breaks kept, nothing invented. |
 | `Deletions/Axioms.lean` | `#print axioms` for the headline theorems (not in the default build). |
-| `Main.lean`, `scripts/difftest.py` | The differential test. |
+| `Main.lean`, `scripts/difftest.py` | The differential test: the library against `resolveT`, with the `bec93cf` models reported beside it. |
 
 ## The model
 

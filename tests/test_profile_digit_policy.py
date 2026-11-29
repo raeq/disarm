@@ -77,7 +77,6 @@ class TestHandBuilt:
         # behave like the profile — under a non-default policy too.
         transcribed = disarm.TextPipeline(
             normalize="NFKC",
-            resolve_deletions=True,
             strip_zalgo=0,
             strip_bidi=True,
             strip_zero_width=True,

@@ -234,11 +234,31 @@ def _git_ignored(root: Path, paths: list[Path]) -> set[Path]:
 
 def _line_and_column(text: str, byte_offset: int) -> tuple[int, int]:
     """Convert a byte offset into a 1-based (line, character column)."""
-    prefix = text.encode("utf-8")[:byte_offset].decode("utf-8", errors="ignore")
-    line = prefix.count("\n") + 1
-    last_break = prefix.rfind("\n")
-    column = len(prefix) - last_break
-    return line, column
+    return _positions(text, [byte_offset])[byte_offset]
+
+
+def _positions(text: str, byte_offsets: Iterable[int]) -> dict[int, tuple[int, int]]:
+    """The 1-based (line, character column) of every byte offset, in one pass over `text`.
+
+    Asked one offset at a time, each answer re-encoded the whole file and decoded its prefix,
+    so a file with many findings was quadratic: 80,000 findings in one file took 16 s
+    (P4.4 of the 2026-11-29 review, #1246). The offsets are walked in order, each step
+    decoding only the bytes since the last one.
+    """
+    data = text.encode("utf-8")
+    out: dict[int, tuple[int, int]] = {}
+    line, column, at = 1, 1, 0
+    for offset in sorted(set(byte_offsets)):
+        step = data[at:offset]
+        breaks = step.count(b"\n")
+        if breaks:
+            line += breaks
+            column = len(step[step.rindex(b"\n") + 1 :].decode("utf-8", errors="ignore")) + 1
+        else:
+            column += len(step.decode("utf-8", errors="ignore"))
+        out[offset] = (line, column)
+        at = offset
+    return out
 
 
 def iter_files(
@@ -359,8 +379,9 @@ def scan_paths(
         # Occurrence index per (kind, detail) within THIS file, in report order — which is
         # byte order, so "which occurrence" means "how many earlier in the file".
         seen: dict[tuple[str, str], int] = {}
+        positions = _positions(text, (f.start for f in report.findings))
         for finding in report.findings:
-            line, column = _line_and_column(text, finding.start)
+            line, column = positions[finding.start]
             key = (finding.kind, finding.detail)
             occurrence = seen.get(key, 0)
             seen[key] = occurrence + 1

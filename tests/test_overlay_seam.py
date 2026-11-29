@@ -173,3 +173,26 @@ def test_no_scalar_value_opens_the_seam() -> None:
         if not disarm.has_anomalies(text) and "zalgo" in _kinds(disarm.canonicalize(text)):
             open_on.append(f"U+{code_point:04X}")
     assert open_on == []
+
+
+#: A character the detector calls clean and NFKC expands eighteen times (#768).
+PADDING = chr(0xFDFA)
+
+
+def test_padding_past_the_growth_ceiling_does_not_switch_the_rule_off() -> None:
+    """#1246: `canonicalize` failed past the #768 growth ceiling, the error was dropped, and
+    the overlay rule read the whole text as clean. It needs a megabyte of padding to reach the
+    ceiling, so this makes the one call that shows it and the one control beside it."""
+    struck = ("|" + STRIKE) * 3
+    assert disarm.inspect_anomalies(PADDING * 1000 + " " + struck).kinds == ["zalgo"]
+    over = PADDING * 400_000 + " " + struck
+    report = disarm.inspect_anomalies(over)
+    assert report.anomalous
+    [finding] = report.findings
+    assert finding.kind == "zalgo"
+    assert "could not finish" in finding.detail
+    assert finding.start == len(over[: over.index(STRIKE)].encode())
+
+
+def test_the_padding_alone_stays_clean() -> None:
+    assert not disarm.has_anomalies(PADDING * 400_000)

@@ -1528,19 +1528,26 @@ fn first_overlay_mark(text: &str) -> Option<(usize, char)> {
 }
 
 /// The overlay rule on what `canonicalize` makes of a text holding an overlay mark, as the first
-/// mark's byte offset and length in `text`, then the mark, overlaid letters and letters found in
-/// the canonical form (#1209).
+/// mark's byte offset and length in `text`, then the mark, and the overlaid letters and letters
+/// found in the canonical form (#1209).
 ///
 /// So the seam holds by construction and no list of fillers has to stay right. What the rule
 /// calls clean here `canonicalize` cannot turn into a report: `|` folds to `l`, `U+2103` to `C`,
 /// and each is a letter in the output that `overlaid_word` never saw in the input.
-fn overlay_after_canonicalize(text: &str) -> Option<(usize, usize, char, usize, usize)> {
+///
+/// When `canonicalize` fails, the counts are `None` and the mark is reported unread, not clean.
+/// The error used to be dropped, and it is easy to cause: 1.2 MB of U+FDFA, which the detector
+/// calls clean, takes the canonical form past the #768 growth ceiling, and that switched the
+/// rule off for a strike anywhere in the text (#1246).
+fn overlay_after_canonicalize(text: &str) -> Option<(usize, usize, char, Option<(usize, usize)>)> {
     let (at, first) = first_overlay_mark(text)?;
-    let canonical = crate::presets::canonicalize(text).ok()?;
+    let Ok(canonical) = crate::presets::canonicalize(text) else {
+        return Some((at, first.len_utf8(), first, None));
+    };
     split_tokens(&canonical)
         .into_iter()
         .find_map(|(_, token)| word_parts(token).find_map(overlaid_word))
-        .map(|(mark, overlaid, letters)| (at, first.len_utf8(), mark, overlaid, letters))
+        .map(|(mark, overlaid, letters)| (at, first.len_utf8(), mark, Some((overlaid, letters))))
 }
 
 /// The first overlay on a word covering enough of it, with how many letters of how many
@@ -2531,8 +2538,18 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
         .iter()
         .any(|f: &Finding| f.kind == AnomalyKind::Zalgo)
     {
-        if let Some((start, len, mark, overlaid, letters)) = overlay_after_canonicalize(text) {
+        if let Some((start, len, mark, counts)) = overlay_after_canonicalize(text) {
             let at = findings.partition_point(|f: &Finding| f.start < start);
+            let detail = match counts {
+                Some((overlaid, letters)) => format!(
+                    "{} on {overlaid} of {letters} letters of the canonical form",
+                    codepoint(mark)
+                ),
+                None => format!(
+                    "{} in a text canonicalize could not finish, so the canonical form was not read",
+                    codepoint(mark)
+                ),
+            };
             findings.insert(
                 at,
                 Finding {
@@ -2540,10 +2557,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
                     token: text[start..start + len].to_owned(),
                     start,
                     end: start + len,
-                    detail: format!(
-                        "{} on {overlaid} of {letters} letters of the canonical form",
-                        codepoint(mark)
-                    ),
+                    detail,
                 },
             );
         }

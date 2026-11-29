@@ -88,6 +88,10 @@ mechanisms — described as mechanisms, not guarantees:
   safety guarantee.
 - **Filename sanitization** — `..` / path-separator handling for safer filenames.
 - **Encoding detection** — `chardetng` / `encoding_rs` (Mozilla); no arbitrary code paths.
+- **`disarm check`** — the command line reads one text from stdin and reports its anomalies.
+  It starts no subprocess and reads no file but a `--baseline` the caller names; choosing
+  which files to check is the caller's (#1253). `disarm scan`, which it replaced, ran `git`
+  inside the tree it was given, and 0.16.0 to 0.19.0 are affected: see `THREAT_MODEL.md`.
 
 ## Supply-chain assurance
 

@@ -8,7 +8,7 @@ Usage:
     disarm n --form NFKC "ﬁ"                     # normalize
     disarm p --steps "normalize,fold_case" "input" # pipeline
     disarm d "Hello 😀"                           # demojize
-    disarm scan src/ --json                       # find anomalies in a tree
+    disarm check --name a.py < a.py               # find anomalies in one text
     echo "piped input" | disarm t                 # pipe via stdin
 """
 
@@ -114,34 +114,51 @@ def cmd_demojize(args: argparse.Namespace) -> None:
     print(result)
 
 
-def cmd_scan(args: argparse.Namespace) -> None:
-    """Walk paths and report anomalies (#704).
+#: What `disarm scan` prints since #1253 removed it. The recipe is the docs/cli.md one.
+SCAN_REMOVED = (
+    "disarm scan was removed in 0.20.0 (#1253): disarm check reads one text from stdin, and "
+    "git chooses the files.\n"
+    "  git ls-files -z -- '*.py' '*.js' | xargs -0 -n 1 "
+    'sh -c \'test -L "$1" || exec disarm check --fail --name "$1" < "$1"\' _'
+)
 
-    Returns through `sys.exit` with the scanner's own code rather than falling off the
-    end, because the contract is the point: 0 clean, 1 findings under `--fail`, 3 a path
-    could not be read. `main()`'s `DisarmError` handler exits 1 for API errors, and a
-    scan that found something must not be confused with one that failed.
+
+def cmd_check(args: argparse.Namespace) -> None:
+    """Check one text from stdin and report what it holds by line and column (#1253).
+
+    Exits through `sys.exit` with the checker's own code, because the contract is the point:
+    0 clean, 1 found under `--fail`, 2 a usage error, 3 the text is not UTF-8 or the baseline
+    cannot be used. It reads stdin as bytes, not through `_read_input`, which decodes with the
+    locale and strips trailing newlines.
     """
     from pathlib import Path
 
-    from disarm.scan import EXIT_READ_ERROR, run
+    from disarm._check import EXIT_USAGE, run
 
-    try:
-        code = run(
-            [Path(p) for p in args.paths],
+    if sys.stdin.isatty():
+        print(
+            "error: disarm check reads the text from stdin; pipe a file to it, "
+            "for example: disarm check --name a.py < a.py",
+            file=sys.stderr,
+        )
+        sys.exit(EXIT_USAGE)
+    sys.exit(
+        run(
+            sys.stdin.buffer.read(),
+            name=args.name,
             as_json=args.json,
             as_sarif=args.sarif,
             fail=args.fail,
-            use_gitignore=not args.no_gitignore,
             baseline=Path(args.baseline) if args.baseline else None,
-            write_baseline_to=Path(args.write_baseline) if args.write_baseline else None,
+            out=sys.stdout,
+            err=sys.stderr,
         )
-    except OSError as exc:
-        # A baseline file that cannot be read or written is a read error, code 3 — not a
-        # traceback, and not the same number as "something was found".
-        print(f"error: {exc.filename or ''}: {exc.strerror or exc}", file=sys.stderr)
-        sys.exit(EXIT_READ_ERROR)
-    sys.exit(code)
+    )
+
+
+def cmd_scan_removed(args: argparse.Namespace) -> None:
+    print(SCAN_REMOVED, file=sys.stderr)
+    sys.exit(2)
 
 
 def _add_transliterate_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -184,7 +201,7 @@ def main() -> None:
             "  normalize (n)      Unicode normalization (NFC/NFD/NFKC/NFKD)\n"
             "  pipeline (p)       Run a multi-step TextPipeline\n"
             "  demojize (d)       Expand emoji to text descriptions\n"
-            "  scan (sc)          Walk files and report anomalies\n"
+            "  check              Report the anomalies in one text from stdin\n"
             "\n"
             "examples:\n"
             '  disarm t "café résumé"             transliterate\n'
@@ -192,7 +209,7 @@ def main() -> None:
             '  disarm t --target ru "Moskva"      reverse to Cyrillic\n'
             '  disarm s "Hello World"              slugify\n'
             '  echo "input" | disarm t             pipe via stdin\n'
-            "  disarm scan src/ --fail             gate CI on hidden characters"
+            "  disarm check --fail < a.py         gate CI on hidden characters"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -257,40 +274,40 @@ def main() -> None:
         p.add_argument("text", nargs="*", help="Input text (or pipe via stdin)")
         p.set_defaults(func=cmd_demojize)
 
-    # scan (+ short form "sc") — #704: the one API built for scanning, pointed at files
+    # check — #1253: one text from stdin; choosing files is the caller's job
+    p = sub.add_parser("check", help="Report the anomalies in one text from stdin")
+    p.add_argument(
+        "--name",
+        default="<stdin>",
+        help="The name to report the text under, such as its path (default: <stdin>)",
+    )
+    fmt = p.add_mutually_exclusive_group()
+    fmt.add_argument("--json", action="store_true", help="Emit findings as JSON")
+    fmt.add_argument(
+        "--sarif",
+        action="store_true",
+        help="Emit SARIF 2.1.0, for GitHub's Security tab and PR annotations (#705)",
+    )
+    p.add_argument(
+        "--baseline",
+        metavar="FILE",
+        default=None,
+        help="Suppress the findings whose fingerprints FILE records",
+    )
+    p.add_argument(
+        "--fail",
+        action="store_true",
+        help="Exit 1 if anything is found (for CI); 3 if the text is not UTF-8",
+    )
+    p.set_defaults(func=cmd_check)
+
+    # scan was removed in 0.20.0 (#1253); it says what replaced it and exits 2
+    # Every argument is taken as plain text (no "-" prefix), so `scan --fail .` reaches the
+    # message rather than an argparse error about `--fail`.
     for name in ("scan", "sc"):
-        p = sub.add_parser(name, help="Walk files and report anomalies")
-        p.add_argument("paths", nargs="+", help="Files or directories to scan")
-        fmt = p.add_mutually_exclusive_group()
-        fmt.add_argument("--json", action="store_true", help="Emit findings as JSON")
-        fmt.add_argument(
-            "--sarif",
-            action="store_true",
-            help="Emit SARIF 2.1.0, for GitHub's Security tab and PR annotations (#705)",
-        )
-        p.add_argument(
-            "--baseline",
-            metavar="FILE",
-            default=None,
-            help="Suppress findings recorded in FILE; report entries that no longer match",
-        )
-        p.add_argument(
-            "--write-baseline",
-            metavar="FILE",
-            default=None,
-            help="Record every current finding to FILE and exit, so only new ones fail later",
-        )
-        p.add_argument(
-            "--fail",
-            action="store_true",
-            help="Exit 1 if anything is found (for CI); 3 if a path could not be read",
-        )
-        p.add_argument(
-            "--no-gitignore",
-            action="store_true",
-            help="Do not ask git which paths it ignores",
-        )
-        p.set_defaults(func=cmd_scan)
+        p = sub.add_parser(name, help=argparse.SUPPRESS, add_help=False, prefix_chars="\0")
+        p.add_argument("rest", nargs="*")
+        p.set_defaults(func=cmd_scan_removed)
 
     args = parser.parse_args()
 

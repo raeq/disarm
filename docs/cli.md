@@ -32,6 +32,7 @@ Every command has a short alias for faster typing in pipelines.
 | `normalize` | `n` | Apply Unicode normalization |
 | `pipeline` | `p` | Run multi-step text processing |
 | `demojize` | `d` | Expand emoji to text descriptions |
+| `check` | | Report the anomalies in one text from stdin |
 
 ---
 
@@ -200,108 +201,142 @@ disarm d "Hello 😀 World 🌍"
 
 ---
 
-### scan (sc)
+### check
 
-Walk files and directories and report every anomaly `inspect_anomalies` finds, located by
-line and column.
+Report every anomaly `inspect_anomalies` finds in one text from stdin, located by line and
+column.
 
 ```bash
-disarm scan src/
-# src/auth.py:41:17: bidi: "user\u202egpj.exe" contains the bidi override U+202E
-# src/i18n.py:3:1: invisible: "ad\u200bmin" contains U+200B ZERO WIDTH SPACE
-# scanned 212 file(s), 2 finding(s)
+disarm check --name src/auth.py < src/auth.py
+# src/auth.py:41:17: bidi: "user\u{202e}gpj.exe" contains a bidirectional control character (U+202E)
+# 1 finding(s)
 
-disarm scan . --fail            # exit 1 if anything is found — for CI
-disarm scan src/ --json         # machine-readable, with line and column
+disarm check --fail < notes.md            # exit 1 if anything is found, for CI
+disarm check --json --name a.py < a.py    # machine-readable, with line and column
 ```
 
-`inspect_anomalies` has always returned everything a scanner needs — a kind, a span, evidence
-and a plain-language reason — and until #704 there was no way to point it at a file.
+`check` reads one stream and nothing else. It walks no directory, runs no subprocess and
+guesses at no encoding: choosing the files is the caller's job, and `git ls-files` does it
+better. It replaced `disarm scan` in 0.20.0 (#1253). That command's tree walker was where most of its defects were:
+- a binary over 2 MiB failed every run;
+- padding took a source file out of `--fail`;
+- a relative root hid tracked files;
+- the scanned tree's own git configuration ran a command.
 
-**What the walk does, and does not do:**
+`disarm scan` now prints the replacement and exits 2.
 
-- **Respects git's ignore rules, all three sources.** git reads `.gitignore` in the scanned
-  directory *and every parent up to the repository root*, `.git/info/exclude`, and the
-  global `core.excludesFile`. A scanner that reads only the nearest file gives different
-  answers for `disarm scan src/` and `disarm scan .` on one tree. disarm asks
-  `git check-ignore` rather than reimplementing the rule, so the two cannot disagree.
-  `--no-gitignore` turns it off; outside a repository there is nothing to ask and the scan
-  simply has no ignore rules.
-- **Skips directories that hold no hand-written source** — `node_modules`, `__pycache__`,
-  `.venv`, `.terraform` and the like. `build`, `dist`, `out`, `target`, `bin` and `vendor`
-  are **not skipped**: they are generated in some projects and hand-written in others, and
-  a scanner that skips them by name reports clean on a tree it never read.
-- **Never follows symlinks**, so a scan stays inside the tree it was pointed at.
-- **Reports every file it does not scan.** A file over 2 MiB is skipped and named on stderr, and under `--fail` the run exits 3, because a gate that passes a file it never read reads as clean. A binary file is skipped and counted in the summary, and a binary file never fails the run. A file is binary when at least a tenth of it, and at least 32 characters, are bytes that are not UTF-8 or C0 controls other than whitespace. One NUL or one stray byte does not make a source file binary: each byte that is not UTF-8 reads as U+FFFD, and the rest is scanned (#1246). The JSON output lists skipped files under `skipped`, and SARIF lists them as `toolExecutionNotifications`.
+**What it reads:**
+
+- **Strict UTF-8.** One leading UTF-8 byte order mark is removed. Any other byte that is not
+  UTF-8 exits 3 with its offset, and no findings are printed: convert first, for example
+  `iconv -f UTF-16 -t UTF-8 < deploy.ps1 | disarm check --name deploy.ps1`.
+- **All of it.** A NUL is a character like any other and reports as `control`. Nothing is
+  skipped as binary, and there is no size cap: the detector is linear in its input
+  (`tests/test_growth_census.py`), and a caller that wants a cap applies it before the pipe.
+- **Not a terminal.** With a terminal on stdin, `check` exits 2 and says to pipe a file.
 
 **Options:**
 
+`--name NAME`
+:   The name the text is reported under; the default is `<stdin>`. In text output, control,
+    format, line and paragraph separator, private-use and surrogate characters in it are written as `\u{XXXX}`,
+    as a finding's token is, so a hostile file name cannot recolour or rewrite a report line.
+
 `--json`
-:   Emit `{"findings": [...], "scanned": N, "unreadable": [...], "skipped": [...]}`. Each finding carries
-    `path`, `line`, `column`, `kind`, `reason` and `token`. `line` and `column` are
-    1-based, and `column` counts characters — what an editor's gutter shows — not the byte
-    offsets the library reports.
-
-`--fail`
-:   Exit `1` when anything is found. Without it a scan with findings still exits `0`, so
-    the command can be used to *look* without gating.
-
-`--no-gitignore`
-:   Scan everything under the paths, ignoring git's rules.
+:   Emit `{"name": ..., "findings": [...], "baselined": N}`, all ASCII. Each finding carries
+    `path` (the name), `line`, `column`, `kind`, `reason`, `token`, `detail` and
+    `fingerprint`. `line` and `column` are 1-based, and `column` counts characters, which is
+    what an editor's gutter shows, not the byte offsets the library reports.
 
 `--sarif`
-:   Emit SARIF 2.1.0 instead of text, so findings land in GitHub's Security tab and as
-    annotations on the pull request that introduced them. Mutually exclusive with `--json`.
-    One rule per kind, one result per finding, and the disarm fingerprint in
-    `partialFingerprints["disarm/v1"]` so a consumer that baselines on its own keys on the
-    same identity this tool does.
+:   Emit SARIF 2.1.0, so findings land in GitHub's Security tab and as annotations on the
+    pull request that introduced them. Mutually exclusive with `--json`. One rule per kind,
+    one result per finding, the name percent-encoded in `artifactLocation.uri`, and
+    `columnKind: "unicodeCodePoints"`, since SARIF otherwise counts UTF-16 code units. The
+    disarm fingerprint is in `partialFingerprints["disarm/v1"]`.
 
-`--write-baseline FILE`
-:   Record every current finding's fingerprint to `FILE` and exit. This is what lets the
-    check go on at all: a repository with years of history is not clean on its first scan,
-    and requiring it to be clean first is the order that stops adoption.
+`--fail`
+:   Exit `1` when anything is found. Without it a text with findings still exits `0`, so the
+    command can be used to *look* without gating.
 
 `--baseline FILE`
-:   Suppress findings whose fingerprint is in `FILE`. They are counted (`N baselined` in
-    the summary) and not shown. An entry that matches no current finding is reported on
-    stderr as **stale** rather than quietly kept, so the file shrinks as the tree is
-    cleaned; rewrite it with `--write-baseline` to drop them.
+:   Suppress the findings whose fingerprint `FILE` records. They are counted (`N baselined`
+    in the summary) and not shown. A file that cannot be read, or is not a version 1
+    baseline, exits 3.
+
+### Checking a repository
 
 ```bash
-disarm scan --write-baseline .disarm-baseline.json .     # once, today
-disarm scan --fail --baseline .disarm-baseline.json .    # in CI, from now on
+git ls-files -z -- '*.py' '*.js' '*.ts' '*.c' '*.h' '*.rs' '*.go' '*.java' '*.md' |
+  xargs -0 -P 8 -n 1 sh -c 'test -L "$1" || exec disarm check --fail --name "$1" < "$1"' _
 ```
+
+- **`git ls-files` chooses the files.** It lists what the project tracks, by name. List the
+  extensions your toolchain reads: a file is checked because of what it is called, not because
+  of a guess at its bytes, so padding a file cannot take it out of the check.
+- **`test -L` skips symlinks**, as `disarm scan` did. `< "$1"` would follow one, and a tracked
+  link to `/dev/zero` would never end. A tracked target is checked under its own path.
+- **`xargs` fails when any file does.** It exits 123 with GNU `xargs`, or 1 with BSD `xargs`,
+  when a file has a finding or is not UTF-8.
+- **Cost:** a cold `disarm` process takes about 0.03 s, so this repository's 1,574 tracked files take
+  about 6 s with `-P 8`.
+- **Run it in your own checkout.** `git ls-files` reads the repository's configuration, so do
+  not point it at a tree you do not trust. `check` itself runs nothing.
+
+A baseline lets the check go on before a repository is clean:
+
+```bash
+# Once, today: record every current finding.
+git ls-files -z -- '*.py' |
+  xargs -0 -n 1 sh -c 'test -L "$1" || exec disarm check --json --name "$1" < "$1"' _ |
+  jq -s '{version: 1, fingerprints: ([.[].findings[].fingerprint] | unique)}' > .disarm-baseline.json
+
+# In CI, from now on.
+git ls-files -z -- '*.py' |
+  xargs -0 -P 8 -n 1 sh -c 'test -L "$1" || exec disarm check --fail --baseline .disarm-baseline.json --name "$1" < "$1"' _
+```
+
+A baseline written by `disarm scan --write-baseline` still applies, because the fingerprint is
+unchanged, as long as `--name` is the path `git ls-files` prints.
 
 ### Fingerprints survive an edit
 
-A fingerprint is **the file, what was found, and which occurrence of it this is** — never
-the line. The naive identity (file + line + column) breaks on the first commit that inserts
-a paragraph, because every finding below the insertion looks new. Keyed on the occurrence
-index, inserting text *above* a finding does not raise a second alert for it.
+A fingerprint is **the name, what was found, and which occurrence of it this is**, never the
+line. The naive identity (file + line + column) breaks on the first commit that inserts a
+paragraph, because every finding below the insertion looks new. Keyed on the occurrence index,
+inserting text *above* a finding does not raise a second alert for it.
 
-The honest limit belongs beside the rule. Two occurrences of the same finding in one file
-are told apart only by their order, so inserting a *second* occurrence above a recorded
-first accepts the new one and reports the old. The count stays right and nothing is
-silently dropped, but which occurrence is named can swap. Fingerprints are computed on the
-path as scanned, so a baseline written from the repository root has to be applied from the
-repository root.
+The honest limit belongs beside the rule. Two occurrences of the same finding in one text are
+told apart only by their order, so inserting a *second* occurrence above a recorded first
+accepts the new one and reports the old. The count stays right and nothing is silently dropped,
+but which occurrence is named can swap. The fingerprint uses the name given with `--name`, so a
+baseline must be applied with the same names it was written with.
 
 ### SARIF levels
 
-`smuggled` — a run that decodes to readable text — is the one `error`: it is the one
-finding that needs no threshold to interpret. Every other kind is `warning`, because each
-reports a technical fact and leaves the judgement to the caller, which is the library's
-stated stance. The map lives in the writer rather than on the library's `AnomalyKind`
-(#705 item 4: a severity on the enum is a public API addition and its own change), and a
-test asserts it covers every kind the library can produce.
+A result's level is `anomaly_severity(kind)`, the library's own severity for the kind (#946),
+so the writer keeps no map of its own: `smuggled`, a run that decodes to readable text, is
+`error`, and every other kind is `warning` (see `anomaly_severity` in the anomaly guide).
 
 ### In GitHub Actions
 
 ```yaml
-- name: Scan for hidden characters
-  id: scan                           # the last step reads this step's outcome
-  run: pip install disarm && disarm scan --sarif --fail --baseline .disarm-baseline.json . > disarm.sarif
-  continue-on-error: true            # the upload below must run even when the scan fails
+- name: Check for hidden characters
+  id: check                          # the last step reads this step's outcome
+  run: |
+    pip install disarm
+    mkdir -p sarif
+    git ls-files -z -- '*.py' '*.js' '*.ts' |
+      xargs -0 -P 8 -n 1 sh -c 'test -L "$1" || exec disarm check --sarif --fail --baseline .disarm-baseline.json --name "$1" < "$1" > "sarif/$(printf %s "$1" | tr / _).sarif"' _
+  continue-on-error: true            # the upload below must run even when the check fails
+
+- name: Merge the SARIF files into one run
+  if: always()
+  run: >-
+    jq -s '. as $all | $all[0]
+    | .runs[0].results = [$all[].runs[0].results[]]
+    | .runs[0].tool.driver.rules = ([$all[].runs[0].tool.driver.rules[]] | unique_by(.id))'
+    sarif/*.sarif > disarm.sarif
 
 - name: Upload to the Security tab
   uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd  # v4.38.1
@@ -310,30 +345,30 @@ test asserts it covers every kind the library can produce.
     sarif_file: disarm.sarif
 
 - name: Fail on new findings
-  if: steps.scan.outcome == 'failure'
+  if: steps.check.outcome == 'failure'
   run: exit 1
 ```
 
 The detail that matters: **the upload step has to run before any failing exit, or it never
-runs at all.** A scan that exits 1 and takes the job with it uploads nothing, so the
-findings that caused the failure are the ones nobody sees. `continue-on-error` on the scan
-and `if: always()` on the upload keep the order right; the last step restores the failure.
+runs at all.** A check that exits 1 and takes the job with it uploads nothing, so the findings
+that caused the failure are the ones nobody sees. `continue-on-error` on the check and
+`if: always()` on the upload keep the order right; the last step restores the failure. One run
+per file is merged into one, because code scanning wants one run per tool and category.
 
-**Exit codes** — something found is not something failed to read, and the codes keep them
-apart:
+**Exit codes.** Something found is not something unreadable, and the codes keep them apart:
 
 | Code | Meaning |
 |---|---|
-| 0 | Scanned; nothing found, or found without `--fail` |
+| 0 | Nothing found, or found without `--fail` |
 | 1 | Findings, with `--fail` |
-| 2 | Invalid arguments (argparse) |
-| 3 | A path could not be read — reported on stderr, scan of the rest still printed. With `--fail`, also a text file too large to scan. Also a `--baseline` file that cannot be read or a `--write-baseline` file that cannot be written |
+| 2 | Invalid arguments (argparse), a terminal on stdin, or the removed `disarm scan` |
+| 3 | The text is not UTF-8, or the `--baseline` file cannot be read or used |
 
 ---
 
 ## Piping and stdin
 
-All commands accept input from stdin when no positional argument is given. This makes disarm composable with other tools:
+All commands accept input from stdin when no positional argument is given. This makes disarm composable with other tools. `check` reads only stdin, and reads it as bytes, so the offsets and lines it reports are the file's own:
 
 ```bash
 # Process a file
@@ -360,6 +395,6 @@ cat entries.txt | disarm t | sort -u
 | Code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | No input provided (no argument and no stdin) |
+| 1 | No input provided (no argument and no stdin); for `check`, findings with `--fail` |
 | 2 | Invalid arguments (unknown command, bad option) |
-| 3 | `scan` only: a path could not be read, or with `--fail` a file was too large to scan (see [scan](#scan-sc)) |
+| 3 | `check` only: the text is not UTF-8, or the `--baseline` file cannot be read or used (see [check](#check)) |

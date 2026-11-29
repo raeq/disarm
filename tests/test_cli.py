@@ -23,6 +23,8 @@ import subprocess
 import sys
 from unittest import mock
 
+import pytest
+
 import disarm.__main__
 
 
@@ -475,102 +477,43 @@ class TestProcessEntryPoint:
 
 
 # ---------------------------------------------------------------------------
-# scan (#704)
+# check (#1253), which replaced scan (#704)
 # ---------------------------------------------------------------------------
 
 
-class TestScan:
-    """`disarm scan`, driven through argv the way a user or CI would."""
+class TestCheck:
+    """`disarm check` through argv and a real pipe. `tests/test_check.py` holds the rest."""
 
-    PLANTED = "user\u202egpj.exe\n"  # escapes, never literals (#802)
+    #: U+202E at the start of a line, so the finding is at column 1. Spelled with `chr`.
+    PLANTED = "user" + chr(0x202E) + "gpj.exe\n"
 
-    def _tree(self, tmp_path):
-        (tmp_path / "bad.txt").write_text(self.PLANTED, encoding="utf-8")
-        (tmp_path / "ok.txt").write_text("nothing here\n", encoding="utf-8")
-        return tmp_path
-
-    def test_prints_a_located_finding_and_a_summary(self, tmp_path):
-        r = run_cli("scan", str(self._tree(tmp_path)))
-        assert r.returncode == 0, r.stderr
+    def test_a_real_pipe_reports_and_fails(self):
+        r = run_cli_subprocess("check", "--fail", "--name", "bad.txt", input_text=self.PLANTED)
+        assert r.returncode == 1, r.stderr
         assert "bad.txt:1:1: bidi:" in r.stdout
-        assert "scanned 2 file(s), 1 finding(s)" in r.stdout
+        assert r.stdout.rstrip().endswith("1 finding(s)")
 
-    def test_short_form(self, tmp_path):
-        assert run_cli("sc", str(self._tree(tmp_path))).returncode == 0
-
-    def test_fail_exits_one_only_when_something_is_found(self, tmp_path):
-        assert run_cli("scan", "--fail", str(self._tree(tmp_path))).returncode == 1
-        clean = tmp_path / "clean"
-        clean.mkdir()
-        (clean / "a.txt").write_text("fine\n")
-        assert run_cli("scan", "--fail", str(clean)).returncode == 0
-
-    def test_json_is_parseable_and_located(self, tmp_path):
-        import json
-
-        r = run_cli("scan", "--json", str(self._tree(tmp_path)))
-        doc = json.loads(r.stdout)
-        [f] = doc["findings"]
-        assert f["kind"] == "bidi" and (f["line"], f["column"]) == (1, 1)
-        assert doc["scanned"] == 2
-
-    def test_a_missing_path_is_three_and_says_so(self, tmp_path):
-        """Something failed to read is not something found, and not a usage error."""
-        r = run_cli("scan", str(tmp_path / "nope"))
-        assert r.returncode == 3
-        assert "nope" in r.stderr
-
-    def test_a_usage_error_is_still_argparses_two(self):
-        assert run_cli("scan").returncode == 2  # paths is required
+    def test_a_clean_pipe_is_zero(self):
+        r = run_cli_subprocess("check", "--fail", input_text="nothing here\n")
+        assert (r.returncode, r.stdout.strip()) == (0, "0 finding(s)")
 
     def test_help_names_the_contract(self):
-        r = run_cli("scan", "--help")
-        assert "--fail" in r.stdout and "--json" in r.stdout and "--no-gitignore" in r.stdout
-        assert "--sarif" in r.stdout and "--baseline" in r.stdout and "--write-baseline" in r.stdout
+        r = run_cli("check", "--help")
+        for flag in ("--name", "--fail", "--json", "--sarif", "--baseline"):
+            assert flag in r.stdout, flag
 
-    # ---- #705
+    @pytest.mark.parametrize("name", ["scan", "sc"])
+    def test_scan_says_what_replaced_it(self, name, tmp_path):
+        r = run_cli(name, "--fail", str(tmp_path))
+        assert r.returncode == 2
+        assert "disarm check" in r.stderr and "git ls-files" in r.stderr
 
-    def test_sarif_is_a_parseable_2_1_0_document(self, tmp_path):
-        import json
-
-        r = run_cli("scan", "--sarif", str(self._tree(tmp_path)))
-        assert r.returncode == 0, r.stderr
-        doc = json.loads(r.stdout)
-        assert doc["version"] == "2.1.0"
-        [result] = doc["runs"][0]["results"]
-        assert result["ruleId"] == "bidi" and result["partialFingerprints"]["disarm/v1"]
-
-    def test_sarif_and_json_are_mutually_exclusive(self, tmp_path):
-        assert run_cli("scan", "--sarif", "--json", str(tmp_path)).returncode == 2
-
-    def test_a_baseline_lets_the_check_go_on_before_the_tree_is_clean(self, tmp_path):
-        root = self._tree(tmp_path)
-        bl = tmp_path / ".disarm-baseline.json"
-        assert run_cli("scan", "--fail", str(root)).returncode == 1
-        w = run_cli("scan", "--write-baseline", str(bl), str(root))
-        assert w.returncode == 0 and "wrote 1 fingerprint" in w.stdout
-        assert run_cli("scan", "--fail", "--baseline", str(bl), str(root)).returncode == 0
-        # ...and something new still fails.
-        (root / "new.txt").write_text(self.PLANTED, encoding="utf-8")
-        r = run_cli("scan", "--fail", "--baseline", str(bl), str(root))
-        assert r.returncode == 1 and "new.txt" in r.stdout and "bad.txt" not in r.stdout
-
-    def test_a_missing_baseline_is_a_read_error_not_a_traceback(self, tmp_path):
-        r = run_cli("scan", "--baseline", str(tmp_path / "nope.json"), str(tmp_path))
-        assert r.returncode == 3 and "nope.json" in r.stderr and "Traceback" not in r.stderr
-
-    def test_a_malformed_baseline_is_refused_not_a_traceback(self, tmp_path):
+    def test_a_malformed_baseline_is_refused_by_name(self, tmp_path):
         # Copilot on #947: `fingerprints` that is not a list of strings raised TypeError
-        # through the CLI. It is refused by name, the way a wrong version is.
+        # through the CLI. It is refused by name, as a read error.
         bl = tmp_path / "bl.json"
         bl.write_text('{"version": 1, "fingerprints": "abc"}', encoding="utf-8")
-        r = run_cli("scan", "--baseline", str(bl), str(tmp_path))
-        assert r.returncode == 1
+        r = run_cli_subprocess("check", "--baseline", str(bl), input_text=self.PLANTED)
+        assert r.returncode == 3
         assert "Traceback" not in r.stderr
         assert "list of strings" in r.stderr
-
-    def test_a_baseline_of_the_wrong_version_is_refused(self, tmp_path):
-        bl = tmp_path / "bl.json"
-        bl.write_text('{"version": 99, "fingerprints": []}')
-        r = run_cli("scan", "--baseline", str(bl), str(tmp_path))
-        assert r.returncode == 1 and "baseline version" in r.stderr

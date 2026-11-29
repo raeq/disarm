@@ -500,6 +500,28 @@ def test_a_space_clears_both_halves_of_a_wide_character(
     assert ("deletion" in inspect_anomalies(text).kinds) is reports, ascii(text)
 
 
+@pytest.mark.parametrize(
+    "code_point",
+    [0xCC0, 0xCC7, 0xCC8, 0xCCA, 0xCCB, 0x1B3B, 0x1B3D, 0x1B43],
+    ids=lambda cp: f"U+{cp:04X}",
+)
+def test_a_vowel_sign_blanks_alike_in_both_spellings(code_point: int) -> None:
+    """#1254: the line is measured composed. Measured as spelled, each of these vowel signs
+    took one column in NFC and none in NFD, whose spelling starts with a sign of no width, so
+    a CR and one space reported `deletion` on the one spelling only."""
+    composed = chr(code_point)
+    decomposed = disarm.normalize(composed, form="NFD")
+    assert decomposed != composed
+    for line, spaces in (
+        (composed, 1),
+        (decomposed, 1),
+        ("\t" + composed, 3),
+        ("\t" + decomposed, 3),
+    ):
+        text = f"{line}\r{' ' * spaces}"
+        assert "deletion" in inspect_anomalies(text).kinds, ascii(text)
+
+
 def test_a_line_of_spaces_has_nothing_to_hide_at_any_count() -> None:
     assert not has_anomalies("    \r      \nnext")
 

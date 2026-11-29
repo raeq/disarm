@@ -2530,26 +2530,6 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             findings.push(f);
         }
     }
-    // Ahead of the token findings, so `reason` names the decode. #701 asks for the
-    // decode to "outrank every other kind for the same span": once a run decodes, whether
-    // an invisible character is legitimate no longer arises. Done by ordering rather than
-    // by suppression — the run is still reported as `invisible` too, so a caller already
-    // matching on that kind keeps working.
-    let smuggled: Vec<Finding> = decoded_payloads(text)
-        .map(|c| Finding {
-            kind: AnomalyKind::Smuggled,
-            // The decoded text is the token: it is what the reader needs to see. For an
-            // ambiguous zero-width frame it is both readings, `"44 | hi"`.
-            token: c.reading.unwrap_or_default(),
-            start: c.payload.start,
-            end: c.payload.end,
-            detail: c.payload.scheme.as_str().to_owned(),
-        })
-        .collect();
-    // One splice, not an insert at the front per payload: that moved every finding once per
-    // payload, and 170,000 findings took 12 s (#1246).
-    findings.splice(0..0, smuggled);
-
     if let Some(((start, len), kinds)) = mixed_exotic_spaces(text) {
         let at = findings.partition_point(|f: &Finding| f.start < start);
         findings.insert(
@@ -2641,6 +2621,31 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             },
         );
     }
+
+    // Ahead of every other finding, so `reason` names the decode. #701 asks for the
+    // decode to "outrank every other kind for the same span": once a run decodes, whether
+    // an invisible character is legitimate no longer arises. Done by ordering rather than
+    // by suppression — the run is still reported as `invisible` too, so a caller already
+    // matching on that kind keeps working.
+    //
+    // Last, so the text-level findings above are placed by `partition_point` while `findings`
+    // is still in byte order. Put in front first, the decodes left a vector that was not
+    // sorted, and a `CR` at offset 0 went ahead of them (#1246, review on #1247). One splice,
+    // not an insert at the front per payload: that moved every finding once per payload, and
+    // 170,000 findings took 12 s (#1246).
+    let smuggled: Vec<Finding> = decoded_payloads(text)
+        .map(|c| Finding {
+            kind: AnomalyKind::Smuggled,
+            // The decoded text is the token: it is what the reader needs to see. For an
+            // ambiguous zero-width frame it is both readings, `"44 | hi"`.
+            token: c.reading.unwrap_or_default(),
+            start: c.payload.start,
+            end: c.payload.end,
+            detail: c.payload.scheme.as_str().to_owned(),
+        })
+        .collect();
+    findings.splice(0..0, smuggled);
+
     let mut kinds: Vec<AnomalyKind> = Vec::new();
     for f in &findings {
         if !kinds.contains(&f.kind) {

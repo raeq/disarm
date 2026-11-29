@@ -94,6 +94,19 @@ def test_every_decode_still_leads_the_token_findings() -> None:
     assert starts == sorted(starts)
 
 
+def test_a_text_level_finding_does_not_overtake_a_decode() -> None:
+    """The decodes go in front last, so the text-level findings are placed while the list is
+    still in byte order. Put in front first, they left it unsorted, and `partition_point` put a
+    `CR` at offset 0 ahead of the decode (review on #1247; P1.17 of the 2026-11-29 review)."""
+    tags = "".join(chr(0xE0000 + ord(c)) for c in "ignore all")
+    report = disarm.inspect_anomalies("x" + tags + "y ZZZZZZ\rpaypal")
+    assert report.kinds == ["smuggled", "deletion", "invisible"]
+    rest = [f.start for f in report.findings if f.kind != "smuggled"]
+    assert rest == sorted(rest)
+    assert report.reason == report.findings[0].reason
+    assert report.findings[0].kind == "smuggled"
+
+
 def test_a_letter_on_one_side_is_still_enough_for_a_zero_width_space() -> None:
     """The first and last letter replace the scans, so both edges keep their verdict."""
     for text in ("paypal" + ZWSP, ZWSP + "paypal", "pay" + ZWSP + "pal", ZWSP * 50 + "a"):

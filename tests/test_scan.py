@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
+from disarm import inspect_anomalies
 from disarm.scan import (
     BASELINE_VERSION,
     DEFAULT_SKIP_DIRS,
@@ -282,6 +283,23 @@ class TestOneByteCannotHideAFile:
 
 
 class TestLineAndColumn:
+    def test_positions_hold_when_the_findings_are_not_in_byte_order(self, tmp_path: Path) -> None:
+        """The decodes lead the findings (#701), so the offsets do not arrive in byte order.
+        `_positions` walks them sorted; walked as they come, every finding after a late
+        decode got a position past it (review on #1251)."""
+        tags = "".join(chr(0xE0000 + ord(c)) for c in "hi")
+        text = f"ok\nZZZZZZ\rpaypal\nx{tags}y {RLO}z\n"
+        (tmp_path / "f.txt").write_text(text, encoding="utf-8")
+        report = inspect_anomalies(text).findings
+        starts = [g.start for g in report]
+        assert starts != sorted(starts), "the case needs a decode out of byte order"
+        data = text.encode()
+        expected = []
+        for g in report:
+            prefix = data[: g.start].decode()
+            expected.append((prefix.count("\n") + 1, len(prefix) - prefix.rfind("\n")))
+        assert [(f.line, f.column) for f in scan_paths([tmp_path]).findings] == expected
+
     def test_line_and_column_are_one_based(self, tmp_path: Path) -> None:
         _plant(tmp_path / "f.txt").write_text(f"clean\n  {PLANTED}", encoding="utf-8")
         [f] = scan_paths([tmp_path]).findings

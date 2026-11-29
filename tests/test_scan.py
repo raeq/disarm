@@ -168,23 +168,111 @@ class TestSymlinksAreNeverFollowed:
         assert _scanned(root) == set()
 
 
+#: Bytes a binary file is made of: a PNG signature, then every byte value four times.
+BINARY = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+
+
 class TestWhatIsNotAnError:
-    def test_a_binary_file_is_skipped_silently(self, tmp_path: Path) -> None:
-        (tmp_path / "blob.bin").write_bytes(b"\x89PNG\x00\x00" + PLANTED.encode())
+    def test_a_binary_file_is_skipped_and_counted(self, tmp_path: Path) -> None:
+        (tmp_path / "blob.bin").write_bytes(BINARY + PLANTED.encode())
         result = scan_paths([tmp_path])
         assert result.scanned == 0
         assert result.unreadable == []
+        assert result.skipped == [(_portable(tmp_path / "blob.bin"), "binary")]
+        assert result.oversize == []
 
-    def test_an_oversize_file_is_skipped_silently(self, tmp_path: Path) -> None:
+    def test_an_oversize_file_is_skipped_and_named(self, tmp_path: Path) -> None:
         (tmp_path / "huge.txt").write_text("x" * (MAX_FILE_BYTES + 1) + PLANTED)
         result = scan_paths([tmp_path])
         assert result.scanned == 0
         assert result.findings == []
+        reason = f"larger than {MAX_FILE_BYTES:,} bytes"
+        assert result.skipped == [(_portable(tmp_path / "huge.txt"), reason)]
+        assert result.oversize == result.skipped
 
-    def test_non_utf8_is_skipped_silently(self, tmp_path: Path) -> None:
-        """`decode_to_utf8` is a different job; a scanner is not a charset detector."""
-        (tmp_path / "latin1.txt").write_bytes("caf\xe9".encode("latin-1"))
-        assert scan_paths([tmp_path]).scanned == 0
+    def test_text_in_another_encoding_is_scanned(self, tmp_path: Path) -> None:
+        """Each byte that is not UTF-8 reads as U+FFFD, which is not a finding; the rest of
+        the file is still text, and still scanned."""
+        (tmp_path / "latin1.txt").write_bytes("caf\xe9 au lait\n".encode("latin-1"))
+        result = scan_paths([tmp_path])
+        assert (result.scanned, result.findings, result.skipped) == (1, [], [])
+
+
+class TestOneByteCannotHideAFile:
+    """#1246: one NUL, or one byte that is not UTF-8, took the whole file out of the scan
+    without a word, and `--fail` exited 0 on a tree it had not read."""
+
+    @pytest.mark.parametrize(
+        ("tail", "kinds"),
+        [
+            pytest.param(b"\xff", {"bidi"}, id="a byte that is not UTF-8"),
+            pytest.param(b"\x00", {"bidi", "control"}, id="a NUL"),
+        ],
+    )
+    def test_the_planted_file_is_still_scanned(
+        self, tmp_path: Path, tail: bytes, kinds: set[str]
+    ) -> None:
+        (tmp_path / "f.py").write_bytes(PLANTED.encode() + tail)
+        result = scan_paths([tmp_path])
+        assert result.scanned == 1
+        assert result.skipped == []
+        assert {f.kind for f in result.findings} == kinds
+
+    @pytest.mark.parametrize("tail", [b"\xff", b"\x00"], ids=["not UTF-8", "NUL"])
+    def test_fail_exits_1_on_the_finding(self, tmp_path: Path, tail: bytes) -> None:
+        (tmp_path / "f.py").write_bytes(PLANTED.encode() + tail)
+        assert run([tmp_path], fail=True, out=io.StringIO()) == EXIT_FINDINGS
+
+    def test_fail_exits_3_on_a_file_too_large_to_scan(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tmp_path / "huge.txt").write_text("x" * (MAX_FILE_BYTES + 1) + PLANTED)
+        out = io.StringIO()
+        assert run([tmp_path], fail=True, out=out) == EXIT_READ_ERROR
+        assert "1 skipped (0 binary, 1 too large)" in out.getvalue()
+        assert (
+            f"skipped: {_portable(tmp_path / 'huge.txt')}: larger than" in capsys.readouterr().err
+        )
+
+    def test_without_fail_a_file_too_large_is_reported_and_exits_0(self, tmp_path: Path) -> None:
+        (tmp_path / "huge.txt").write_text("x" * (MAX_FILE_BYTES + 1))
+        out = io.StringIO()
+        assert run([tmp_path], out=out) == EXIT_OK
+        assert "1 skipped" in out.getvalue()
+
+    def test_a_binary_file_does_not_fail_the_run(self, tmp_path: Path) -> None:
+        """Every repository holds images. Failing on them would make `--fail` unusable."""
+        (tmp_path / "blob.bin").write_bytes(BINARY)
+        out = io.StringIO()
+        assert run([tmp_path], fail=True, out=out) == EXIT_OK
+        assert "1 skipped (1 binary, 0 too large)" in out.getvalue()
+
+    def test_json_and_sarif_name_every_skipped_file(self, tmp_path: Path) -> None:
+        (tmp_path / "blob.bin").write_bytes(BINARY)
+        (tmp_path / "huge.txt").write_text("x" * (MAX_FILE_BYTES + 1))
+        out = io.StringIO()
+        run([tmp_path], as_json=True, out=out)
+        skipped = {s["path"]: s["reason"] for s in json.loads(out.getvalue())["skipped"]}
+        assert skipped == {
+            _portable(tmp_path / "blob.bin"): "binary",
+            _portable(tmp_path / "huge.txt"): f"larger than {MAX_FILE_BYTES:,} bytes",
+        }
+        doc = to_sarif(scan_paths([tmp_path]), version="0.0.0-test")
+        [invocation] = doc["runs"][0]["invocations"]  # type: ignore[index]
+        notes = invocation["toolExecutionNotifications"]
+        uris = {n["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for n in notes}
+        assert uris == set(skipped)
+        assert {n["level"] for n in notes} == {"note", "warning"}
+
+    def test_a_planted_byte_does_not_make_a_source_file_binary(self) -> None:
+        """The boundary of `_is_binary`: 31 undrawn characters never are, 32 in a file
+        that is mostly them are, and 32 in a large source file are not."""
+        from disarm.scan import _is_binary
+
+        nul = chr(0)
+        assert not _is_binary(nul * 31)
+        assert _is_binary(nul * 32)
+        assert not _is_binary("x = 1\n" * 100 + nul * 32)
 
 
 class TestLineAndColumn:
@@ -265,8 +353,9 @@ class TestJson:
         out = io.StringIO()
         run([tmp_path], as_json=True, out=out)
         doc = json.loads(out.getvalue())
-        assert set(doc) == {"findings", "scanned", "unreadable"}
-        assert doc["scanned"] == 1 and doc["unreadable"] == []
+        # `skipped` joined in #1246, so a file the run did not read is never silent.
+        assert set(doc) == {"findings", "scanned", "unreadable", "skipped"}
+        assert doc["scanned"] == 1 and doc["unreadable"] == [] and doc["skipped"] == []
         [f] = doc["findings"]
         # `detail` and `fingerprint` joined in #705; the exact set is deliberate, so a key
         # cannot appear or vanish without this line moving.

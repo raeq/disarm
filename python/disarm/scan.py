@@ -18,7 +18,7 @@ import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, TextIO
 
@@ -55,8 +55,25 @@ DEFAULT_SKIP_DIRS = frozenset(
 )
 
 #: A file larger than this is not scanned. Nothing here streams, and a finding needs the
-#: whole string in memory to report a span into it.
+#: whole string in memory to report a span into it. A skipped file is reported, and under
+#: `--fail` it exits 3: a gate that passes a file it did not read reads as clean (#1246).
 MAX_FILE_BYTES = 2 * 1024 * 1024
+
+#: Characters no text file is made of: the replacement for a byte that is not UTF-8, and the
+#: C0 controls other than whitespace.
+_UNDRAWN = ("\N{REPLACEMENT CHARACTER}", *(chr(c) for c in range(32) if chr(c) not in "\t\n\v\f\r"))
+
+
+def _is_binary(text: str) -> bool:
+    """Whether a decoded file is binary rather than text with a planted byte in it (#1246).
+
+    One NUL, or one byte that is not UTF-8, used to skip the whole file without a word, so
+    adding either took a Trojan Source file out of a `--fail` gate. A binary file is made of
+    such bytes, so it is called binary only when they are at least a tenth of it and at
+    least 32 of them: a PNG is, and a source file with a byte planted in it is not.
+    """
+    odd = sum(text.count(c) for c in _UNDRAWN)
+    return odd >= 32 and odd * 10 > len(text)
 
 
 @dataclass(frozen=True)
@@ -170,6 +187,14 @@ class ScanResult:
     #: Paths that could not be read, with the reason. Not the same as a finding, which is
     #: why they get their own exit code (#704 item 4).
     unreadable: list[tuple[str, str]]
+    #: Paths read and not scanned, with the reason: `binary`, or `larger than N bytes`.
+    #: Reported, so a tree that was not read cannot pass for a clean one (#1246).
+    skipped: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def oversize(self) -> list[tuple[str, str]]:
+        """The skipped paths that are text too large to scan, which fail a `--fail` run."""
+        return [(p, r) for p, r in self.skipped if r != "binary"]
 
 
 def _git_ignored(root: Path, paths: list[Path]) -> set[Path]:
@@ -296,6 +321,7 @@ def scan_paths(
     """Scan `roots` and return every anomaly, with the paths that could not be read."""
     findings: list[ScanFinding] = []
     unreadable: list[tuple[str, str]] = []
+    skipped: list[tuple[str, str]] = []
     scanned = 0
 
     def record(exc: OSError) -> None:
@@ -305,16 +331,26 @@ def scan_paths(
         roots, skip_dirs=skip_dirs, use_gitignore=use_gitignore, on_error=record
     ):
         try:
-            raw = path.read_bytes()
+            # The size first, so a file too large to scan is not read whole to find that out.
+            too_large = path.stat().st_size > max_bytes
+            raw = b"" if too_large else path.read_bytes()
         except OSError as exc:
             unreadable.append((_portable(path), exc.strerror or str(exc)))
             continue
-        if len(raw) > max_bytes or b"\x00" in raw:
-            continue  # too large to hold, or binary — neither is an error
+        if too_large:
+            skipped.append((_portable(path), f"larger than {max_bytes:,} bytes"))
+            continue
         try:
             text = raw.decode("utf-8")
+            suspect = b"\x00" in raw
         except UnicodeDecodeError:
-            continue  # not UTF-8 text; `decode_to_utf8` is a different job
+            # Text in another encoding, or UTF-8 with a byte planted in it. Each bad byte
+            # becomes U+FFFD and the rest is scanned; `decode_to_utf8` is for the first case.
+            text = raw.decode("utf-8", errors="replace")
+            suspect = True
+        if suspect and _is_binary(text):
+            skipped.append((_portable(path), "binary"))
+            continue
         scanned += 1
         report = inspect_anomalies(text)
         # Occurrence index per (kind, detail) within THIS file, in report order — which is
@@ -339,7 +375,7 @@ def scan_paths(
                     ),
                 )
             )
-    return ScanResult(findings=findings, scanned=scanned, unreadable=unreadable)
+    return ScanResult(findings=findings, scanned=scanned, unreadable=unreadable, skipped=skipped)
 
 
 def to_sarif(result: ScanResult, *, version: str) -> dict[str, object]:
@@ -387,6 +423,23 @@ def to_sarif(result: ScanResult, *, version: str) -> dict[str, object]:
                     }
                     for f in result.findings
                 ],
+                # A file the run did not scan, so a viewer of the SARIF alone can see the
+                # tree was not read whole (#1246).
+                "invocations": [
+                    {
+                        "executionSuccessful": True,
+                        "toolExecutionNotifications": [
+                            {
+                                "level": "note" if reason == "binary" else "warning",
+                                "message": {"text": f"not scanned: {reason}"},
+                                "locations": [
+                                    {"physicalLocation": {"artifactLocation": {"uri": path}}}
+                                ],
+                            }
+                            for path, reason in result.skipped
+                        ],
+                    }
+                ],
             }
         ],
     }
@@ -417,7 +470,8 @@ def run(
     """Run a scan and print it. Returns the process exit code.
 
     **Something found is not something failed to read**, and the codes say so: `1` means
-    findings with `--fail`, `3` means a path could not be read (`2` belongs to argparse).
+    findings with `--fail`, `3` means a path could not be read, or, with `--fail`, that a text
+    file was too large to scan (#1246). `2` belongs to argparse.
     A tree that scanned cleanly and a tree that could not be opened must not look alike
     to CI.
     """
@@ -440,7 +494,12 @@ def run(
         stale = sorted(accepted - present)
         kept = [f for f in result.findings if f.fingerprint not in accepted]
         suppressed = len(result.findings) - len(kept)
-        result = ScanResult(findings=kept, scanned=result.scanned, unreadable=result.unreadable)
+        result = ScanResult(
+            findings=kept,
+            scanned=result.scanned,
+            unreadable=result.unreadable,
+            skipped=result.skipped,
+        )
 
     from disarm import __version__
 
@@ -453,6 +512,7 @@ def run(
                     "findings": [f.as_dict() for f in result.findings],
                     "scanned": result.scanned,
                     "unreadable": [{"path": p, "error": e} for p, e in result.unreadable],
+                    "skipped": [{"path": p, "reason": r} for p, r in result.skipped],
                 },
                 indent=2,
                 ensure_ascii=False,
@@ -465,12 +525,19 @@ def run(
         summary = f"scanned {result.scanned} file(s), {len(result.findings)} finding(s)"
         if suppressed:
             summary += f", {suppressed} baselined"
+        if result.skipped:
+            binary = len(result.skipped) - len(result.oversize)
+            summary += f", {len(result.skipped)} skipped ({binary} binary, {len(result.oversize)} too large)"
         print(summary, file=stream)
     for fp in stale:
         print(f"stale: baseline entry {fp} matches no current finding", file=sys.stderr)
     for path, error in result.unreadable:
         print(f"error: {path}: {error}", file=sys.stderr)
-    if result.unreadable:
+    # Named one by one, as an unreadable path is: each is text this run did not read. A
+    # binary file is only counted, since a tree of images would bury the line that matters.
+    for path, reason in result.oversize:
+        print(f"skipped: {path}: {reason}", file=sys.stderr)
+    if result.unreadable or (fail and result.oversize):
         return EXIT_READ_ERROR
     if result.findings and fail:
         return EXIT_FINDINGS

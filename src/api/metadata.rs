@@ -381,8 +381,9 @@ pub fn unicode_version() -> &'static str {
 ///
 /// Bumped to 15 by #1252: `BS` and `DEL` resolve as a terminal draws them. `DEL` changes
 /// nothing, and `BS` moves the cursor back one cell and erases nothing, so only the next
-/// character that takes a cell overwrites it; a control no display draws, and a character that
-/// takes no cell, join the cell before the cursor. `canonicalize("abc\u{8}")` was `ab` and is
+/// character that takes a cell overwrites it. A character that takes no cell joins the cell
+/// before the cursor, and a control no display draws joins the line's last cell, so a
+/// separator never splits a word. `canonicalize("abc\u{8}")` was `ab` and is
 /// `abc`, and `canonicalize("do not\u{7F}\u{7F}\u{7F} x")` was `do x` and is `do not x`.
 /// `llm_guardrail` and `rag_ingest` stop resolving, so a `BS` there is removed and overwrites
 /// nothing. Measured against the tree before it over every scalar value in three contexts —
@@ -390,11 +391,11 @@ pub fn unicode_version() -> &'static str {
 /// through the fixture's eight functions, `skeleton_key`, `ml_normalize`, `strip_format` and
 /// every profile. A trailing `BS` moves 974,434 code points on `canonicalize`, 974,237 on
 /// `search_key` and `catalog_key`, and 1,111,900 on `ml_normalize`; a `DEL` moves about as
-/// many; after `abc` + `BS`, 6,787 move on every key surface, the characters that take no cell.
+/// many; after `abc` + `BS`, 6,863 move on every key surface, the characters that take no cell.
 /// `llm_guardrail` and `rag_ingest` move on every scalar after a `BS`. `fold_case`,
 /// `normalize_confusables`, `strip_format`, `code_context` and the other five profiles move on
-/// none. The corpus held 34 rows with a `BS` or `DEL`, and 11 were added for the new cases;
-/// 30 of the 23,369 rows move, on the six functions that resolve.
+/// none. The corpus held 34 rows with a `BS` or `DEL`, and 18 were added for the new cases;
+/// 37 of the 23,376 rows move, on the six functions that resolve.
 ///
 /// Bumped to 16 by #1255: the resolver counts terminal columns, with the CR rule's measure. A
 /// glyph is a grapheme cluster as wide as `crate::width` measures its composed form, a `BS`
@@ -404,13 +405,15 @@ pub fn unicode_version() -> &'static str {
 /// number sign alone has no width, where #937 gave it a cell. Measured against the tree before
 /// it over every scalar value in three contexts — `x`, the character, `BS`, `Y`; the same with
 /// two `BS`; and `ab`, `BS`, the character — through the fixture's eight functions,
-/// `skeleton_key`, `ml_normalize`, `strip_format` and every profile. After one `BS`, 199 code
+/// `skeleton_key`, `ml_normalize`, `strip_format` and every profile. After one `BS`, 186 code
 /// points move on the six functions that resolve, `skeleton_key` and `ml_normalize`. After two,
-/// 182,729 resolve differently, every wide character among them, and up to 182,716 move
-/// (`canonicalize`). After `ab` + `BS`, 678 move: the code points that start a cluster and on
-/// which `occupies_cell` and `crate::width` disagreed. `normalize_confusables`, `fold_case`,
-/// `strip_format` and every profile move on none. The corpus held no row with a wide character
-/// after a `BS`, a `TAB` stop or a cluster that starts after a `BS`, so 12 rows were added.
+/// 182,718 resolve differently, every wide character among them, and all of them move on
+/// `canonicalize` and `skeleton_key`. After `ab` + `BS`, 665 move: the code points that start a
+/// cluster and on which `occupies_cell` and `crate::width` disagreed. `normalize_confusables`,
+/// `fold_case`, `strip_format` and every profile move on none. A noncharacter still takes no
+/// column, and the Hangul fillers still overwrite, now as wide as a terminal draws them. None
+/// of the 23,376 rows moved, so 12 rows were added, for a wide character after a `BS`, a `TAB`
+/// stop and a cluster that starts after a `BS`.
 pub const KEY_SCHEMA_VERSION: u32 = 16;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
@@ -446,7 +449,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 16;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "285b02e9cf3c4506a720609473865bdad5bc1827bd5e1983e16ca69e8d1654c8";
+    "bd2dd1ba1ac3602da770a42e075e9e015787434bc959494212872d0b6f5856b5";
 
 /// The key-schema counter, as a function (#645).
 ///

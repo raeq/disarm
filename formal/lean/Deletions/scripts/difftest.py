@@ -33,15 +33,29 @@ EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 #: `v<n>`: glyphs of one column.
 #:
 #: U+0605 is gone since #1255: a prepended number sign joins the cluster after it, which no class
-#: of the model does. SOFT HYPHEN has no width in `crate::width`, so it is a `z` now.
+#: of the model does.
 VIS = [chr(ord("a") + i) for i in range(26)]
 #: `w<n>`: glyphs of two columns (#1255). Not an emoji: a ZWJ before one makes a single cluster
 #: of both, which the model, one token per glyph, cannot express.
 WIDE = ["中", "\uff21"]
-#: `c<n>`: the controls of #1252's rule 3, which take no cell and do not move the cursor.
-CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b"]
-#: `z<n>`: clusters of no width, one per predicate `occupies_cell` used to OR, and SOFT HYPHEN.
-ZW = ["\u200b", "\u0301", "\u200d", "\ufe0f", "\u2060", "\u202e", "\U000e0041", "\u034f", "\u00ad"]
+#: `c<n>`: the characters of #1252's rule 3, which take no cell, do not move the cursor,
+#: and join the line's last cell: controls no display draws, and U+1160.
+CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b", "\u1160"]
+#: `z<n>`: clusters of no width: one per predicate `occupies_cell` used to OR, and SOFT HYPHEN,
+#: a deprecated format character and a noncharacter, which joined it in the review on #1262.
+ZW = [
+    "\u200b",
+    "\u0301",
+    "\u200d",
+    "\ufe0f",
+    "\u2060",
+    "\u202e",
+    "\U000e0041",
+    "\u034f",
+    "\u00ad",
+    "\u206a",
+    "\ufdd0",
+]
 #: `n<n>`: the UAX #14 mandatory breaks other than CR/LF.
 BRK = ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"]
 CTRL = {"B": "\b", "D": "\x7f", "R": "\r", "L": "\n", "T": "\t"}

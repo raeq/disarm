@@ -66,7 +66,7 @@ rules broke that for years while the suite was green, because only `normalize` h
 (#1246). Three files now hold the claim, and together they take under two seconds of one worker:
 
 - `tests/test_growth_census.py` probes every callable in `disarm.__all__`, every profile from
-  `list_profiles()` and `disarm scan`'s line and column lookup, on twenty input shapes, plus a run of
+  `list_profiles()` and `disarm check`'s line and column lookup, on twenty input shapes, plus a run of
   every character in `fuzz/seeds/` and every seed with its spaces removed. One call on the large
   input is compared with sixteen calls on an input a sixteenth its size, timed with
   `time.thread_time` so other xdist workers do not move it. Linear work reads about 1x, quadratic
@@ -223,9 +223,7 @@ skips below two.
 
 Two modules walk the whole tree — `test_code_context_profile` and
 `test_tree_invisible_characters` — and both filter it through `conftest.in_skipped_dir`,
-which finds virtual environments by `pyvenv.cfg` rather than by the name `.venv`.
-(`test_scan` also mentions `.venv`, but it exercises the shipped scanner's own skip list
-inside a `tmp_path` and never touches the repository.) An environment called `venv/`,
+which finds virtual environments by `pyvenv.cfg` rather than by the name `.venv`. An environment called `venv/`,
 `env/`, `.tox/` or `.venv312/` would otherwise put site-packages in the corpus: slower,
 and a false positive waiting for the first dependency that ships a literal bidi control
 in a fixture.

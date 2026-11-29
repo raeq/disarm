@@ -23,10 +23,19 @@
 //! 3. A control no display draws takes no column and does not move the cursor: every `Cc`
 //!    character other than the line breaks and `TAB`. Without this the erase came back under
 //!    another code point, because `strip_control` runs after this step: `abc` + `BS` + `NUL`
-//!    resolved to `ab` + `NUL`, and the pipeline returned `ab`.
+//!    resolved to `ab` + `NUL`, and the pipeline returned `ab`. The control joins the line's
+//!    last cell, so it never sits between two cells the reader sees: `U+001C`–`U+001F` are
+//!    whitespace to `canonicalize`, and inside the line they split a word. Under `cr` it
+//!    does not decide whether a `CR` ends its line, as a `DEL` does not.
 //! 4. `TAB` moves the cursor to the next stop of eight and draws nothing.
 //! 5. Every other glyph overwrites, a space included: `abc` + `BS` + space is `ab` + space,
 //!    as on a terminal.
+//!
+//! [`cluster_columns`] decides which characters take no column. Besides the marks and the
+//! zero-width and format characters, those are the deprecated and annotation format
+//! characters, `U+00AD`, and the noncharacters, which as cells overwrote one and were then
+//! stripped (review on #1262). `U+00AD` and the noncharacters are drawn by some terminals and
+//! not others, so they keep the cell they would overwrite.
 //!
 //! `DEL` changes neither the line nor the cursor.
 //!
@@ -66,10 +75,21 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 use crate::anomalies::is_line_break;
 
+/// Rule 3 of #1252: a control no display draws, which is every `Cc` but `BS`, `DEL`,
+/// `TAB` and the line breaks, and `U+1160 HANGUL JUNGSEONG FILLER`. The filler is not a
+/// control, but it takes no cell, draws nothing, and is whitespace to `canonicalize`, as
+/// `U+001C`–`U+001F` are, so it goes where they go (review on #1262). Canonical
+/// decomposition never produces it, so #1245's NFC and NFD spellings still resolve alike.
+fn joins_the_last_cell(ch: char) -> bool {
+    ch == HANGUL_JUNGSEONG_FILLER
+        || (ch.is_control() && !matches!(ch, BS | DEL | '\t' | CR) && !is_line_break(ch))
+}
+
 const BS: char = '\u{8}';
 const DEL: char = '\u{7F}';
 const CR: char = '\r';
 const LF: char = '\n';
+const HANGUL_JUNGSEONG_FILLER: char = '\u{1160}';
 
 /// The distance between `TAB` stops, as a terminal sets them by default.
 const TAB_STOP: usize = 8;
@@ -98,7 +118,20 @@ pub(crate) const fn next_tab_stop(column: usize) -> usize {
 /// prepended signs alone, which `crate::width` measures by the character after them; before
 /// a digit, the pair is one glyph of the digit's width. #937 gave each sign a cell of its
 /// own, on the grounds that it renders, and so split `U+0605` `1` into two cells.
+///
+/// Two departures from `crate::width`, both from the review on #1262. A noncharacter takes no
+/// column, although `crate::width` gives it one: a terminal draws a replacement glyph or
+/// nothing, and as a cell it overwrote one after a `BS` and was then stripped. And the Hangul
+/// fillers a terminal draws as a blank take the columns it draws, two for `U+115F` and
+/// `U+3164` and one for `U+FFA0`, where `crate::width` gives none: a blank on the screen
+/// overwrites, as a space does.
 pub(crate) fn cluster_columns(cluster: &str) -> usize {
+    match cluster.chars().next() {
+        Some(c) if crate::invisibles::is_noncharacter(c) => return 0,
+        Some('\u{115F}' | '\u{3164}') => return 2,
+        Some('\u{FFA0}') => return 1,
+        _ => {}
+    }
     if cluster.is_ascii() || is_nfc_quick(cluster.chars()) == IsNormalized::Yes {
         crate::width::grapheme_width_opts(cluster, false)
     } else {
@@ -223,6 +256,19 @@ impl Line {
         }
     }
 
+    /// Rule 3: join the line's last cell, or the lead on an empty line, and leave the cursor
+    /// where it is (review on #1262).
+    fn attach_last(&mut self, text: &str) {
+        if self.slots.is_empty() {
+            self.lead.push_str(text);
+            return;
+        }
+        let start = self.start_of(self.slots.len() - 1);
+        if let Slot::Start(cell) = &mut self.slots[start] {
+            cell.push_str(text);
+        }
+    }
+
     /// Rule 4: the cursor moves to the next stop. At the end of the line the `TAB` is kept, as
     /// a cell up to the stop; inside the line it moves the cursor and changes nothing.
     fn tab(&mut self) {
@@ -260,8 +306,9 @@ impl Line {
 /// # `cr` is a separate decision, and defaults off
 ///
 /// `CR` followed by `LF`, or at end of text, is a line ending and passes through either
-/// way — the same guard `anomalies::overwriting_cr` applies, so the detector and the
-/// resolver cannot disagree about what a line ending is. A `CR` followed by anything else
+/// way — the guard `anomalies::overwriting_cr` applies. The resolver reads a `DEL` or a
+/// control of rule 3 between the `CR` and the `LF` as nothing (#1252), where the detector
+/// reports the `CR`, so the two differ only toward a report. A `CR` followed by anything else
 /// returns the cursor to column 0 and later text overwrites earlier text, which is a
 /// rendering-overwrite in a terminal and a **classic Mac OS line ending** in a file from
 /// before 2001. The two are byte-identical, so resolving them is the caller's call.
@@ -280,6 +327,16 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
             continue;
         };
         if !(first.is_control() || is_line_break(first)) {
+            // `U+1160` goes where the controls of rule 3 go, and a cluster can start with it
+            // and carry marks after it, which belong to the cell before the cursor.
+            let mut cluster = cluster;
+            while let Some(rest) = cluster.strip_prefix(HANGUL_JUNGSEONG_FILLER) {
+                line.attach_last(&cluster[..cluster.len() - rest.len()]);
+                cluster = rest;
+            }
+            if cluster.is_empty() {
+                continue;
+            }
             match cluster_columns(cluster) {
                 0 => line.attach(cluster),
                 width => {
@@ -302,12 +359,9 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
                 // `ab`, and `do not` + 3×`BS` and nothing after gave `do `.
                 line.back();
             } else if (ch != CR && is_line_break(ch))
-                // The next character that is not a `DEL` decides, because a `DEL` changes
-                // nothing (#1252): `abc` + `CR` + `DEL` ends its text as `abc` + `CR` does,
-                // and `CR` + `DEL` + `LF` is a `CRLF`. The search reads the `DEL` run in
-                // place and copies nothing, and the runs two `CR`s read are disjoint, so the
-                // searches add up to one pass (review on #1262).
-                || (ch == CR && (!cr || rest.chars().find(|&n| n != DEL).is_none_or(|n| n == LF)))
+                // A `DEL` and a control of rule 3 change nothing on screen, so the next
+                // character after them decides ([`ends_its_line`]).
+                || (ch == CR && (!cr || ends_its_line(rest.chars())))
             {
                 // Every line break the detector knows, not only `LF`: VT, FF, NEL, LS and PS
                 // start a line for `anomalies::overwriting_cr`, and treated as cells here a
@@ -324,10 +378,15 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
                 // of the line, which is the stop only while the line is shorter than one.
                 line.tab();
             } else {
-                // Rule 3 (#1252): a control no display draws takes no column. As a cell, a
-                // `NUL` after a backspace overwrote the cell and `strip_control` then removed
-                // the `NUL`: `abc` + `BS` + `NUL` came out `ab`.
-                line.attach(ch.encode_utf8(&mut [0; 4]));
+                // Rule 3 (#1252): a control no display draws takes no column and does not
+                // move the cursor. As a cell, a `NUL` after a backspace overwrote the cell and
+                // `strip_control` then removed the `NUL`: `abc` + `BS` + `NUL` came out `ab`.
+                // It joins the line's last cell, not the cell before the cursor, so it never
+                // lands between two cells the reader sees: `U+001C`–`U+001F` are whitespace
+                // to `canonicalize`, and joined to the cell before the cursor they split
+                // `abc` + `BS` + `U+001C` into `ab c` (review on #1262). A later overwrite of
+                // that cell takes the control with it, as the terminal's screen would.
+                line.attach_last(ch.encode_utf8(&mut [0; 4]));
             }
         }
     }
@@ -367,6 +426,19 @@ pub(crate) fn first_overwritten(token: &str) -> Option<char> {
         }
     }
     None
+}
+
+/// Under `cr`, whether the `CR` before `rest` ends its line: the next character that
+/// changes the screen is an `LF`, or there is none. A `DEL` changes nothing, and nor does a
+/// character of rule 3 (#1252), so neither decides: `abc` + `CR` + `DEL` and `abc` + `CR` +
+/// `NUL` end their text as `abc` + `CR` does, and `CR` + `NUL` + `LF` is a `CRLF`.
+///
+/// Every `CR` stops the scan, so the scans from two `CR`s never cover the same character
+/// and the loop stays linear.
+fn ends_its_line(rest: impl Iterator<Item = char>) -> bool {
+    let mut rest = rest;
+    rest.find(|&n| n != DEL && !joins_the_last_cell(n))
+        .is_none_or(|n| n == LF)
 }
 
 #[cfg(test)]
@@ -481,21 +553,66 @@ mod tests {
 
     /// Rule 3 (#1252): a control no display draws takes no cell and does not move the
     /// cursor, after a `BS` and after a `CR` alike. Taken as a cell it overwrote one, and
-    /// `strip_control` then removed the control, which brought the erase back.
+    /// `strip_control` then removed the control, which brought the erase back. It sits after
+    /// the line's last cell, so it never lands inside what the reader sees: `U+001C`–`U+001F`
+    /// are whitespace to `canonicalize`, and joined to the cell before the cursor they split
+    /// `abc` into `ab c` (review on #1262).
     #[test]
     fn a_control_no_display_draws_takes_no_cell() {
         for ctl in ['\0', '\u{7}', '\u{1B}', '\u{1C}', '\u{1F}', '\u{9B}'] {
             assert_eq!(
                 resolve(&format!("abc\u{8}{ctl}"), false),
-                format!("ab{ctl}c"),
+                format!("abc{ctl}"),
+                "{ctl:?}"
+            );
+            // It does not move the cursor, so what follows still overwrites as on a
+            // terminal, and the control goes with the cell it sat after.
+            assert_eq!(
+                resolve(&format!("abc\u{8}{ctl}def"), false),
+                "abdef",
                 "{ctl:?}"
             );
         }
-        // At column 0 it goes ahead of the line, as a mark does.
+        assert_eq!(
+            resolve("transfer $100\u{8}\u{8}\u{1C}\u{1C}", false),
+            "transfer $100\u{1C}\u{1C}"
+        );
+        // `U+1160 HANGUL JUNGSEONG FILLER` takes no cell and is whitespace to
+        // `canonicalize` too, so it goes where the separators go.
+        assert_eq!(resolve("abc\u{8}\u{1160}", false), "abc\u{1160}");
+        assert_eq!(resolve("\u{1100}\u{1160}\u{8}", false), "\u{1100}\u{1160}");
+        // On an empty line it goes ahead of the line, as a mark does.
         assert_eq!(resolve("\u{8}\0a", false), "\0a");
-        // The `CR` branch had the same defect: `abc` + `CR` + `NUL` lost the `a`.
-        assert_eq!(resolve("abc\r\0", true), "\0abc");
-        assert_eq!(resolve("abc\r\0X", true), "\0Xbc");
+        // The `CR` branch had the same defect: `abc` + `CR` + `NUL` lost the `a`. And like a
+        // `DEL`, the control does not decide whether the `CR` ends its line.
+        assert_eq!(resolve("abc\r\0", true), "abc\r\0");
+        assert_eq!(resolve("abc\r\0X", true), "Xbc\0");
+    }
+
+    /// Invisible format characters and the noncharacters take no cell either (review on
+    /// #1262). `U+206A`–`U+206F` and `U+FFF9`–`U+FFFB` render as nothing, and terminals
+    /// differ on `U+00AD` and the noncharacters, so the model keeps the cell, as it does
+    /// wherever it cannot follow a terminal. As cells they overwrote one and were stripped
+    /// later: `transfer $100` + 2×`BS` + 2×`U+206A` came out `transfer $1`.
+    #[test]
+    fn an_invisible_format_character_or_noncharacter_takes_no_cell() {
+        for ch in [
+            '\u{AD}',
+            '\u{206A}',
+            '\u{206F}',
+            '\u{FFF9}',
+            '\u{FFFB}',
+            '\u{FDD0}',
+            '\u{FFFE}',
+            '\u{10FFFF}',
+        ] {
+            let out = resolve(&format!("abc\u{8}{ch}"), false);
+            assert_eq!(out.replace(ch, ""), "abc", "U+{:04X}", ch as u32);
+        }
+        assert_eq!(
+            resolve("transfer $100\u{8}\u{8}\u{206A}\u{206A}", false).replace('\u{206A}', ""),
+            "transfer $100"
+        );
     }
 
     /// Rule 4 (#1252, #1255): a `TAB` overwrites nothing. Past the end of the line the cursor

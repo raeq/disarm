@@ -3011,8 +3011,10 @@ def test_the_cursor_model_overwrites_cells_not_code_points():
     assert r("abc\x08") == "abc"
     assert r("abc\x08\x08X") == "aXc"
     assert r("ab\x7fc") == "abc"
-    # A control no display draws takes no cell, and TAB goes to the end of the line.
-    assert r("abc\x08\x00") == "ab\x00c"
+    # A control no display draws takes no cell and joins the line's last cell (review
+    # on #1262), and TAB goes to the end of the line.
+    assert r("abc\x08\x00") == "abc\x00"
+    assert r("abc\x08\x1c") == "abc\x1c", "a separator does not split the word"
     assert r("abc\x08\tX") == "abc\tX"
 
     # man-page overstrike: the one non-attack use, and it resolves to what is shown.
@@ -3042,7 +3044,8 @@ def test_the_cursor_model_matches_the_core_after_a_return():
     assert r("aa\ra\x08a", cr=True) == "aa", "the cell is overwritten, not removed"
     assert r("abc\r\u200bY", cr=True) == "\u200bYbc", "a zero-width takes no cell"
     assert r("abc\r\u0301Y", cr=True) == "\u0301Ybc", "nor does a mark"
-    assert r("abc\r\x00", cr=True) == "\x00abc", "nor does a NUL (#1252)"
+    assert r("abc\r\x00X", cr=True) == "Xbc\x00", "nor does a NUL (#1252)"
+    assert r("abc\r\x00", cr=True) == "abc\r\x00", "which does not decide the CR either"
     assert r("\u200bZZZZZZ\rpaypal", cr=True) == "\u200bpaypal", "not on an empty line"
     assert r("ab\x08\x08\u200b\x08") == "\u200bab"
 
@@ -3070,9 +3073,10 @@ def test_the_oracle_matches_the_core_on_every_branch():
     """The parity the docstring promises, checked rather than asserted (#1252).
 
     Over an alphabet both models read alike: letters, a wide ideograph, the four
-    controls, a mark, a zero-width space, TAB, NUL, BEL and a space. The oracle measures
-    one character with `unicodedata` where the core measures a grapheme cluster with
-    `crate::width`, so characters where the two differ by design are left out. A word
+    controls, a mark, a zero-width space, TAB, NUL, BEL, a space, a separator, VT and LS,
+    and the no-cell characters the review on #1262 added, U+1160 among them. The oracle
+    measures one character with `unicodedata` where the core measures a grapheme cluster
+    with `crate::width`, so characters where the two differ by design are left out. A word
     runs to ten characters, which TABs and wide characters take past the first stop of
     eight (#1255).
     """
@@ -3091,6 +3095,13 @@ def test_the_oracle_matches_the_core_on_every_branch():
         "\x00",
         "\x07",
         " ",
+        "\x1c",
+        "\x0b",
+        "\u2028",
+        "\u00ad",
+        "\u206a",
+        "\ufdd0",
+        "\u1160",
     ]
     rng = random.Random(1252)
     core = disarm.TextPipeline(resolve_deletions=True)

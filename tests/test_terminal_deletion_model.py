@@ -17,6 +17,8 @@ These are the acceptance criteria of #1252, one test per block of the issue.
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 
 import disarm
@@ -69,18 +71,17 @@ def test_surfaces_that_only_strip_are_unchanged() -> None:
 # ── Rule 3: a control no display draws is not an eraser ──────────────────────
 
 
-@pytest.mark.parametrize("ctl", [NUL, BEL, "\x1b", "\x1c", "\x9b"], ids=ascii)
+@pytest.mark.parametrize(
+    "ctl", [NUL, BEL, "\x1b", "\x1c", "\x1d", "\x1e", "\x1f", "\x9b", "\u1160"], ids=ascii
+)
 def test_a_control_after_a_backspace_overwrites_nothing(ctl: str) -> None:
-    """The control joins the cell before the cursor, so the `c` survives. U+001C is a
-    separator `canonicalize` folds to a space, as it does in `ab` + U+001C + `c` with no
-    backspace at all, so the comparison is with that spelling."""
-    assert disarm.TextPipeline(resolve_deletions=True)("abc" + BS + ctl) == "ab" + ctl + "c"
-    assert c("abc" + BS + ctl) == c("ab" + ctl + "c")
-
-
-@pytest.mark.parametrize("ctl", [NUL, BEL, "\x1b", "\x9b"], ids=ascii)
-def test_a_control_that_is_not_whitespace_leaves_the_clean_key(ctl: str) -> None:
+    """The control joins the line's last cell, so the `c` survives and the control does
+    not split the word. `U+001C`-`U+001F` and `U+1160` are whitespace to `canonicalize`:
+    joined to the cell before the cursor they gave `ab c` (review on #1262)."""
+    assert disarm.TextPipeline(resolve_deletions=True)("abc" + BS + ctl) == "abc" + ctl
     assert c("abc" + BS + ctl) == c("abc")
+    # The cursor did not move, so what follows still overwrites as on a terminal.
+    assert c("abc" + BS + ctl + "def") == c("abdef")
 
 
 def test_two_nuls_after_two_backspaces_keep_the_amount() -> None:
@@ -88,8 +89,65 @@ def test_two_nuls_after_two_backspaces_keep_the_amount() -> None:
 
 
 def test_a_nul_after_a_carriage_return_keeps_the_line() -> None:
+    """A `NUL` draws nothing, so it neither takes the `a`'s cell nor decides how the `CR`
+    reads: `abc` + `CR` + `NUL` ends its text as `abc` + `CR` does (review on #1262)."""
     cr = disarm.TextPipeline(resolve_deletions=True, resolve_cr=True)
-    assert cr("abc" + CR + NUL).replace(NUL, "") == "abc"  # was "bc"
+    assert cr("abc" + CR + NUL) == "abc" + CR + NUL  # was "bc", then NUL + "abc"
+    assert cr("abc" + CR) == "abc" + CR
+    assert cr("abc" + CR + NUL + "\n") == "abc" + CR + NUL + "\n"
+    assert cr("abc" + CR + NUL + "X") == "Xbc" + NUL
+
+
+# ── Characters that take no cell ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("text", "clean"),
+    [
+        ("transfer $100" + BS * 2 + "\u206a" * 2, "transfer $100"),
+        ("do not" + BS * 3 + "\u206a" * 3, "do not"),
+        ("abc" + BS + "\ufff9", "abc"),
+        ("abc" + BS + "\u00ad", "abc"),
+        ("abc" + BS + "\ufdd0", "abc"),
+        ("abc" + BS + "\U0010ffff", "abc"),
+    ],
+    ids=ascii,
+)
+def test_an_invisible_format_character_or_noncharacter_overwrites_nothing(
+    text: str, clean: str
+) -> None:
+    """As cells they overwrote one and were stripped later, which brought the erase back
+    under another code point: the first row came out `transfer $1` (review on #1262).
+    `U+00AD` and the noncharacters are drawn by some terminals and not others, so the
+    model keeps the cell they would overwrite."""
+    assert c(text) == c(clean)
+
+
+#: Characters a terminal draws as a blank cell, so after a `BS` they overwrite the cell,
+#: as on the screen: the spaces, the private-use characters, the Hangul fillers that take
+#: a cell, and the blank Braille pattern.
+def drawn_blank(ch: str) -> bool:
+    return unicodedata.category(ch) in ("Zs", "Co") or ch in "\u115f\u3164\uffa0\u2800"
+
+
+def test_a_character_that_vanishes_overwrites_nothing_unless_a_terminal_draws_it() -> None:
+    """Over every scalar value: when `x` leaves no trace on the surface (`ab` + `x` keys as
+    `ab`) and a terminal draws nothing for it, `abc` + `BS` + `x` keys as `abc`. The drawn
+    blanks are the other half: they overwrite the `c`, as a terminal does (review on
+    #1262). Before the review, 76 code points broke the first half."""
+    ab, abc = c("ab"), c("abc")
+    erased, blanks = set(), set()
+    for cp in range(0x110000):
+        if 0xD800 <= cp <= 0xDFFF:
+            continue
+        x = chr(cp)
+        if c("ab" + x) != ab:
+            continue
+        if drawn_blank(x):
+            blanks.add(cp)
+        if c("abc" + BS + x) != abc:
+            erased.add(cp)
+    assert erased == blanks, sorted(f"U+{cp:04X}" for cp in erased ^ blanks)[:20]
 
 
 # ── Rule 4: TAB overwrites nothing ────────────────────────────────────────────

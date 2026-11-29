@@ -47,7 +47,7 @@ that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 | `Deletions/Vectors.lean` | Every `resolve` assertion from the Rust unit tests and the Python boundary test, replayed on the model. |
 | `Deletions/Bounded.lean` | Bounded exhaustive checks (`native_decide`, N = 7). |
 | `Deletions/Findings.lean` | The failed properties, as minimal counterexamples checked by the kernel. |
-| `Deletions/Terminal.lean` | The terminal model of #1252 (`resolveT`), in columns since #1255: its alphabet adds `tab`, `ctl` and the wide class `w`, the Rust test vectors replayed, and ten bounded exhaustive checks (N = 6): `DEL` changes nothing, a trailing `BS` and the controls change no text, a `TAB` overwrites nothing, clean output, idempotence, line breaks kept, nothing invented. |
+| `Deletions/Terminal.lean` | The terminal model of #1252 (`resolveT`), in columns since #1255: its alphabet adds `tab`, `ctl` and the wide class `w`, the Rust test vectors replayed, and eleven bounded exhaustive checks (N = 6): `DEL` changes nothing, a trailing `BS` and the controls change no text, a control after a `BS` lands after the line, a `TAB` overwrites nothing, clean output, idempotence, line breaks kept, nothing invented. |
 | `Deletions/Axioms.lean` | `#print axioms` for the headline theorems (not in the default build). |
 | `Main.lean`, `scripts/difftest.py` | The differential test: the library against `resolveT`, with the `bec93cf` models reported beside it. |
 

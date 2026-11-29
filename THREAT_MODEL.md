@@ -115,7 +115,7 @@ Each is a *mechanism*, defined by its data and algorithm, not by an outcome prom
 | `strip_bidi` | Remove the UAX#9 bidi formatting/isolate/override code points enumerated in the implementation. **Keeps the logical order** — a pure filter, so the output is the byte order, not the order a reader saw. Correct for a compiler, a filesystem or an identifier comparison; wrong for a search index or content moderation, which want the display order no surface here returns (#740, [limitations](https://github.com/raeq/disarm/blob/main/docs/limitations.md)). |
 | `strip_zalgo` / `is_zalgo` | Remove or detect runs of combining marks above a configurable threshold. |
 | zero-width / invisible stripping | Remove the enumerated zero-width and invisible code points. |
-| `resolve_deletions` | Apply `BS`/`DEL` as a terminal draws them (#1252). `DEL` changes nothing. `BS` moves the cursor back one **column** and erases nothing; the next glyph overwrites the columns under the cursor. A glyph is a grapheme cluster as wide as the CR detector measures it, so a CJK ideograph takes two columns and a combining mark or a format character joins the cell before it (#1255). A glyph written into part of a wider one clears all of it, and the columns it does not take are emptied rather than filled with a space. A control no display draws takes no column, and `TAB` moves to the next stop of eight. Runs before every other step, because the renderer saw the code points as written. The surfaces that run it are the ones that assume a terminal reader (below). A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending (#937). |
+| `resolve_deletions` | Apply `BS`/`DEL` as a terminal draws them (#1252). `DEL` changes nothing. `BS` moves the cursor back one **column** and erases nothing; the next glyph overwrites the columns under the cursor. A glyph is a grapheme cluster as wide as the CR detector measures it, so a CJK ideograph takes two columns, and a combining mark, a format character, `U+00AD` or a noncharacter takes none and joins the cell before it (#1255). A glyph written into part of a wider one clears all of it, and the columns it does not take are emptied rather than filled with a space. A control no display draws takes no column and joins the line's last cell, so `U+001C`–`U+001F`, which `canonicalize` reads as spaces, never split a word. `TAB` moves to the next stop of eight. Runs before every other step, because the renderer saw the code points as written. The surfaces that run it are the ones that assume a terminal reader (below). A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending (#937). |
 | `strip_obfuscation` / `canonicalize` / `canonicalize_strict` | Compose the above in a fixed order. The output is "more canonical," not "safe." (`canonicalize` / `canonicalize_strict` were named `security_clean` / `normalize_user_input` before 0.11 — deprecated aliases, removed in 1.0.) |
 | `is_suspicious_hostname` | Flag **mixed-script** labels and labels containing bundled-table confusables. A not-suspicious result asserts no problem was *found*, not that the host is safe. |
 | `normalize` (NFC/NFD/NFKC/NFKD), `fold_case` | Standard Unicode normalization / full case folding for the bundled Unicode data version. |
@@ -187,6 +187,21 @@ neutralizes the malformed input, it does **not** recover the original bytes, so 
 token a surrogate was splitting stays split (`ba<lone>d` → `ba`U+FFFD`d`). Valid
 input, including astral characters, is unaffected. (All three bindings — Python,
 Node, and Ruby — honor this; Ruby's boundary decode landed in PR #490, closing #472.)
+
+### The `disarm check` command (#1253)
+
+`disarm check` reads one text from stdin as bytes, decodes it as strict UTF-8 after one leading
+byte order mark, and reports what `inspect_anomalies` finds. It starts no subprocess and reads
+no file except a `--baseline` the caller names. A text that is not UTF-8 exits 3 and prints no
+findings. Nothing is skipped as binary or as too large, because choosing what to read is not its
+job. The `--name` it reports under is escaped in text output, so a hostile file name cannot
+rewrite a report line.
+
+**Choosing the files is the caller's.** The documented recipe lists them with `git ls-files`
+and skips symlinks with `test -L`. `git` reads the repository's own configuration, so run the
+recipe only in a checkout you trust. `disarm scan`, which this replaced in 0.20.0, ran
+`git check-ignore` inside whatever tree it was given, and that tree's `core.fsmonitor` ran a
+command (0.16.0 to 0.19.0).
 
 ## Out of scope — by design, not bugs
 

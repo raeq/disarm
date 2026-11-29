@@ -1645,7 +1645,7 @@ mod tests {
             );
 
             // Sequence chained with another sequence (overrun beyond a terminal).
-            let mut chained = seq.clone();
+            let mut chained = seq;
             chained.extend(key_to_chars(keys[0]));
             assert_eq!(
                 match_emoji_at(&chained),

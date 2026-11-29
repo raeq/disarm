@@ -864,7 +864,16 @@ fn paints_over(line: &str, after: &str) -> bool {
     }
     if painted.chars().all(|c| c == ' ') {
         let spaces = painted.len();
-        return spaces_to_blank(line).is_some_and(|all| spaces > CR_SPARED_SPACES || spaces >= all);
+        // Measured composed, so both spellings of a line get one verdict (#1254). Measured as
+        // spelled, `U+0CC0` drew one column and its NFD spelling, which starts with a sign of
+        // no width, drew none, so one space reported the one and not the other.
+        let line = if line.is_ascii() {
+            std::borrow::Cow::Borrowed(line)
+        } else {
+            std::borrow::Cow::Owned(line.nfc().collect::<String>())
+        };
+        return spaces_to_blank(&line)
+            .is_some_and(|all| spaces > CR_SPARED_SPACES || spaces >= all);
     }
     true
 }
@@ -876,10 +885,12 @@ fn paints_over(line: &str, after: &str) -> bool {
 /// `a中`, while `中文` keeps its `文` after two. Counting code points read `中文` as two cells,
 /// so two spaces reported it as blanked.
 ///
-/// Columns are [`crate::width`]'s, one grapheme cluster at a time, so a line's composed and
-/// decomposed spellings blank alike (property 3 of the `anomalies` fuzz target, which found
-/// `U+00DA` `0` reporting and `U` `U+0301` `0` not). A `TAB` moves to the next stop of eight,
-/// which `terminal_width` does not model, and a space draws nothing of its own.
+/// Columns are [`crate::width`]'s, one grapheme cluster at a time. A cluster is measured by
+/// its first scalar, so the spelling matters, and [`paints_over`] passes the composed line:
+/// that is what gives both spellings one verdict (property 3 of the `anomalies` fuzz target,
+/// which found `U+00DA` `0` reporting and `U` `U+0301` `0` not, and later `U+0CC0`, #1254). A
+/// `TAB` moves to the next stop of eight, which `terminal_width` does not model, and a space
+/// draws nothing of its own.
 fn spaces_to_blank(line: &str) -> Option<usize> {
     let mut column = 0;
     let mut last = None;
@@ -3112,6 +3123,30 @@ mod tests {
             let (nfc, nfd) = (format!("{composed}\r  "), format!("{decomposed}\r  "));
             assert_eq!(overwriting_cr(&nfc).is_some(), reports, "{nfc:?}");
             assert_eq!(overwriting_cr(&nfd).is_some(), reports, "{nfd:?}");
+        }
+    }
+
+    #[test]
+    fn a_cr_verdict_reads_the_composed_line() {
+        // #1254, and property 3 of the `anomalies` fuzz target: each of these vowel signs
+        // decomposes to a sign that takes no column, then another. Measured as spelled, the
+        // composed line drew one column and the decomposed line none, so a CR and one space
+        // reported the one and not the other.
+        for cp in [
+            0x0CC0, 0x0CC7, 0x0CC8, 0x0CCA, 0x0CCB, 0x1B3B, 0x1B3D, 0x1B43,
+        ] {
+            let nfc = char::from_u32(cp).unwrap().to_string();
+            let nfd: String = nfc.nfd().collect();
+            assert_ne!(nfc, nfd, "U+{cp:04X} decomposes");
+            for (line, spaces) in [
+                (nfc.clone(), 1),
+                (nfd.clone(), 1),
+                (format!("\t{nfc}"), 3),
+                (format!("\t{nfd}"), 3),
+            ] {
+                let text = format!("{line}\r{}", " ".repeat(spaces));
+                assert!(overwriting_cr(&text).is_some(), "U+{cp:04X} {text:?}");
+            }
         }
     }
 

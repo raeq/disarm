@@ -199,7 +199,7 @@ for text in large_dataset:
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal draws them (#1252): `DEL` changes nothing, and `BS` moves the cursor back one cell and erases nothing, so the next character that takes a cell overwrites the cell under the cursor. A cell is a base character, plus the combining marks, conjoining Hangul vowels and finals, zero-width format characters and controls after it, none of which moves the cursor. `TAB` moves to the end of the line. Runs first (#937). |
+| `resolve_deletions` | `bool` | `False` | Apply `BS`/`DEL` as a terminal draws them (#1252): `DEL` changes nothing, and `BS` moves the cursor back one cell and erases nothing, so the next character that takes a cell overwrites the cell under the cursor. A cell is a base character, plus the combining marks, conjoining Hangul vowels and finals, and zero-width and format characters after it, none of which moves the cursor. `U+00AD` and the noncharacters take no cell either, because some terminals draw them and others do not. A control no display draws takes no cell and joins the line's last cell, so a separator `canonicalize` reads as a space never splits a word. `TAB` moves to the end of the line. Runs first (#937). |
 | `resolve_cr` | `bool` | `False` | Also resolve a lone overwriting `CR`. Inert without `resolve_deletions`; see the note below. |
 | `normalize` | `str \| None` | `None` | Normalization form: `"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"` |
 | `transliterate` | `bool` | `False` | Convert to ASCII via transliteration tables |

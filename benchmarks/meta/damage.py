@@ -266,22 +266,41 @@ def carried(codepoints: Sequence[int]) -> list[str]:
 #: The erasing controls Boucher et al. §IV-G names for the deletion class.
 _BS, _DEL, _CR, _LF = "\x08", "\x7f", "\r", "\n"
 
+#: Every line break `is_line_break` in `src/anomalies.rs` knows, not only ``LF``.
+_LINE_BREAKS = frozenset("\n\x0b\x0c\r\x85\u2028\u2029")
+
+
+def _is_noncharacter(ch: str) -> bool:
+    cp = ord(ch)
+    return 0xFDD0 <= cp <= 0xFDEF or (cp & 0xFFFF) >= 0xFFFE
+
 
 def occupies_cell(ch: str) -> bool:
-    """A combining mark joins the cell before it; a format character occupies none."""
+    """A combining mark joins the cell before it; a format character occupies none, and
+    nor does a noncharacter, which some terminals draw and others do not (#1252)."""
     cat = unicodedata.category(ch)
-    return not (cat.startswith("M") or cat == "Cf")
+    return not (cat.startswith("M") or cat == "Cf" or _is_noncharacter(ch))
+
+
+def _joins_the_last_cell(ch: str) -> bool:
+    """Rule 3 of #1252: a control no display draws, which is every ``Cc`` but ``BS``,
+    ``DEL``, ``TAB`` and the line breaks, and U+1160, which takes no cell and is
+    whitespace to ``canonicalize``, as U+001C-U+001F are (review on #1262)."""
+    return ch == "\u1160" or (
+        unicodedata.category(ch) == "Cc" and ch not in (_BS, _DEL, "\t") and ch not in _LINE_BREAKS
+    )
 
 
 def _next_kept(text: str, i: int) -> str:
-    """The character after `text[i]` that is not a ``DEL``, or ``""``: a ``DEL`` changes
-    nothing, so it does not decide whether a ``CR`` ends its line (#1252).
+    """The character after `text[i]` that changes the screen, or ``""``. A ``DEL`` changes
+    nothing, and nor does a control no display draws, so neither decides whether a ``CR``
+    ends its line (#1252).
 
     An index walk, not a slice: slicing copied the rest of the text at every ``CR``, which
-    made many of them quadratic (review on #1262). The runs of ``DEL`` that two ``CR``s walk
-    are disjoint, so the walks add up to one pass."""
+    made many of them quadratic (review on #1262). Every ``CR`` stops the walk, so the walks
+    from two ``CR``s are disjoint and add up to one pass."""
     j = i + 1
-    while j < len(text) and text[j] == _DEL:
+    while j < len(text) and (text[j] == _DEL or _joins_the_last_cell(text[j])):
         j += 1
     return text[j] if j < len(text) else ""
 
@@ -299,16 +318,17 @@ def resolve_deletions(text: str, *, cr: bool = False) -> str:
     character that takes a cell overwrites the cell under the cursor, so
     ``pX`` + ``BS`` + ``a`` shows ``pa``, and a ``BS`` that nothing overwrites
     leaves the line as it was. ``DEL`` changes nothing: no display erases on it.
-    A control no display draws takes no cell, and ``TAB`` moves to the end of
-    the line. Until #1252 this erased the cell before the cursor, which no
+    A control no display draws takes no cell and joins the line's last cell,
+    and ``TAB`` moves to the end of the line. Until #1252 this erased the cell before the cursor, which no
     terminal does on output; the 4,820 deletion rows of the released corpus
     carry ``BS`` only, and 4,809 of them are recoverable under this model. In
     the other 11 the attacker's last inserted characters have nothing after them
     that overwrites them, so a terminal shows them too.
 
     A ``CR`` followed by ``LF``, or at end of text, is a line ending and passes
-    through — the same guard ``overwriting_cr`` applies in ``src/anomalies.rs``,
-    so the detector and this oracle share one rule. A ``CR`` followed by
+    through, as ``overwriting_cr`` in ``src/anomalies.rs`` reads it; a ``DEL``
+    or a control no display draws between the two is read as nothing, where
+    the detector reports. A ``CR`` followed by
     anything else returns the cursor to column 0 so later text overwrites
     earlier text, and only under ``cr=True``: a classic Mac OS line ending is
     byte-identical to that overwrite, which makes it a separate decision rather
@@ -329,7 +349,9 @@ def resolve_deletions(text: str, *, cr: bool = False) -> str:
             continue
         if ch == _BS:
             col = max(col - 1, 0)
-        elif ch == _LF or (ch == _CR and (not cr or _next_kept(text, i) in ("", _LF))):
+        elif (ch in _LINE_BREAKS and ch != _CR) or (
+            ch == _CR and (not cr or _next_kept(text, i) in ("", _LF))
+        ):
             out.append(lead)
             out.extend(line)
             out.append(ch)
@@ -340,7 +362,14 @@ def resolve_deletions(text: str, *, cr: bool = False) -> str:
             col = len(line)
             line.append(ch)
             col += 1
-        elif unicodedata.category(ch) == "Cc" or not occupies_cell(ch):
+        elif _joins_the_last_cell(ch):
+            # It joins the line's last cell, so it never sits between two cells the
+            # reader sees: U+001C-U+001F and U+1160 are whitespace to canonicalize.
+            if line:
+                line[-1] += ch
+            else:
+                lead += ch
+        elif not occupies_cell(ch):
             if col > 0:
                 line[col - 1] += ch
             else:

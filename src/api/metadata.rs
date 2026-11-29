@@ -381,8 +381,9 @@ pub fn unicode_version() -> &'static str {
 ///
 /// Bumped to 15 by #1252: `BS` and `DEL` resolve as a terminal draws them. `DEL` changes
 /// nothing, and `BS` moves the cursor back one cell and erases nothing, so only the next
-/// character that takes a cell overwrites it; a control no display draws, and a character that
-/// takes no cell, join the cell before the cursor. `canonicalize("abc\u{8}")` was `ab` and is
+/// character that takes a cell overwrites it. A character that takes no cell joins the cell
+/// before the cursor, and a control no display draws joins the line's last cell, so a
+/// separator never splits a word. `canonicalize("abc\u{8}")` was `ab` and is
 /// `abc`, and `canonicalize("do not\u{7F}\u{7F}\u{7F} x")` was `do x` and is `do not x`.
 /// `llm_guardrail` and `rag_ingest` stop resolving, so a `BS` there is removed and overwrites
 /// nothing. Measured against the tree before it over every scalar value in three contexts —
@@ -390,11 +391,11 @@ pub fn unicode_version() -> &'static str {
 /// through the fixture's eight functions, `skeleton_key`, `ml_normalize`, `strip_format` and
 /// every profile. A trailing `BS` moves 974,434 code points on `canonicalize`, 974,237 on
 /// `search_key` and `catalog_key`, and 1,111,900 on `ml_normalize`; a `DEL` moves about as
-/// many; after `abc` + `BS`, 6,787 move on every key surface, the characters that take no cell.
+/// many; after `abc` + `BS`, 6,863 move on every key surface, the characters that take no cell.
 /// `llm_guardrail` and `rag_ingest` move on every scalar after a `BS`. `fold_case`,
 /// `normalize_confusables`, `strip_format`, `code_context` and the other five profiles move on
-/// none. The corpus held 34 rows with a `BS` or `DEL`, and 11 were added for the new cases;
-/// 30 of the 23,369 rows move, on the six functions that resolve.
+/// none. The corpus held 34 rows with a `BS` or `DEL`, and 18 were added for the new cases;
+/// 37 of the 23,376 rows move, on the six functions that resolve.
 pub const KEY_SCHEMA_VERSION: u32 = 15;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
@@ -430,7 +431,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 15;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "762d963a553012f1ab03faa16a108d228ba3a9ac514fa12f0c588c9cc6d4caca";
+    "09ac28f1e3f4ae3bc7e8f745dc634a0f99b81321826ec3117cbd99d93f5495bb";
 
 /// The key-schema counter, as a function (#645).
 ///

@@ -29,13 +29,28 @@ import disarm
 HERE = pathlib.Path(__file__).resolve().parent.parent
 EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 
-#: `v<n>`: characters that take a cell. Letters, a rendering Cf (U+0605), a wide CJK
-#: ideograph (one cell to this code, the model's stated assumption), and SOFT HYPHEN.
-VIS = [chr(ord("a") + i) for i in range(26)] + ["\u0605", "中", "\u00ad"]
-#: `c<n>`: the controls of #1252's rule 3, which take no cell and do not move the cursor.
-CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b"]
+#: `v<n>`: characters that take a cell. Letters, a rendering Cf (U+0605), and a wide CJK
+#: ideograph (one cell to this code, the model's stated assumption).
+VIS = [chr(ord("a") + i) for i in range(26)] + ["\u0605", "中"]
+#: `c<n>`: the characters of #1252's rule 3, which take no cell, do not move the cursor,
+#: and join the line's last cell: controls no display draws, and U+1160.
+CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b", "\u1160"]
 #: `z<n>`: characters `occupies_cell` answers false for, one per predicate it ORs.
-ZW = ["\u200b", "\u0301", "\u200d", "\ufe0f", "\u2060", "\u202e", "\U000e0041", "\u034f"]
+#: SOFT HYPHEN, a deprecated format character and a noncharacter joined it in the review
+#: on #1262.
+ZW = [
+    "\u200b",
+    "\u0301",
+    "\u200d",
+    "\ufe0f",
+    "\u2060",
+    "\u202e",
+    "\U000e0041",
+    "\u034f",
+    "\u00ad",
+    "\u206a",
+    "\ufdd0",
+]
 #: `n<n>`: the UAX #14 mandatory breaks other than CR/LF.
 BRK = ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"]
 CTRL = {"B": "\b", "D": "\x7f", "R": "\r", "L": "\n", "T": "\t"}

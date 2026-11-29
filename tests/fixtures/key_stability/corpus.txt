@@ -23367,3 +23367,10 @@ abc\x08\x1b
 abc\x08\tx
 abc\x08́
 do not\x08\x08\x08 delete the log
+abc\x08\x1c
+abc\x08\x1cdef
+abc\x08\u1160
+transfer $100\x08\x08\u206a\u206a
+do not\x08\x08\x08\u206a\u206a\u206a
+abc\x08\u00ad
+abc\x08\ufdd0

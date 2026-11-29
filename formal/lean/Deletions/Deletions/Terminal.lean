@@ -10,7 +10,9 @@ erased the cell before the cursor. #1252 replaced that with what a terminal draw
 2. The next character that takes a cell overwrites the cell under the cursor. A `BS` with no
    such character after it on the line leaves the line as it was.
 3. A control no display draws takes no cell and does not move the cursor: every `Cc`
-   character other than the line breaks and `TAB`.
+   character other than the line breaks and `TAB`, and `U+1160`. It joins the line's last
+   cell, so it never sits between two cells the reader sees, and under the flag it does
+   not decide whether a `CR` ends its line.
 4. `TAB` moves the cursor to the end of the line and overwrites nothing.
 5. Every other character that takes a cell overwrites.
 
@@ -41,12 +43,13 @@ inductive T where
   | brk (i : Nat)
   | tab
   /-- A `Cc` character no display draws: `NUL`, `BEL`, `ESC`, `U+001C`–`U+001F`, the C1
-  block (rule 3). -/
+  block, and `U+1160` (rule 3). -/
   | ctl (i : Nat)
   /-- A character that takes a cell. -/
   | v (i : Nat)
   /-- A character `occupies_cell` answers `false` for: a combining mark, a zero-width
-  character, a variation selector, a format character, a tag, a bidi control. -/
+  character, a variation selector, a format character, a tag, a bidi control, `U+00AD`,
+  a noncharacter. -/
   | z (i : Nat)
   deriving DecidableEq, Repr, Inhabited
 
@@ -61,11 +64,18 @@ structure TSt where
   lead : List T := []
   deriving DecidableEq, Repr, Inhabited
 
-/-- Takes no cell and does not move the cursor: a `z`, or a control of rule 3. -/
-def noCell : T → Bool
-  | .z _ => true
+/-- A character of rule 3: it joins the line's last cell. -/
+def isCtl : T → Bool
   | .ctl _ => true
   | _ => false
+
+/-- A character that takes no cell and joins the cell before the cursor. -/
+def isZ : T → Bool
+  | .z _ => true
+  | _ => false
+
+/-- Changes the screen, so it decides whether a `CR` before it ends its line. -/
+def decides (c : T) : Bool := c != .del && !isCtl c
 
 /-- The line-ending test: every mandatory break, and a `CR` unless it overwrites under the
 flag. -/
@@ -85,18 +95,21 @@ def tStep (cr : Bool) (s : TSt) (ch : T) (next : Option T) : TSt :=
   else if ch == .cr then { s with col := 0 }                          -- a lone CR under cr
   else if ch == .tab then                                             -- rule 4
     { s with line := s.line ++ [[ch]], col := s.line.length + 1 }
-  else if noCell ch && s.col > 0 then                                 -- rule 3, and marks
+  else if isCtl ch then                                               -- rule 3
+    if s.line.isEmpty then { s with lead := s.lead ++ [ch] }
+    else { s with line := s.line.modify (s.line.length - 1) (· ++ [ch]) }
+  else if isZ ch && s.col > 0 then                                    -- marks
     { s with line := s.line.modify (s.col - 1) (· ++ [ch]) }
-  else if noCell ch then { s with lead := s.lead ++ [ch] }
+  else if isZ ch then { s with lead := s.lead ++ [ch] }
   else if s.col < s.line.length then                                  -- rules 2 and 5
     { s with line := s.line.set s.col [ch], col := s.col + 1 }
   else { s with line := s.line ++ [[ch]], col := s.col + 1 }
 
-/-- `next` is the next character that is not a `DEL`: a `DEL` changes nothing, so it does
-not decide whether a `CR` ends its line. -/
+/-- `next` is the next character that changes the screen: a `DEL` changes nothing, and nor
+does a character of rule 3, so neither decides whether a `CR` ends its line. -/
 def tRun (cr : Bool) : TSt → List T → TSt
   | s, [] => s
-  | s, ch :: rest => tRun cr (tStep cr s ch (rest.find? (· != .del))) rest
+  | s, ch :: rest => tRun cr (tStep cr s ch (rest.find? decides)) rest
 
 def tFinish (s : TSt) : List T := s.out ++ s.lead ++ s.line.flatten
 
@@ -163,9 +176,12 @@ example : resolveT true [tA, tB, tC, .cr, .del, tX] = [tX, tB, tC] := by native_
 example : resolveT true [tA, .cr, .del] = [tA, .cr] := by native_decide
 example : resolveT true [tA, .cr, .del, .lf] = [tA, .cr, .lf] := by native_decide
 -- a_control_no_display_draws_takes_no_cell
-example : resolveT false [tA, tB, tC, .bs, .ctl 0] = [tA, tB, .ctl 0, tC] := by native_decide
+example : resolveT false [tA, tB, tC, .bs, .ctl 0] = [tA, tB, tC, .ctl 0] := by native_decide
+example : resolveT false [tA, tB, tC, .bs, .ctl 0, tX] = [tA, tB, tX] := by native_decide
 example : resolveT false [.bs, .ctl 0, tA] = [.ctl 0, tA] := by native_decide
-example : resolveT true [tA, tB, tC, .cr, .ctl 0] = [.ctl 0, tA, tB, tC] := by native_decide
+example : resolveT true [tA, tB, tC, .cr, .ctl 0] = [tA, tB, tC, .cr, .ctl 0] := by native_decide
+example : resolveT true [tA, tB, tC, .cr, .ctl 0, tX] = [tX, tB, tC, .ctl 0] := by native_decide
+example : resolveT true [tA, .cr, .ctl 0, .lf] = [tA, .cr, .ctl 0, .lf] := by native_decide
 -- a_tab_moves_to_the_end_of_the_line
 example : resolveT false [tA, tB, tC, .bs, .tab, tX] = [tA, tB, tC, .tab, tX] := by native_decide
 example : resolveT true [tA, tB, tC, .cr, .tab, tX] = [tA, tB, tC, .tab, tX] := by native_decide
@@ -201,6 +217,25 @@ theorem t_no_cell_characters_change_no_text :
       tSeen (resolveT cr t) == tSeen (resolveT cr (t.filter (fun c => !(c matches .z _))))) = true := by
   native_decide
 
+/-- What a reader sees, with the controls of rule 3 left in place: where they sit among the
+cells, because `canonicalize` reads `U+001C`–`U+001F` and `U+1160` as spaces. -/
+def tPlaced (t : List T) : List T :=
+  t.filter fun
+    | .v _ => true
+    | .brk _ => true
+    | .tab => true
+    | .lf => true
+    | .ctl _ => true
+    | _ => false
+
+/-- A control after a `BS` that nothing overwrites lands where it would without the `BS`,
+after the line, not between two cells (review on #1262: `abc` + `BS` + `U+001C` gave
+`ab c`). -/
+theorem t_controls_land_after_the_line :
+    allT (fun t => bothFlags fun cr =>
+      tPlaced (resolveT cr (t ++ [.bs, .ctl 0])) == tPlaced (resolveT cr (t ++ [.ctl 0]))) = true := by
+  native_decide
+
 /-- A `TAB` after a `BS` overwrites nothing (rule 4): it lands where a `TAB` without the
 `BS` would. -/
 theorem t_tab_overwrites_nothing :
@@ -209,10 +244,12 @@ theorem t_tab_overwrites_nothing :
   native_decide
 
 /-- The shape a resolved output has: no `BS` or `DEL`, and under the flag every `CR` is
-followed by `LF` or ends the text. -/
+followed by `LF` or ends the text, once the controls of rule 3 are read through. -/
 def tClean (cr : Bool) : List T → Bool
   | [] => true
-  | c :: r => c != .bs && c != .del && (!cr || c != .cr || r.head?.all (· == .lf)) && tClean cr r
+  | c :: r =>
+    c != .bs && c != .del && (!cr || c != .cr || (r.find? decides).all (· == .lf)) &&
+      tClean cr r
 
 /-- No `BS` or `DEL` survives, and under the flag no `CR` that overwrites does. -/
 theorem t_clean :

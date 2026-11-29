@@ -105,8 +105,10 @@ jobs:
         # the shipped artifact on the oldest Python it claims, which is where an
         # abi3-py311 or syntax regression would show. `tests/test_toolchain_pins.py`
         # holds it to `requires-python`. 3.11 is supported upstream until
-        # 2027-10-01 (PEP 664); raise both together when it is not.
-        python: ["3.11"]
+        # 2027-10-01 (PEP 664); raise both together when it is not. The last entry is
+        # the newest CPython, which the abi3 wheel must also load on and which the
+        # newest classifier names: 3.15.0 shipped 2026-10 (checked 2026-11-29).
+        python: ["3.11", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -118,7 +120,7 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
 
       - name: Install maturin
-        run: pip install "maturin[patchelf]>=1.13.3,<2"
+        run: pip install "maturin[patchelf]>=1.14.0,<2"
 
       - name: Build the ${{ matrix.artifact }}
         # --release for the wheel to match what publish.yml ships (#658). The

@@ -424,6 +424,21 @@ def test_java_ci_floor_is_the_declared_floor() -> None:
     assert not below, f"CI builds on a JDK below the toolchain floor {floor}: {below}"
 
 
+def test_the_test_jvm_is_a_major_version_ci_passes() -> None:
+    """`-PtestJdk` picks the JVM the suites run on, one per entry of ci.yml's java matrix.
+    Without it Gradle runs the tests on the toolchain floor, so every leg tested 21. A value
+    that is not a major version fails with a message naming it, not inside the toolchain API
+    (#1239 review)."""
+    build = (ROOT / "bindings/java/build.gradle.kts").read_text(encoding="utf-8")
+    assert "requested.toIntOrNull()" in build
+    assert "-PtestJdk takes a Java major version" in build
+    assert "JavaLanguageVersion.of(major)" in build
+    steps = _job("ci.yml", "java")["steps"]
+    [run] = [s["run"] for s in steps if "gradlew" in str(s.get("run", ""))]
+    assert '-PtestJdk="$TEST_JDK"' in run
+    assert "org.gradle.java.installations.fromEnv" in run
+
+
 #: Versions upstream has already retired, with the date and the source it was read from.
 #: Deterministic on purpose: the test never consults the clock, so it cannot turn red on a
 #: pull request that changed nothing. It stops a floor from going *back* to a line known
@@ -433,6 +448,7 @@ def test_java_ci_floor_is_the_declared_floor() -> None:
 #: Verified 2026-09-23 against nodejs/Release `schedule.json`, ruby-lang.org
 #: `_data/branches.yml`, python/peps `release_management/python-releases.toml` and
 #: Oracle's Java SE Support Roadmap; the Python row again on 2026-10-02, when 3.10 retired.
+#: Checked again on 2026-11-29 against endoflife.date and Adoptium: no line retired since.
 #: Python 3.11 is next: end of life 2027-10-01.
 KNOWN_EOL: dict[str, dict[str, str]] = {
     "node": {"14": "2023-04-30", "16": "2023-09-11", "18": "2025-04-30", "20": "2026-04-30"},

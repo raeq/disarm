@@ -10,7 +10,9 @@ pip install disarm
 ```
 
 Requires Python 3.11+. Wheels are published for Linux, macOS, and Windows; on
-other platforms pip builds from source (which needs a Rust toolchain).
+other platforms pip builds from source (which needs a Rust toolchain). One abi3
+wheel serves every version: CI installs it, and the sdist, on 3.11 and on 3.15,
+the newest CPython, and runs the test suite on 3.12.
 
 ```python
 import disarm

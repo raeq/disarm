@@ -52,7 +52,7 @@ character is ASCII for every string".
 
 ## The Lean development
 
-`lake build` (Lean 4.34.0 core, no Mathlib) checks everything. `Transliterate.lean`
+`lake build` (Lean 4.36.0 core, no Mathlib) checks everything. `Transliterate.lean`
 prints the axioms of each headline result. None uses `sorryAx`, and none uses
 `native_decide` (`Lean.ofReduceBool`).
 
@@ -275,7 +275,7 @@ only 10 MiB limit left is `MAX_REPLACEMENT_OUTPUT_BYTES`.
 ## Re-running
 
 ```bash
-# Lean (Lean 4.34.0 toolchain on PATH; no Mathlib)
+# Lean (Lean 4.36.0 toolchain on PATH; no Mathlib)
 cd formal/lean/Transliterate && lake build
 
 # Searches (need the built `disarm` package importable)

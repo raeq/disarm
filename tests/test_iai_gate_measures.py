@@ -140,6 +140,23 @@ def test_the_runner_ci_installs_is_the_version_the_bench_links() -> None:
     assert installed[1] == documented[1] == _gungraun_pin()
 
 
+def test_a_pin_bump_builds_the_baseline_against_its_own_runner() -> None:
+    """The gate builds the merge-base's bench too, and gungraun refuses a runner of another
+    version, so a PR that moves the pin failed before measuring anything (#1239). The base's
+    runner is installed beside the PR's and named through `GUNGRAUN_RUNNER` for the baseline
+    build alone."""
+    workflow = WORKFLOW.read_text()
+    assert 'base_gungraun="$(sed -nE' in workflow
+    assert '[ "$base_gungraun" != "$GUNGRAUN_RUNNER_VERSION" ]' in workflow
+    assert 'cargo install gungraun-runner --version "$base_gungraun" --locked' in workflow
+    baseline = workflow.index("--save-baseline=base")
+    assert (
+        '${base_runner[@]+"${base_runner[@]}"} cargo bench' in workflow[baseline - 120 : baseline]
+    )
+    comparison = workflow.index("--baseline=base", baseline)
+    assert "base_runner" not in workflow[baseline:comparison]
+
+
 def test_nothing_reads_the_old_harness_any_more() -> None:
     """iai-callgrind 0.16.1 held `bincode` 1.3.3 and `proc-macro-error2` 2.0.1, the two
     unmaintained crates of #983 and #984. Its runner, its output directory and its

@@ -73,7 +73,7 @@ venv runs, so each was read before it was pinned.
 
 | detector | decision | why |
 |---|---|---|
-| `unicode-smuggling-guard` 1.3.0 | a subject | MIT, no dependencies. Its one `subprocess` call lists a repository's files and is not on the `scan` path |
+| `unicode-smuggling-guard` 1.4.0 | a subject | MIT, no dependencies. Its one `subprocess` call lists a repository's files and is not on the `scan` path |
 | `glyphguard` 0.3.0 | a subject | Apache-2.0, no dependencies, and it ships a sanitizer too. The same is true of its `subprocess` call |
 | `llm-guard` 0.3.16 | left out | `torch`, `transformers` and `presidio-*` for one `InvisibleText` scanner, which is too much installed code for one column |
 | `RootVandal/palisade` | left out | git only, and its labelled rows are already `palisade-labels`. PyPI's `palisade` is a different project under a commercial licence, so that name is never pinned |

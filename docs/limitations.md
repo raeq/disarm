@@ -518,7 +518,7 @@ drops rows reads as coverage it does not have. See
 Two ways of hiding data in ordinary characters report nothing. A mix of NFC and NFD gets one
 verdict, because canonically equivalent text always does; use `is_normalized`. Trailing spaces and
 tabs are plain ASCII, and no rule reads them. `canonicalize` removes both. A third way, two or more
-kinds of exotic space in one text, reports `compat_fold` (#1207). One kind beside ordinary spaces
+kinds of exotic space on one line, reports `compat_fold` (#1207). One kind beside ordinary spaces
 stays clean, because `Mr.` `U+2009` `Smith` is a space doing its job, so a carrier built from one
 kind reads clean too, and `canonicalize` folds it.
 

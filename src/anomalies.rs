@@ -937,12 +937,16 @@ fn spread_carriers(text: &str) -> Option<((usize, usize), usize)> {
         .flatten()
 }
 
-/// Two or more kinds of exotic space in one text, as the first one's byte offset and length,
-/// then how many kinds (#1207).
+/// Two or more kinds of exotic space on one line, as the first one's byte offset and length,
+/// then how many kinds that line holds (#1207).
 ///
 /// A data carrier needs at least two symbols, so one kind is a space doing its job: `Mr.`
-/// `U+2009` `Smith`, or `U+3000` in Japanese. Text-level, because the kinds can sit in
-/// different tokens. Exotic is any `Zs` above `U+007F` but `U+00A0`, which is everywhere.
+/// `U+2009` `Smith`, or `U+3000` in Japanese. Line-level, because the kinds can sit in
+/// different tokens, and no wider: a line feed is a hard cut (`hasAnomalies_append_lf` in
+/// `formal/lean/Detection`, and property 2 of the `anomalies` fuzz target), so the count
+/// starts again after every [`is_line_break`]. Counted across the whole text, `U+2006` on one
+/// line and `U+2002` on the next reported while neither line did. Exotic is any `Zs` above
+/// `U+007F` but `U+00A0`, which is everywhere.
 ///
 /// Matched by UTF-8 bytes, since every non-ASCII text pays for this and few hold one, and no
 /// other walk here reads the spaces. `U+2000` is judged as spelled, as every singleton is: see
@@ -960,6 +964,16 @@ fn mixed_exotic_spaces(text: &str) -> Option<((usize, usize), u32)> {
             [0xE2, 0x80, 0xAF] => 12,                      // U+202F
             [0xE2, 0x81, 0x9F] => 13,                      // U+205F
             [0xE3, 0x80, 0x80] => 14,                      // U+3000
+            // `is_line_break`, by its first bytes: LF, VT, FF, CR, NEL, LS, PS. A break in
+            // the last two bytes is never read, and nothing after it could be counted.
+            [0x0A..=0x0D, ..] | [0xC2, 0x85, _] | [0xE2, 0x80, 0xA8 | 0xA9] => {
+                if kinds.count_ones() >= 2 {
+                    break;
+                }
+                kinds = 0;
+                first = None;
+                continue;
+            }
             _ => continue,
         };
         kinds |= 1 << kind;
@@ -2053,7 +2067,7 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
         // is not what #633 describes — "spelled half in a compatibility form and half in
         // ASCII", the shape nobody writes on purpose. It is a space.
         //
-        // Two or more kinds of exotic space in one text are another shape, and
+        // Two or more kinds of exotic space on one line are another shape, and
         // `mixed_exotic_spaces` reads it (#1207). The floor is two: no benign prompt of 20,456
         // and no attack of 2,071 holds two kinds, and ST3GG's carrier holds three.
         //
@@ -2372,7 +2386,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
                 token: text[start..start + len].to_owned(),
                 start,
                 end: start + len,
-                detail: format!("U+0020, one of {kinds} kinds of exotic space in the text"),
+                detail: format!("U+0020, one of {kinds} kinds of exotic space on the line"),
             },
         );
     }
@@ -2872,6 +2886,25 @@ mod tests {
         assert!(!has_anomalies("Power5 chip", &l)); // word + trailing literal number
         assert!(!has_anomalies("covid19 update", &l));
         assert!(!has_anomalies("on the 21st at 3pm", &l)); // ordinal + time
+    }
+
+    #[test]
+    fn exotic_space_kinds_are_counted_per_line() {
+        // #1207, and property 2 of the `anomalies` fuzz target: a line feed is a hard cut, so
+        // one kind on each of two lines is what each line is. The fuzzer found the text-wide
+        // count with `U+2006` on one line and `U+2002` on the next.
+        let l = lex(&[]);
+        for brk in [
+            "\n", "\u{B}", "\u{C}", "\r\n", "\u{85}", "\u{2028}", "\u{2029}",
+        ] {
+            let text = format!("a\u{2006}b{brk}c\u{2002}d");
+            assert_eq!(mixed_exotic_spaces(&text), None, "{brk:?}");
+        }
+        assert!(!has_anomalies("\u{2006}\n\u{2002}", &l));
+        let two = "x\u{2009}y\nthe\u{2002}quick\u{2003}brown";
+        let at = two.find('\u{2002}').unwrap();
+        assert_eq!(mixed_exotic_spaces(two), Some(((at, 3), 2)));
+        assert!(has_anomalies(two, &l));
     }
 
     #[test]

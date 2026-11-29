@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EN, EM, THIN, NARROW, IDEOGRAPHIC = chr(0x2002), chr(0x2003), chr(0x2009), chr(0x202F), chr(0x3000)
 NBSP = chr(0xA0)
 HAIR, OGHAM, MEDIUM, EN_QUAD = chr(0x200A), chr(0x1680), chr(0x205F), chr(0x2000)
+SIX_PER_EM = chr(0x2006)
 COMBINING_ACUTE = chr(0x301)
 COMPOSED_E = chr(0xE9)
 
@@ -76,6 +77,32 @@ def test_the_finding_points_at_the_first_exotic_space() -> None:
     assert (finding.start, finding.end) == (3, 3 + len(EN.encode()))
     assert finding.token == EN
     assert "2 kinds of exotic space" in finding.detail
+
+
+@pytest.mark.parametrize(
+    "brk", ["\n", "\x0b", "\x0c", "\r\n", "\x85", "\u2028", "\u2029"], ids=ascii
+)
+def test_a_line_break_ends_the_count(brk: str) -> None:
+    """A line feed is a hard cut (`hasAnomalies_append_lf`), so one kind on each of two lines
+    reads as each line does. Counted across the text, the `anomalies` fuzz target broke."""
+    text = "the" + EN + "quick" + brk + "brown" + EM + "fox"
+    assert "compat_fold" not in disarm.inspect_anomalies(text).kinds
+
+
+def test_the_fuzz_counterexample_is_a_cut() -> None:
+    u, v = SIX_PER_EM, EN
+    joined = disarm.has_anomalies(u + "\n" + v)
+    assert joined == (disarm.has_anomalies(u) or disarm.has_anomalies(v))
+    assert not joined
+
+
+def test_two_kinds_on_a_later_line_report_there() -> None:
+    first = "Mr." + THIN + "Smith\n"
+    text = first + "the" + EN + "quick" + EM + "brown"
+    [finding] = disarm.inspect_anomalies(text).findings
+    start = len((first + "the").encode())
+    assert (finding.start, finding.end) == (start, start + len(EN.encode()))
+    assert "2 kinds of exotic space on the line" in finding.detail
 
 
 def test_canonicalize_folds_them_and_the_output_reads_clean() -> None:

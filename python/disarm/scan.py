@@ -60,8 +60,11 @@ DEFAULT_SKIP_DIRS = frozenset(
 MAX_FILE_BYTES = 2 * 1024 * 1024
 
 #: Characters no text file is made of: the replacement for a byte that is not UTF-8, and the
-#: C0 controls other than whitespace.
-_UNDRAWN = ("\N{REPLACEMENT CHARACTER}", *(chr(c) for c in range(32) if chr(c) not in "\t\n\v\f\r"))
+#: C0 controls other than whitespace. A `str.translate` table that deletes them, so counting
+#: them is one pass over the text, not one per character (review on #1248).
+_UNDRAWN: dict[int, None] = dict.fromkeys(
+    (0xFFFD, *(c for c in range(32) if chr(c) not in "\t\n\v\f\r"))
+)
 
 
 def _is_binary(text: str) -> bool:
@@ -72,8 +75,8 @@ def _is_binary(text: str) -> bool:
     such bytes, so it is called binary only when they are at least a tenth of it and at
     least 32 of them: a PNG is, and a source file with a byte planted in it is not.
     """
-    odd = sum(text.count(c) for c in _UNDRAWN)
-    return odd >= 32 and odd * 10 > len(text)
+    odd = len(text) - len(text.translate(_UNDRAWN))
+    return odd >= 32 and odd * 10 >= len(text)
 
 
 @dataclass(frozen=True)

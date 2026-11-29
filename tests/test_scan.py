@@ -273,6 +273,12 @@ class TestOneByteCannotHideAFile:
         assert not _is_binary(nul * 31)
         assert _is_binary(nul * 32)
         assert not _is_binary("x = 1\n" * 100 + nul * 32)
+        # "At least a tenth" includes a tenth: 32 of 320 is binary, 32 of 321 is not. The
+        # first version tested `>` and called the first text (review on #1248).
+        assert _is_binary(nul * 32 + "x" * 288)
+        assert not _is_binary(nul * 32 + "x" * 289)
+        # Every undrawn character counts, the replacement for a byte that is not UTF-8 too.
+        assert _is_binary("\N{REPLACEMENT CHARACTER}" * 16 + chr(1) * 16)
 
 
 class TestLineAndColumn:

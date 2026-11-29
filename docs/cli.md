@@ -232,12 +232,12 @@ and a plain-language reason — and until #704 there was no way to point it at a
   are **not skipped**: they are generated in some projects and hand-written in others, and
   a scanner that skips them by name reports clean on a tree it never read.
 - **Never follows symlinks**, so a scan stays inside the tree it was pointed at.
-- **Skips binary and non-UTF-8 files** silently. They are not errors; they are not text.
+- **Reports every file it does not scan.** A file over 2 MiB is skipped and named on stderr, and under `--fail` the run exits 3, because a gate that passes a file it never read reads as clean. A binary file is skipped and counted in the summary, and a binary file never fails the run. A file is binary when at least a tenth of it, and at least 32 characters, are bytes that are not UTF-8 or C0 controls other than whitespace. One NUL or one stray byte does not make a source file binary: each byte that is not UTF-8 reads as U+FFFD, and the rest is scanned (#1246). The JSON output lists skipped files under `skipped`, and SARIF lists them as `toolExecutionNotifications`.
 
 **Options:**
 
 `--json`
-:   Emit `{"findings": [...], "scanned": N, "unreadable": [...]}`. Each finding carries
+:   Emit `{"findings": [...], "scanned": N, "unreadable": [...], "skipped": [...]}`. Each finding carries
     `path`, `line`, `column`, `kind`, `reason` and `token`. `line` and `column` are
     1-based, and `column` counts characters — what an editor's gutter shows — not the byte
     offsets the library reports.
@@ -327,7 +327,7 @@ apart:
 | 0 | Scanned; nothing found, or found without `--fail` |
 | 1 | Findings, with `--fail` |
 | 2 | Invalid arguments (argparse) |
-| 3 | A path could not be read — reported on stderr, scan of the rest still printed. Also a `--baseline` file that cannot be read or a `--write-baseline` file that cannot be written |
+| 3 | A path could not be read — reported on stderr, scan of the rest still printed. With `--fail`, also a text file too large to scan. Also a `--baseline` file that cannot be read or a `--write-baseline` file that cannot be written |
 
 ---
 
@@ -362,4 +362,4 @@ cat entries.txt | disarm t | sort -u
 | 0 | Success |
 | 1 | No input provided (no argument and no stdin) |
 | 2 | Invalid arguments (unknown command, bad option) |
-| 3 | `scan` only: a path could not be read (see [scan](#scan-sc)) |
+| 3 | `scan` only: a path could not be read, or with `--fail` a file was too large to scan (see [scan](#scan-sc)) |

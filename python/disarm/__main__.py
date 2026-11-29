@@ -90,7 +90,7 @@ def cmd_pipeline(args: argparse.Namespace) -> None:
             "strip_pua",  # #911: same, and the reason a composed pipeline kept the PUA
             "strip_plane14",  # #914: the TAG block, reachable only via demojize before
             "strip_invisible_marks",  # #1137: selectors and U+034F, leaving accents
-            "resolve_deletions",  # #937: BS/DEL erase the preceding cell
+            "resolve_deletions",  # #937, #1252: BS/DEL as a terminal draws them
             # A parameter of `resolve_deletions` rather than a step of its own, and
             # inert without it. Reachable here so the CLI can express the same
             # pipeline the library can (#937).

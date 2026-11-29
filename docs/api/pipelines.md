@@ -415,8 +415,8 @@ Returns sorted list of available profile names.
 | `normalize_web_input` | NFKC → confusables → strip_control → strip_zero_width → strip_pua → collapse_whitespace | UTF-8 |
 | `ml_corpus_normalize` | NFKC → strip_plane14 → demojize → strip_accents → fold_case → strip_control → strip_zero_width → strip_pua → collapse_whitespace | UTF-8 (no transliteration: a script without accents keeps its letters) |
 | `search_index` | NFKC → strip_plane14 → strip_accents → transliterate → fold_case → strip_control → strip_zero_width → strip_pua → collapse_whitespace | ASCII |
-| `llm_guardrail` | resolve_deletions → NFKC → strip_zalgo(0) → strip_bidi → strip_plane14 → strip_accents → confusables → fold_case → confusables → fold_case → strip_control → strip_zero_width → strip_pua → collapse_whitespace | UTF-8 |
-| `rag_ingest` | resolve_deletions → NFKC → strip_bidi → strip_plane14 → strip_accents → transliterate → strip_control → strip_zero_width → strip_pua → collapse_whitespace | ASCII |
+| `llm_guardrail` | NFKC → strip_zalgo(0) → strip_bidi → strip_plane14 → strip_accents → confusables → fold_case → confusables → fold_case → strip_control → strip_zero_width → strip_pua → collapse_whitespace | UTF-8 |
+| `rag_ingest` | NFKC → strip_bidi → strip_plane14 → strip_accents → transliterate → strip_control → strip_zero_width → strip_pua → collapse_whitespace | ASCII |
 
 Each list is what the profile's `steps` reports, and every profile runs it to a fixed point.
 

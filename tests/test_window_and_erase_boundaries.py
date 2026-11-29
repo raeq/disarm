@@ -116,19 +116,22 @@ class TestARemovalManufacturesNoEmoji:
 
 
 class TestEraseAfterCarriageReturn:
-    """An erase removes the cell before the cursor, not everything after it."""
+    """A backspace moves the cursor back one cell and erases nothing (#1252); only a later
+    character overwrites, and never everything after the cursor."""
 
     @pytest.fixture
     def pipe(self) -> TextPipeline:
         return TextPipeline(resolve_deletions=True, resolve_cr=True)
 
-    def test_a_backspace_after_a_return_removes_one_cell(self, pipe: TextPipeline) -> None:
-        assert pipe("abc\rX\b") == "bc"
-        assert pipe("abc\rXY\b") == "Xc"
+    def test_a_backspace_after_a_return_takes_no_cell(self, pipe: TextPipeline) -> None:
+        assert pipe("abc\rX\b") == "Xbc"
+        assert pipe("abc\rXY\b") == "XYc"
+        assert pipe("abc\rX\bY") == "Ybc"
 
     def test_a_backspace_at_column_zero_removes_nothing(self, pipe: TextPipeline) -> None:
         assert pipe("abc\r\b") == "abc"
-        assert pipe("abc\r\x7f") == "abc"
+        # A DEL changes nothing, so the CR before it still ends the text (#1252).
+        assert pipe("abc\r\x7f") == "abc\r"
 
     @pytest.mark.parametrize(
         ("text", "expected"),
@@ -157,14 +160,15 @@ class TestEraseAfterCarriageReturn:
         #1005 sent it ahead of the line only when visible text lay to the right. On an
         empty line it took cell 0, so every overwrite after a later `CR` landed a
         column off: one leading U+200B defeated the resolution. A backspace at column
-        0 then has no cell to erase, so the character is kept, as a terminal keeps it.
+        0 then does nothing, so the character is kept, as a terminal keeps it.
         """
         assert pipe("\u200bZZZZZZ\rpaypal") == "\u200bpaypal"
         assert pipe("\u0301ZZZZZZ\rpaypal") == "\u0301paypal"
         assert pipe("\u200ba\ra") == "\u200ba"
         no_cr = TextPipeline(resolve_deletions=True)
-        assert no_cr("ab\b\b\u200b\b") == no_cr("\u200b\b") == "\u200b"
-        assert no_cr("ab\b\b\u200bY") == "\u200bY"
+        assert no_cr("ab\b\b\u200b\b") == "\u200bab"
+        assert no_cr("\u200b\b") == "\u200b"
+        assert no_cr("ab\b\b\u200bY") == "\u200bYb"
 
     @pytest.mark.parametrize("brk", ["\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
     def test_every_line_break_the_detector_knows_ends_a_line(
@@ -174,13 +178,17 @@ class TestEraseAfterCarriageReturn:
         assert pipe(f"abc{brk}\rX") == f"abc{brk}X"
         assert TextPipeline(resolve_deletions=True)(f"pay{brk}\bpal") == f"pay{brk}pal"
 
-    def test_the_behaviour_without_a_return_is_unchanged(self) -> None:
+    def test_a_backspace_without_a_return_erases_nothing(self) -> None:
         pipe = TextPipeline(resolve_deletions=True)
-        assert pipe("abc\b") == "ab"
-        assert pipe("abc\b\b") == "a"
+        assert pipe("abc\b") == "abc"
+        assert pipe("abc\b\b") == "abc"
+        assert pipe("abc\b\bX") == "aXc"
         assert pipe("\babc") == "abc"
 
     def test_the_paper_construction_still_resolves(self, pipe: TextPipeline) -> None:
-        """Boucher et al. §VI-A: one printable character, then BKSP."""
+        """Boucher et al. §VI-A: one printable character, then BKSP. Each `X` is overwritten
+        by the letter after it, and the last one by the text after the word; with nothing
+        after it, a terminal still shows it (#1252)."""
         attack = "".join(c + "X\b" for c in "paypal")
-        assert pipe(attack) == "paypal"
+        assert pipe(attack + " login") == "paypal login"
+        assert pipe(attack) == "paypalX"

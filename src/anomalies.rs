@@ -659,14 +659,17 @@ impl Finding {
             AnomalyKind::Segmentation => {
                 format!("{:?} splits the word {:?}", self.token, self.detail)
             }
-            AnomalyKind::Control => match erased_by_deletion(&self.token) {
-                // The deletion class: BS and DEL erase the character before them, so the
-                // rendering and the code points disagree. Naming the erased character is
-                // what makes the finding locatable — `U+0008` alone does not say what
-                // vanished, or that the token has a deletion structure at all (#739).
-                Some(erased) => format!(
-                    "{:?} contains the control character {}, which erases the preceding {:?}",
-                    self.token, self.detail, erased
+            AnomalyKind::Control => match overwritten_after_backspace(&self.token) {
+                // The deletion class: a backspace moves the cursor back, and the character
+                // after it overwrites the one before, so the rendering and the code points
+                // disagree. Naming the overwritten character is what makes the finding
+                // locatable — `U+0008` alone does not say what vanished, or that the token has
+                // a deletion structure at all (#739). A `DEL`, or a backspace nothing
+                // overwrites, changes nothing on screen, so it gets the plain wording (#1252).
+                Some(overwritten) => format!(
+                    "{:?} contains the control character {}, and a backspace lets the \
+                     character after it overwrite {:?}",
+                    self.token, self.detail, overwritten
                 ),
                 None => format!("{:?} contains the control character {}", self.token, self.detail),
             },
@@ -763,23 +766,29 @@ fn leet_sub(c: char) -> Option<char> {
     }
 }
 
-/// The character a `BS`/`DEL` erases, if the token has the deletion structure (#739).
+/// The first character a backspace in `token` lets a later character overwrite, if any.
 ///
 /// Boucher et al. §VI-A build the class as one printable character followed by `BKSP`:
-/// `"pX\u{8}"` renders as `p`. A control with nothing before it erases nothing, so it is
-/// an ordinary stray control and this returns `None` — the caller then keeps the plain
-/// wording.
-fn erased_by_deletion(token: &str) -> Option<char> {
-    let mut prev = None;
+/// `"pX\u{8}a"` renders as `pa`, because the `a` lands in the `X`'s cell. This replays
+/// `deletions::resolve_deletions_into`'s cursor over the token (#1252): `BS` moves it back one
+/// cell, `DEL` and the controls no display draws change nothing, and a character that takes a
+/// cell overwrites the cell under the cursor when one is there. A `BS` that nothing overwrites,
+/// and any `DEL`, change nothing on screen, so this returns `None` and the caller keeps the
+/// plain wording. The token never holds a line break or a `TAB`: both split tokens.
+fn overwritten_after_backspace(token: &str) -> Option<char> {
+    let mut cells: Vec<char> = Vec::new();
+    let mut col = 0usize;
     for c in token.chars() {
-        if matches!(c, '\u{8}' | '\u{7F}') {
-            // A run of them erases backwards, but naming the first casualty is enough to
-            // locate the structure; the span already covers the whole token.
-            if let Some(p) = prev {
-                return Some(p);
-            }
+        if c == '\u{8}' {
+            col = col.saturating_sub(1);
+        } else if c.is_control() || !crate::deletions::occupies_cell(c) {
+            // `DEL`, a control no display draws, or a mark: no cell and no cursor move.
+        } else if let Some(&overwritten) = cells.get(col) {
+            return Some(overwritten);
+        } else {
+            cells.push(c);
+            col += 1;
         }
-        prev = Some(c);
     }
     None
 }
@@ -3211,6 +3220,24 @@ mod tests {
         let eight = format!("ok\n{four}{four}");
         assert_eq!(spread_carriers(&eight), vec![((4, 3), 8)]);
         assert!(has_anomalies(&eight, &l));
+    }
+
+    /// The reason names the character a backspace lets be overwritten, and only that (#1252).
+    /// `DEL` changes nothing on screen, and neither does a backspace nothing overwrites.
+    #[test]
+    fn a_backspace_reason_names_what_is_overwritten() {
+        assert_eq!(overwritten_after_backspace("pX\u{8}ay"), Some('X'));
+        assert_eq!(overwritten_after_backspace("reL5\u{8}\u{8}ad"), Some('L'));
+        assert_eq!(overwritten_after_backspace("c\u{8}c"), Some('c'));
+        assert_eq!(overwritten_after_backspace("e\u{301}\u{8}a"), Some('e'));
+        assert_eq!(overwritten_after_backspace("abc\u{8}"), None);
+        assert_eq!(overwritten_after_backspace("abc\u{8}\0"), None);
+        assert_eq!(overwritten_after_backspace("pX\u{7F}ay"), None);
+        let l = lex(&[]);
+        let reason = |t: &str| inspect_anomalies(t, &l).reason.unwrap();
+        assert!(reason("pX\u{8}ay").contains("overwrite 'X'"));
+        assert!(!reason("abc\u{8}").contains("overwrit"));
+        assert!(!reason("pX\u{7F}ay").contains("erase"));
     }
 
     #[test]

@@ -1151,7 +1151,7 @@ def strip_zalgo(text: str, *, max_marks: int = _DEFAULT_ZALGO_MAX_MARKS) -> str:
 
 PRESETS: dict[str, list[tuple[str, str | None]]] = {
     "canonicalize": [
-        # #937: BS and DEL erase the preceding cell, before anything changes what that is.
+        # #937, #1252: BS and DEL as a terminal draws them, before anything changes a cell.
         ("resolve_deletions", None),
         ("policy_pre_fold", "latin"),
         ("normalize", "NFKC"),

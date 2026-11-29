@@ -266,66 +266,114 @@ def carried(codepoints: Sequence[int]) -> list[str]:
 #: The erasing controls Boucher et al. §IV-G names for the deletion class.
 _BS, _DEL, _CR, _LF = "\x08", "\x7f", "\r", "\n"
 
+#: Every line break `is_line_break` in `src/anomalies.rs` knows, not only ``LF``.
+_LINE_BREAKS = frozenset("\n\x0b\x0c\r\x85\u2028\u2029")
+
+
+def _is_noncharacter(ch: str) -> bool:
+    cp = ord(ch)
+    return 0xFDD0 <= cp <= 0xFDEF or (cp & 0xFFFF) >= 0xFFFE
+
 
 def occupies_cell(ch: str) -> bool:
-    """A combining mark joins the cell before it; a format character occupies none."""
+    """A combining mark joins the cell before it; a format character occupies none, and
+    nor does a noncharacter, which some terminals draw and others do not (#1252)."""
     cat = unicodedata.category(ch)
-    return not (cat.startswith("M") or cat == "Cf")
+    return not (cat.startswith("M") or cat == "Cf" or _is_noncharacter(ch))
+
+
+def _joins_the_last_cell(ch: str) -> bool:
+    """Rule 3 of #1252: a control no display draws, which is every ``Cc`` but ``BS``,
+    ``DEL``, ``TAB`` and the line breaks, and U+1160, which takes no cell and is
+    whitespace to ``canonicalize``, as U+001C-U+001F are (review on #1262)."""
+    return ch == "\u1160" or (
+        unicodedata.category(ch) == "Cc" and ch not in (_BS, _DEL, "\t") and ch not in _LINE_BREAKS
+    )
+
+
+def _next_kept(text: str, i: int) -> str:
+    """The character after `text[i]` that changes the screen, or ``""``. A ``DEL`` changes
+    nothing, and nor does a control no display draws, so neither decides whether a ``CR``
+    ends its line (#1252).
+
+    An index walk, not a slice: slicing copied the rest of the text at every ``CR``, which
+    made many of them quadratic (review on #1262). Every ``CR`` stops the walk, so the walks
+    from two ``CR``s are disjoint and add up to one pass."""
+    j = i + 1
+    while j < len(text) and (text[j] == _DEL or _joins_the_last_cell(text[j])):
+        j += 1
+    return text[j] if j < len(text) else ""
 
 
 def resolve_deletions(text: str, *, cr: bool = False) -> str:
-    """The paper's renderer as a cursor over cells, not a stack over code points.
+    """The paper's renderer as a cursor over cells, as a terminal draws it (#1252).
 
     The oracle for the deletion class: what a terminal shows for text carrying
     ``BS``, ``DEL`` or ``CR``. It exists here so the harness can report what is
     *recoverable* beside what a subject recovers, rather than scoring a 0%
     against an assumed ceiling.
 
-    ``BS`` and ``DEL`` erase the previous **cell** — a base character with its
-    marks and any format characters attached to it. A stack over code points
-    gets that wrong: it leaves the ``X`` in ``X<ZWSP><BS>`` and the ``e`` in
-    ``e<U+0301><BS>``, where a terminal erases the whole cell. The released
-    corpus exercises neither branch (its 4,820 deletion rows carry ``BS`` only),
-    so the difference shows up in the assertions rather than in the score.
+    ``BS`` moves the cursor back one **cell** — a base character with its marks
+    and any format characters attached to it — and erases nothing. The next
+    character that takes a cell overwrites the cell under the cursor, so
+    ``pX`` + ``BS`` + ``a`` shows ``pa``, and a ``BS`` that nothing overwrites
+    leaves the line as it was. ``DEL`` changes nothing: no display erases on it.
+    A control no display draws takes no cell and joins the line's last cell,
+    and ``TAB`` moves to the end of the line. Until #1252 this erased the cell before the cursor, which no
+    terminal does on output; the 4,820 deletion rows of the released corpus
+    carry ``BS`` only, and 4,809 of them are recoverable under this model. In
+    the other 11 the attacker's last inserted characters have nothing after them
+    that overwrites them, so a terminal shows them too.
 
     A ``CR`` followed by ``LF``, or at end of text, is a line ending and passes
-    through — the same guard ``overwriting_cr`` applies in ``src/anomalies.rs``,
-    so the detector and this oracle share one rule. A ``CR`` followed by
+    through, as ``overwriting_cr`` in ``src/anomalies.rs`` reads it; a ``DEL``
+    or a control no display draws between the two is read as nothing, where
+    the detector reports. A ``CR`` followed by
     anything else returns the cursor to column 0 so later text overwrites
     earlier text, and only under ``cr=True``: a classic Mac OS line ending is
     byte-identical to that overwrite, which makes it a separate decision rather
     than a default.
 
     Kept behaviourally identical to `src/deletions.rs`, so the harness and the
-    core cannot drift apart — which it had, after a CR: this still erased with
-    `del line[col:]`, the defect #995 fixed in the core, and let a character
-    that takes no cell take cell 0 and move the cursor. An erase now blanks the
-    one cell before the cursor, and such a character is kept ahead of the line.
+    core cannot drift apart. It had drifted twice: after #995 it still erased
+    with ``del line[col:]``, and after #1005 a character that takes no cell
+    still took cell 0 of an empty line. `tests/test_meta_benchmark.py` now
+    compares the two on every branch.
     """
     out: list[str] = []
     line: list[str] = []
-    lead = ""  # no-cell characters met at column 0 with the line to their right
+    lead = ""  # no-cell characters met at column 0, ahead of the line
     col = 0
-    n = len(text)
     for i, ch in enumerate(text):
-        if ch in (_BS, _DEL):
-            if col > 0:
-                col -= 1
-                line[col] = ""
-        elif ch == _LF or (ch == _CR and (i + 1 == n or text[i + 1] == _LF or not cr)):
+        if ch == _DEL:
+            continue
+        if ch == _BS:
+            col = max(col - 1, 0)
+        elif (ch in _LINE_BREAKS and ch != _CR) or (
+            ch == _CR and (not cr or _next_kept(text, i) in ("", _LF))
+        ):
             out.append(lead)
             out.extend(line)
             out.append(ch)
             line, lead, col = [], "", 0
         elif ch == _CR:
             col = 0
-        elif not occupies_cell(ch) and col > 0:
-            line[col - 1] += ch
-        elif not occupies_cell(ch) and any(line):
-            # Visible text to the right, not merely cells: an erase blanks, so a
-            # backspace can reach column 0 over blank cells with no CR at all, and
-            # those are not a line to keep (the core's rule, #1005).
-            lead += ch
+        elif ch == "\t":
+            col = len(line)
+            line.append(ch)
+            col += 1
+        elif _joins_the_last_cell(ch):
+            # It joins the line's last cell, so it never sits between two cells the
+            # reader sees: U+001C-U+001F and U+1160 are whitespace to canonicalize.
+            if line:
+                line[-1] += ch
+            else:
+                lead += ch
+        elif not occupies_cell(ch):
+            if col > 0:
+                line[col - 1] += ch
+            else:
+                lead += ch
         elif col < len(line):
             line[col] = ch
             col += 1

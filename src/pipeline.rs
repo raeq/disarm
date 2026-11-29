@@ -87,13 +87,14 @@ bitflags! {
         const STRIP_PLANE14 = 0b100_0000_0000_0000;
 
         /// Resolve `BS`/`DEL` — the deletion class, applied rather than only reported
-        /// (#937).
+        /// (#937), as a terminal draws it (#1252).
         ///
         /// #934 taught the detector to see this class and recorded resolving it as out of
-        /// scope, on the grounds that the class is renderer-dependent. What an erase
-        /// removes is the cell *before* the control, and in every row of the paper's
-        /// released corpus that cell is the attacker's inserted character; the detector is
-        /// untouched, so a reader who saw a control picture is still told.
+        /// scope, on the grounds that the class is renderer-dependent. A terminal moves the
+        /// cursor on `BS` and ignores `DEL`, and the next character overwrites the cell under
+        /// the cursor, which in the paper's released corpus is the attacker's inserted
+        /// character; the detector is untouched, so a reader who saw a control picture is
+        /// still told. Only the profiles that assume a terminal reader run it.
         ///
         /// Runs FIRST in [`STEP_ORDER`], before `normalize`, not merely before
         /// `strip_control`. The renderer saw the code points as written, and every earlier
@@ -804,12 +805,13 @@ struct ProfileSpec {
     /// Held to `docs/policy-templates.md` by `tests/test_profile_purpose.py`: every
     /// sentence here appears on that page verbatim, so the two cannot drift.
     purpose: &'static str,
-    /// Resolve `BS`/`DEL` before anything else runs (#937).
+    /// Resolve `BS`/`DEL` before anything else runs (#937), as a terminal draws them.
     ///
-    /// `true` for the profiles that screen untrusted text, where a run rendering as
-    /// `paypal` and reducing to `pXaXyXpXaXlX` defeats every comparison built on the
-    /// output. `false` for `code_context`, where a literal `\b` in source is data —
-    /// the same carve-out `strip_pua` and `strip_plane14` make for it.
+    /// `true` for a profile whose reader is a terminal, where a run rendering as `paypal`
+    /// and reducing to `pXaXyXpXaXlX` defeats every comparison built on the output.
+    /// `false` for `llm_guardrail` and `rag_ingest`, whose output a person reviews where a
+    /// `BS` draws nothing (#1252), and for `code_context`, where a literal `\b` in source is
+    /// data — the same carve-out `strip_pua` and `strip_plane14` make for it.
     resolve_deletions: bool,
     /// Also resolve a lone overwriting `CR` (#937). `false` everywhere.
     ///
@@ -1023,10 +1025,17 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         // text-injection primitive for a concealment channel. `strip_plane14` carries it.
         //
         // Naming stays reachable through `demojize()` and `TextPipeline(demojize=True)`.
+        //
+        // #1252: no `resolve_deletions`. A `BS` draws nothing in the browser or chat window
+        // where a person reviews what reaches the model, so resolving it rewrote text that
+        // reader approved: `do not` + 3×`BS` + ` delete the log` reached the model as
+        // `do delete the log`. `strip_control` removes `BS` and `DEL`, and the detector
+        // reports them. A caller whose reviewers read in a terminal runs
+        // `TextPipeline(resolve_deletions=True)` first.
         "llm_guardrail" => ProfileSpec {
             purpose: "Screening untrusted text before it reaches a model prompt, folding homoglyphs onto the term they imitate.",
             normalize: Some("NFKC"),
-            resolve_deletions: true,
+            resolve_deletions: false,
             resolve_cr: false,
             strip_zalgo: Some(0),
             strip_bidi: true,
@@ -1050,10 +1059,13 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         // romanizes legitimate non-Latin for retrieval (Москва → Moskva) without
         // mangling it into mixed-script gibberish. For homoglyph-spoof folding
         // (fold the spoof onto the term it imitates) use `llm_guardrail`.
+        //
+        // No `resolve_deletions` either, for `llm_guardrail`'s reason (#1252): the text
+        // goes to a model and is reviewed where a `BS` draws nothing.
         "rag_ingest" => ProfileSpec {
             purpose: "Normalizing retrieved documents for a RAG index, romanizing legitimate non-Latin text rather than folding homoglyphs onto Latin.",
             normalize: Some("NFKC"),
-            resolve_deletions: true,
+            resolve_deletions: false,
             resolve_cr: false,
             strip_bidi: true,
             strip_control: Some(true),

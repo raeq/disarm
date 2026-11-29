@@ -293,10 +293,14 @@ def test_deletion_class_is_reported_with_a_locatable_kind(attack_name: str) -> N
         assert expected in report.kinds, (attack_name, word, report.kinds)
 
 
-def test_the_deletion_finding_names_what_was_erased() -> None:
-    """#739 §2: `U+0008` alone does not say what vanished."""
+def test_the_deletion_finding_names_what_is_overwritten() -> None:
+    """#739 §2: `U+0008` alone does not say what vanished. Since #1252 a backspace erases
+    nothing: the letter after it overwrites the `X`, and a `DEL` changes nothing."""
     report = inspect_anomalies(deletion_bs("paypal"))
-    assert "erases the preceding 'X'" in report.findings[0].reason
+    assert "overwrite 'X'" in report.findings[0].reason
+    assert "erase" not in report.findings[0].reason
+    report = inspect_anomalies(deletion_del("paypal"))
+    assert "'X'" not in report.findings[0].reason
 
     report = inspect_anomalies(deletion_cr("paypal"))
     finding = report.findings[0]
@@ -305,9 +309,9 @@ def test_the_deletion_finding_names_what_was_erased() -> None:
     assert "overwritten by what follows the carriage return" in finding.reason
 
 
-#: Surfaces that resolve BS/DEL since #937. `strip_format` is deliberately absent — its
-#: contract is display-preserving — and so is `code_context`, where a literal `\b` in
-#: source is data.
+#: Surfaces that resolve BS as a terminal draws it (#937, #1252). `strip_format` is
+#: deliberately absent — its contract is display-preserving — and so is `code_context`,
+#: where a literal `\b` in source is data.
 DELETION_RESOLVING_SURFACES = [
     "canonicalize",
     "canonicalize_strict",
@@ -317,26 +321,52 @@ DELETION_RESOLVING_SURFACES = [
     "sort_key",
     "skeleton_key",
     "ml_normalize",
-    "profile:llm_guardrail",
-    "profile:rag_ingest",
 ]
+
+#: The profiles whose output a person reviews in a browser or a chat window, where a BS
+#: draws nothing, so they do not resolve (#1252).
+BROWSER_READER_SURFACES = ["profile:llm_guardrail", "profile:rag_ingest"]
+
+
+def _inserted(t: str) -> str:
+    """What a browser shows for `deletion_bs(t)` or `deletion_del(t)`: every `X`."""
+    return "".join(ch + "X" for ch in t)
 
 
 @pytest.mark.parametrize("surface_name", DELETION_RESOLVING_SURFACES)
-@pytest.mark.parametrize("attack_name", ["deletion_bs", "deletion_del"])
-def test_bs_and_del_are_now_resolved(surface_name: str, attack_name: str) -> None:
-    """#937 reversed #934's out-of-scope call for BS/DEL, and this is the reversal.
+def test_bs_is_resolved_as_a_terminal_draws_it(surface_name: str) -> None:
+    """#937 reversed #934's out-of-scope call for BS, and #1252 made it a terminal's model.
 
-    These two were asserted as negatives when #934 landed: the class was detected and
-    resolved by nothing, on the grounds that reproducing a renderer risked losing text a
-    reader can see. What an erase removes is the cell *before* the control, which is the
-    attacker's insertion, so #937 measured that and the decision changed. The detector is
-    untouched, so a reader who saw a control picture is still told.
+    #934 left the class detected and resolved by nothing, because reproducing a renderer
+    risked losing text a reader can see. #937 erased the cell before each control. A
+    terminal does not erase: the letter after each backspace overwrites the `X`, and the
+    text after the word overwrites the last one, so that is what resolves. With nothing
+    after the word, a terminal still shows the last `X`, and so does the surface.
     """
     surface = ALL_SURFACES[surface_name]
-    attack = DELETIONS[attack_name]
-    misses = [w for w in CORPUS if surface(attack(w)) != surface(w)]
-    assert not misses, f"{surface_name} did not recover {attack_name} for: {misses}"
+    misses = [w for w in CORPUS if surface(deletion_bs(w) + " end") != surface(w + " end")]
+    assert not misses, f"{surface_name} did not recover deletion_bs for: {misses}"
+    kept = [w for w in CORPUS if surface(deletion_bs(w)) != surface(w + "X")]
+    assert not kept, f"{surface_name} lost the last X a terminal shows for: {kept}"
+
+
+@pytest.mark.parametrize("surface_name", DELETION_RESOLVING_SURFACES + BROWSER_READER_SURFACES)
+def test_del_erases_nothing_anywhere(surface_name: str) -> None:
+    """No display erases on DEL, so no surface does (#1252)."""
+    surface = ALL_SURFACES[surface_name]
+    misses = [w for w in CORPUS if surface(deletion_del(w)) != surface(_inserted(w))]
+    assert not misses, f"{surface_name} erased with DEL for: {misses}"
+
+
+@pytest.mark.parametrize("surface_name", BROWSER_READER_SURFACES)
+def test_the_browser_reader_profiles_remove_bs_and_overwrite_nothing(surface_name: str) -> None:
+    """The stated cost of #1252: these return what a browser shows, every `X` included, and
+    the detector reports the control. A terminal reader composes the resolver first."""
+    surface = ALL_SURFACES[surface_name]
+    misses = [w for w in CORPUS if surface(deletion_bs(w)) != surface(_inserted(w))]
+    assert not misses, f"{surface_name} resolved deletion_bs for: {misses}"
+    resolver = disarm.TextPipeline(resolve_deletions=True)
+    assert all(surface(resolver(deletion_bs(w) + " end")) == surface(w + " end") for w in CORPUS)
 
 
 def test_cr_is_still_not_resolved_anywhere() -> None:
@@ -687,8 +717,10 @@ def test_an_erase_takes_a_hangul_syllable_however_it_is_spelled(erase: str) -> N
     assert disarm.canonicalize(nfc) == disarm.canonicalize(nfd)
     assert inspect_anomalies(nfc).kinds == inspect_anomalies(nfd).kinds
     resolve = disarm.TextPipeline(resolve_deletions=True)
-    assert resolve(f"ab\uafff{erase}c") == "abc"
-    assert resolve(f"ab\u1101\u1170\u11b6{erase}c") == "abc"
+    # A backspace lets the `c` overwrite the whole syllable; a DEL changes nothing (#1252).
+    want = "abc" if erase == "\b" else None
+    for spelling in ("\uafff", "\u1101\u1170\u11b6"):
+        assert resolve(f"ab{spelling}{erase}c") == (want or f"ab{spelling}c")
 
 
 def test_the_rlo_render_model_is_not_circular() -> None:

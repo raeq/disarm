@@ -22,8 +22,7 @@ def test_profiles_listed() -> None:
 def test_llm_guardrail_step_order() -> None:
     steps = [name for name, _ in disarm.get_pipeline("llm_guardrail").steps]
     assert steps == [
-        # #937: BS/DEL erase the preceding cell, and this runs first so NFKC cannot change what that cell is.
-        "resolve_deletions",
+        # No `resolve_deletions` (#1252): a reviewer reads this where a BS draws nothing.
         "normalize",
         "strip_zalgo",
         "strip_bidi",
@@ -52,8 +51,7 @@ def test_llm_guardrail_step_order() -> None:
 def test_rag_ingest_step_order() -> None:
     steps = [name for name, _ in disarm.get_pipeline("rag_ingest").steps]
     assert steps == [
-        # #937: BS/DEL erase the preceding cell, and this runs first so NFKC cannot change what that cell is.
-        "resolve_deletions",
+        # No `resolve_deletions` (#1252): a reviewer reads this where a BS draws nothing.
         "normalize",
         "strip_bidi",
         "strip_plane14",

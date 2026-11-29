@@ -44,12 +44,13 @@ pub(super) struct PresetCtx<'a> {
 /// extended with the four non-uniform preset stages.
 #[derive(Clone, Copy)]
 pub(super) enum Step {
-    /// Resolve the deletion class — `BS`/`DEL` erase the preceding cell (#937).
+    /// Resolve the deletion class as a terminal draws it (#937, #1252): `BS` moves the
+    /// cursor back one cell and the next character overwrites it; `DEL` changes nothing.
     ///
     /// Must be the FIRST step of any list that carries it, and before `Nfkc` rather than
     /// merely before `StripControl`. The renderer saw the code points as written, and
-    /// every earlier step changes what "the preceding cell" is: `ﬁ` + `BS` erases to
-    /// nothing, and to `f` once NFKC has split the ligature.
+    /// every earlier step changes what the cell under the cursor is: `ﬁ` + `BS` + `x` gives
+    /// `x`, and `fx` once NFKC has split the ligature.
     ///
     /// `CR` is deliberately not resolved here. No preset makes that call: a lone `CR` is
     /// a rendering overwrite in a terminal and a classic Mac OS line ending in a file

@@ -35,7 +35,7 @@ from pathlib import Path
 import pytest
 
 import disarm
-from disarm.scan import _positions
+from disarm._check import _positions
 
 ZWSP, ZWNJ, ZWJ = chr(0x200B), chr(0x200C), chr(0x200D)
 RLO = chr(0x202E)
@@ -204,8 +204,8 @@ def test_profile_is_linear(profile: str) -> None:
     _assert_linear(profile, disarm.get_pipeline(profile))
 
 
-def test_scan_positions_are_linear_in_the_findings() -> None:
-    """`disarm scan` turns each finding's byte offset into a line and column. Done once per
+def test_check_positions_are_linear_in_the_findings() -> None:
+    """`disarm check` turns each finding's byte offset into a line and column. Done once per
     finding over the whole file, that was quadratic (P4.4 of the 2026-11-29 review)."""
 
     unit = "a" + RLO + "\n"

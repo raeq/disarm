@@ -170,6 +170,21 @@ token a surrogate was splitting stays split (`ba<lone>d` → `ba`U+FFFD`d`). Val
 input, including astral characters, is unaffected. (All three bindings — Python,
 Node, and Ruby — honor this; Ruby's boundary decode landed in PR #490, closing #472.)
 
+### The `disarm check` command (#1253)
+
+`disarm check` reads one text from stdin as bytes, decodes it as strict UTF-8 after one leading
+byte order mark, and reports what `inspect_anomalies` finds. It starts no subprocess and reads
+no file except a `--baseline` the caller names. A text that is not UTF-8 exits 3 and prints no
+findings. Nothing is skipped as binary or as too large, because choosing what to read is not its
+job. The `--name` it reports under is escaped in text output, so a hostile file name cannot
+rewrite a report line.
+
+**Choosing the files is the caller's.** The documented recipe lists them with `git ls-files`
+and skips symlinks with `test -L`. `git` reads the repository's own configuration, so run the
+recipe only in a checkout you trust. `disarm scan`, which this replaced in 0.20.0, ran
+`git check-ignore` inside whatever tree it was given, and that tree's `core.fsmonitor` ran a
+command (0.16.0 to 0.19.0).
+
 ## Out of scope — by design, not bugs
 
 These are **known limitations**. A "bypass" that relies on any of them is expected

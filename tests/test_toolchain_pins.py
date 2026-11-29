@@ -433,6 +433,7 @@ def test_java_ci_floor_is_the_declared_floor() -> None:
 #: Verified 2026-09-23 against nodejs/Release `schedule.json`, ruby-lang.org
 #: `_data/branches.yml`, python/peps `release_management/python-releases.toml` and
 #: Oracle's Java SE Support Roadmap; the Python row again on 2026-10-02, when 3.10 retired.
+#: Checked again on 2026-11-29 against endoflife.date and Adoptium: no line retired since.
 #: Python 3.11 is next: end of life 2027-10-01.
 KNOWN_EOL: dict[str, dict[str, str]] = {
     "node": {"14": "2023-04-30", "16": "2023-09-11", "18": "2025-04-30", "20": "2026-04-30"},

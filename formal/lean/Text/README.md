@@ -15,7 +15,7 @@ or counterexample counted. Every failed property was cut down to a minimal input
 reproduced on the library (`scripts/repro.py`).
 
 Written against `main` at `595fbda`. Line numbers (`L75`) refer to the file named in each
-section at that commit. The toolchain is core Lean 4.34.0 only, with no Mathlib. All test
+section at that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib. All test
 data in this directory is written as escapes; no file here contains a literal invisible
 character.
 
@@ -579,7 +579,7 @@ in any preset, so no key moves.
 ## Re-running
 
 ```bash
-export PATH=/path/to/lean-4.34.0/bin:$PATH
+export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Text
 lake build                                   # every proof; about 3 minutes
 lake env lean Text/Axioms.lean               # the axiom audit

@@ -28,7 +28,7 @@ refuted with a minimal counterexample that is reproduced on the library.
 > `src/presets/presets_formal_findings.rs`.
 
 Written against `main` at `595fbda` (0.16.0 + unreleased, `KEY_SCHEMA_VERSION` 10). Line
-numbers (`presets.rs` L2103) refer to that commit. Core Lean 4.34.0 only, no Mathlib.
+numbers (`presets.rs` L2103) refer to that commit. Core Lean 4.36.0 only, no Mathlib.
 
 ## Layout
 
@@ -564,7 +564,7 @@ keys** only on words that were not fixed points (15 of the difftest's words, eve
 ## Re-running
 
 ```bash
-export PATH=/path/to/lean-4.34.0/bin:$PATH
+export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Presets
 python3 scripts/gen_tables.py                # only if the library's tables changed
 lake build                                   # every proof; Bounded.lean takes ~3 min

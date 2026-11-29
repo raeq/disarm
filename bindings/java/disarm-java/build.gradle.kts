@@ -110,7 +110,7 @@ tasks.test {
 // ── Coverage (JaCoCo) ───────────────────────────────────────────────────────────
 
 jacoco {
-    toolVersion = "0.8.13" // supports the Java 21 class-file format
+    toolVersion = "0.8.16" // reads the Java 21 class-file format and runs on JDK 25
 }
 
 tasks.jacocoTestReport {

@@ -15,8 +15,9 @@ run it locally, and the scheduled ``dependency-audit`` workflow runs it weekly.
 
 Ecosystems
 ----------
-- **Cargo** — direct deps of ``Cargo.toml``, ``bindings/node/Cargo.toml`` and
-  ``bindings/ruby/ext/disarm/Cargo.toml``, compared against crates.io.
+- **Cargo** — direct deps of ``Cargo.toml`` and the four binding crates
+  (``bindings/node``, ``bindings/ruby/ext/disarm``, ``bindings/java/rust``,
+  ``bindings/cabi``), compared against crates.io.
 - **npm** — ``bindings/node`` via ``npm outdated`` (skipped if npm is absent).
 - **bundler** — ``bindings/ruby`` via ``bundle outdated`` (skipped if absent).
 
@@ -63,6 +64,16 @@ CARGO_MANIFESTS = [
         "ruby binding",
         REPO / "bindings" / "ruby" / "ext" / "disarm" / "Cargo.toml",
         REPO / "bindings" / "ruby" / "Cargo.lock",
+    ),
+    (
+        "java binding",
+        REPO / "bindings" / "java" / "rust" / "Cargo.toml",
+        REPO / "bindings" / "java" / "rust" / "Cargo.lock",
+    ),
+    (
+        "cabi binding",
+        REPO / "bindings" / "cabi" / "Cargo.toml",
+        REPO / "bindings" / "cabi" / "Cargo.lock",
     ),
 ]
 CARGO_TABLES = ["dependencies", "build-dependencies", "dev-dependencies"]

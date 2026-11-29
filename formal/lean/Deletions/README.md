@@ -13,7 +13,7 @@ cut down to a minimal counterexample, then reproduced on the built library.
 > cases, and the unfixed model identical on the 680,732 the fix did not change.
 
 Written against `main` at `bec93cf`. Line numbers (`L114`) refer to `src/deletions.rs` at
-that commit. The toolchain is core Lean 4.34.0 only, with no Mathlib.
+that commit. The toolchain is core Lean 4.36.0 only, with no Mathlib.
 
 ## Layout
 
@@ -249,7 +249,7 @@ gives `'pay pal'`.
 ## Re-running
 
 ```bash
-export PATH=/path/to/lean-4.34.0/bin:$PATH
+export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Deletions
 lake build                                   # every proof; Bounded.lean takes ~4 min
 lake env lean Deletions/Axioms.lean          # the axiom audit

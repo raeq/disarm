@@ -135,22 +135,61 @@ of them — watching only the root `cargo`/`uv`/`actions` is how the binding cra
 full major (`napi` 2→3, `magnus` 0.7→0.8) with no PR and no signal until an audit found
 them. The covered ecosystems:
 
-- **cargo** — the core crate **and both binding workspaces** (`bindings/node`,
-  `bindings/ruby`), via the `directories` list. Keeps every `Cargo.lock` fresh for RustSec
-  advisory scanning.
-- **uv** (Python dev/docs/test/bench extras) — the package itself has no runtime deps.
+- **cargo** — the core crate, the four binding crates (`bindings/node`, `bindings/ruby`,
+  `bindings/java/rust`, `bindings/cabi`) and `fuzz`, via the `directories` list. Keeps every
+  `Cargo.lock` fresh for RustSec advisory scanning.
+- **uv** — the Python dev, docs, test and bench extras in `uv.lock`, and the hash-locked
+  `requirements/*.txt`. The package itself has no runtime deps.
 - **github-actions** — third-party actions are SHA-pinned; Dependabot bumps the pins.
 - **npm** — the Node binding's JS toolchain (`bindings/node`).
 - **bundler** — the Ruby binding's gem toolchain (`bindings/ruby`).
+- **gradle** — the JVM bindings' plugins, test libraries and wrapper (`bindings/java`).
 
 Configuration lives in `.github/dependabot.yml` (cooldown + minor/patch grouping; majors
 are never grouped, so each opens its own PR) and the auto-merge workflow above.
 
+### What no bot watches
+
+Dependabot has no ecosystem for these, so they move only when someone moves them. A survey
+on 2026-11-29 found one of each behind:
+
+- the Lean toolchain in `formal/lean/*/lean-toolchain`. The eight models move together,
+  and `lake build` has to pass in each;
+- tool versions in workflow `env:` blocks: `ACTIONLINT_VERSION`, `TLA2TOOLS_VERSION`,
+  `CARGO_LLVM_COV_VERSION`, `CARGO_FUZZ_VERSION`, `CARGO_MUTANTS_VERSION` and
+  `GUNGRAUN_RUNNER_VERSION`. The last must equal the `gungraun` pin in `Cargo.toml` and the
+  install line in `docs/contributing/testing.md`, which `tests/test_iai_gate_measures.py`
+  checks;
+- versions in Gradle build logic that are not dependency coordinates, such as JaCoCo's
+  `toolVersion`;
+- the crates under `formal/`, which are not in the `directories` list.
+
+### Runtime support
+
+A dependency can move what a binding supports. A new pyo3, Kotlin or rb-sys release adds
+the newest runtime, and an upstream end of life takes away the oldest. Each binding states
+its floor in its manifest, its CI matrix and the pages listed in `DOC_FLOORS` in
+`tests/test_toolchain_pins.py`, and that test fails when they disagree.
+
+| Binding | Floor | Newest version CI tests |
+|---|---|---|
+| Python | `requires-python`, and the lowest classifier | the last `python` of `smoke.yml`'s `artifacts` job, which installs the wheel and the sdist |
+| Java | `JavaLanguageVersion.of(...)` and `jvmToolchain(...)` | the last `java` of `ci.yml`, which Gradle runs the suites on through `-PtestJdk` |
+| Ruby | `required_ruby_version` in `disarm.gemspec` | the last `ruby` of `ci.yml` on `main`, and the platform gems `publish-ruby.yml` builds |
+| Node | `engines.node` in `package.json` | the last `node` of `ci.yml` |
+
+The test reads floors only. When a new runtime ships, add it to the matrix, to the newest
+classifier for Python, and to the sentence on the binding's getting-started page that names
+what CI tests, then update the dated note beside the matrix. On 2026-11-29 CI tested Python
+3.11, 3.12 and 3.15 (the classifiers name 3.11 to 3.15), JDK 21 and 25, Ruby 3.3, 3.4 and
+4.0, and Node 22, 24 and 26.
+
 ### Dev-time freshness audit
 
 Dependabot is reactive and only as complete as its config — a missing entry rots silently.
-`scripts/audit_dependencies.py` is the **active** complement: one command audits *every*
-manifest above against its registry and flags anything a **major** version behind.
+`scripts/audit_dependencies.py` is the **active** complement: one command audits the Cargo,
+npm and bundler manifests above against their registries and flags anything a **major**
+version behind.
 
 ```bash
 python scripts/audit_dependencies.py            # report drift across all ecosystems

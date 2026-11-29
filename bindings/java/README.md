@@ -21,7 +21,7 @@ The version above is the one current when this file was written;
 [Maven Central](https://central.sonatype.com/artifact/dev.disarm/disarm) has the
 newest.
 
-JDK 21 or newer. The jar bundles `darwin-aarch64`, `darwin-x86_64`,
+JDK 21 or newer; CI tests 21 and 25. The jar bundles `darwin-aarch64`, `darwin-x86_64`,
 `linux-aarch64`, `linux-x86_64` and `windows-x86_64`, and extracts the right one
 at class-load time.
 

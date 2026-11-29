@@ -230,8 +230,20 @@ jobs:
              && grep -q 'name = "bench_iai"' <<<"$base_manifest" \
              && grep -qE '^gungraun = ' <<<"$base_manifest"; then
             echo "::group::baseline (merge-base)"
+            # gungraun refuses a runner of another version, and the one installed above is
+            # this PR's. When the PR moves the pin, the baseline gets the base's own runner,
+            # named through `GUNGRAUN_RUNNER`, which the bench reads when it compiles
+            # (`option_env!`, so cargo rebuilds when it changes). #1239 failed here on
+            # "gungraun-runner (0.20.1) is newer than gungraun (0.20.0)".
+            base_gungraun="$(sed -nE 's/^gungraun = "=?([0-9.]+)".*/\1/p' <<<"$base_manifest")"
+            base_runner=()
+            if [ -n "$base_gungraun" ] && [ "$base_gungraun" != "$GUNGRAUN_RUNNER_VERSION" ]; then
+              echo "baseline pins gungraun $base_gungraun; installing its runner beside ${GUNGRAUN_RUNNER_VERSION}"
+              cargo install gungraun-runner --version "$base_gungraun" --locked --root "$RUNNER_TEMP/gungraun-$base_gungraun"
+              base_runner=(env "GUNGRAUN_RUNNER=$RUNNER_TEMP/gungraun-$base_gungraun/bin/gungraun-runner")
+            fi
             git checkout --detach "$BASE"
-            cargo bench --no-default-features --bench bench_iai -- --save-baseline=base
+            ${base_runner[@]+"${base_runner[@]}"} cargo bench --no-default-features --bench bench_iai -- --save-baseline=base
             git checkout -
             echo "::endgroup::"
             echo "::group::PR vs baseline (fail on >${CYCLES_LIMIT} regression)"

@@ -59,19 +59,29 @@ def test_unknown_target_script_raises() -> None:
         disarm.unmapped_confusables(target_script="klingon")
 
 
-def test_ascii_residue_is_the_five_documented_skeleton_sources(
+def test_ascii_residue_is_the_eight_documented_skeleton_sources(
     latin_exposure: frozenset[str],
 ) -> None:
     """Pins the documented ASCII case.
 
-    TR39 is a skeleton transform, so ``%``, ``0``, ``1``, ``I`` and ``m`` are upstream
-    sources (m→rn, I/1→l, 0→O). disarm does not apply those rows, because folding a
-    legitimate ASCII ``m`` to ``rn`` corrupts prose. They are reported rather than
-    filtered — a coverage report that quietly drops rows reads as coverage it does not
-    have — so a per-input scan over ordinary English will hit ``m``. This test makes any
-    change to that set deliberate.
+    TR39 is a skeleton transform, so ``"``, ``%``, ``0``, ``1``, ``I``, the backtick,
+    ``m`` and ``|`` are upstream sources (m→rn, I/1/|→l, 0→O, "→'', `→'). disarm's table
+    applies none of them, because folding legitimate ASCII corrupts prose and breaks every
+    JSON document (#1236). They are reported rather than filtered — a coverage report that
+    quietly drops rows reads as coverage it does not have — so a per-input scan over
+    ordinary English will hit ``m`` and any quotation. This test makes any change to that
+    set deliberate.
     """
-    assert sorted(c for c in latin_exposure if c.isascii()) == ["%", "0", "1", "I", "m"]
+    assert sorted(c for c in latin_exposure if c.isascii()) == [
+        '"',
+        "%",
+        "0",
+        "1",
+        "I",
+        "`",
+        "m",
+        "|",
+    ]
 
 
 def test_set_is_stable_across_calls(latin_exposure: frozenset[str]) -> None:

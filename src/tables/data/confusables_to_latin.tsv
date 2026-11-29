@@ -5,9 +5,6 @@
 # Changed: pairs selected by the admission rules in
 #   data/confusables_supplement.tsv, data/confusables_vision.tsv
 # and folded into this table. See NOTICE.
-0022	''
-0060	'
-007C	l
 00A2	c
 00A5	Y
 00B4	'
@@ -604,7 +601,7 @@
 1FBE	i
 1FBF	'
 1FC0	~
-1FEF	'
+1FEF	`
 1FFD	'
 1FFE	'
 2010	-

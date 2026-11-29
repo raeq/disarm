@@ -172,11 +172,13 @@ const STEP_ORDER: &[(PipelineSteps, &str)] = &[
     (PipelineSteps::STRIP_ACCENTS, "strip_accents"),
     (PipelineSteps::TRANSLITERATE, "transliterate"),
     // #834: `NORMALIZE` runs first, so the fold here sees an NFKC image rather than the
-    // input as written, and 65 code points get a different answer than
+    // input as written, and 67 code points get a different answer than
     // `normalize_confusables` gives standalone (5 for the Cyrillic target). That is the
-    // order this pipeline wants — 43 of the 65 are number forms and mathematical
+    // order this pipeline wants — 43 of the 67 are number forms and mathematical
     // alphanumerics, where `\u{2474}` -> `(1)` beats `(l)` and a mathematical `m` -> `m`
-    // beats `rn` — but it is a choice, not a consequence, and it was undocumented while
+    // beats `rn`, and 2 are fullwidth forms of `"` and the backtick that #1236 keeps as
+    // ASCII — but
+    // it is a choice, not a consequence, and it was undocumented while
     // both orders shipped as public API. `docs/limitations.md` lists the shadowed rows
     // rather than subtracting them, for the same reason it refuses to filter the coverage
     // report.
@@ -977,11 +979,11 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         //
         // Line count, indentation and case are the CONTRACT here, not a side effect.
         //
-        // No confusable fold, and that is the design point rather than an omission.
-        // Exactly three ASCII code points are TR39 sources (#725): `"` -> `''`,
-        // `` ` `` -> `'`, `|` -> `l`. All three are load-bearing syntax, so
-        // `normalize_confusables` breaks 287 of 287 Python files here while preserving
-        // every line. A code profile therefore has to be STRIP-AND-REPORT: neutralise the
+        // No confusable fold, and that is the design point rather than an omission. A fold
+        // rewrites a homoglyph inside a string literal or an identifier, which changes what
+        // the code means; until #1236 the latin table also folded `"` -> `''`,
+        // `` ` `` -> `'` and `|` -> `l`, and `normalize_confusables` broke 287 of 287
+        // Python files here. A code profile therefore has to be STRIP-AND-REPORT: neutralise the
         // invisible / bidi / control classes in the text, and expose the homoglyph class
         // through `inspect_anomalies`, `is_confusable` and `is_mixed_script` rather than
         // by rewriting. arXiv:2503.14281v4 §E rules rewriting out on quality grounds for

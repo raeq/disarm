@@ -203,7 +203,8 @@ fn main() {
         // ASCII confusable sources for the preset fast-path guard (#458). The
         // guard skips the whole pipeline on benign input that no step can change;
         // it must therefore know which ASCII bytes the confusable fold rewrites
-        // (today 0x22 `"`→`''`, 0x60 `` ` ``→`'`, 0x7C `|`→`l`). Derive that set
+        // (none since #1236, which moved `"`, `` ` `` and `|` to `skeleton_key`'s
+        // prototype fold; until then 0x22, 0x60 and 0x7C). Derive that set
         // from the data here, as a `[bool; 128]`, so it can never silently rot if
         // the table gains or drops an ASCII source — the guard stays pure byte
         // arithmetic at runtime while staying in lockstep with the PHF data.

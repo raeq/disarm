@@ -79,7 +79,7 @@ const GOLDEN: &[(&str, usize, u64)] = &[
     ("TO_ARABIC", 373, 0xcdeb_2dde_f222_023a),
     ("TO_CYRILLIC", 1354, 0xf9db_5917_32b8_4e5e),
     ("TO_HEBREW", 261, 0xc456_938e_2b7e_21e4),
-    ("TO_LATIN", 2358, 0x81f2_0691_aa62_a97d),
+    ("TO_LATIN", 2355, 0x7de9_f5b9_bee2_4c3b),
     ("UPSTREAM_CONFUSABLE_SOURCES", 6565, 0x1b36_25d7_817a_8906),
     ("WORD_JOINERS", 38, 0xfacb_8b87_168b_b8ed),
 ];

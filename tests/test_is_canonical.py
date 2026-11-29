@@ -45,7 +45,6 @@ CLEAN_BUT_NOT_CANONICAL = [
     "ｐａｙｐａｌ",
     "ＮＨＫ",
     "ｅｘａｍｐｌｅ.ｃｏｍ",
-    'a"b',
     "µF",
     "㈱",
     "℠",
@@ -53,7 +52,8 @@ CLEAN_BUT_NOT_CANONICAL = [
 ]
 
 #: Canonical under `canonicalize`, so the predicate must say so.
-ALREADY_CANONICAL = ["abc", "hello world", "paypal.com", "", "123"]
+#: `a"b` was in the gap until #1236 took `"` out of the latin table.
+ALREADY_CANONICAL = ["abc", "hello world", "paypal.com", "", "123", 'a"b', "a|b", "`a`"]
 
 
 @pytest.mark.parametrize("text", ALREADY_CANONICAL)

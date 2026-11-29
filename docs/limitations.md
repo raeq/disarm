@@ -465,7 +465,7 @@ The [MDPI homoglyph detection paper (2022)](https://www.mdpi.com/2224-2708/11/3/
 ### The bundled table does not cover every confusable, and the gap is now measurable
 
 A TR39 fold is only as good as the table behind it, and disarm's to-Latin table is a
-*subset* of upstream `confusables.txt`: 6,565 sources upstream, 2,356 rows bundled. The
+*subset* of upstream `confusables.txt`: 6,565 sources upstream, 2,353 rows bundled. The
 gap is mostly deliberate — a source whose upstream target is CJK, Arabic or Hangul does
 not belong in a to-Latin table — but "mostly deliberate" is not a claim a deployment
 should have to take on trust.
@@ -506,10 +506,10 @@ adaptive attacker goes. The published coverage figures are measured on a *static
 benchmark and measure no adaptivity at all.
 
 Two things to know before reading any single codepoint as a defect: most of the set folds
-to a non-Latin target and is out of scope, and the set includes five ASCII characters
-(`%`, `0`, `1`, `I`, `m`) because TR39 is a *skeleton* transform whose `m`→`rn`, `I`/`1`→`l`
-and `0`→`O` rows disarm deliberately does not apply — folding a legitimate `m` to `rn`
-corrupts prose. Nothing is filtered out of the report: a coverage number that quietly
+to a non-Latin target and is out of scope, and the set includes eight ASCII characters
+(`"`, `%`, `0`, `1`, `I`, `` ` ``, `m`, `|`) because TR39 is a *skeleton* transform whose
+ASCII rows disarm's table deliberately does not apply — folding a legitimate `m` to `rn`
+corrupts prose, and folding `"` to `''` breaks every JSON document (#1236). Nothing is filtered out of the report: a coverage number that quietly
 drops rows reads as coverage it does not have. See
 [Knowing what is NOT covered](user-guide/confusables.md#knowing-what-is-not-covered) and
 [Provenance](provenance.md).
@@ -572,16 +572,17 @@ string and `the` followed by ` report` becomes `H report`. `llm_guardrail` retur
 letters, in every language, and a patch release never moves a stored key, so the fix waits for a minor
 release.
 
-### 65 table rows are shadowed by the preceding NFKC (#834)
+### 67 table rows are shadowed by the preceding NFKC (#834)
 
 The paragraph above insists nothing is filtered out of the coverage report, because *"a
 coverage number that quietly drops rows reads as coverage it does not have"*. The same rule
-applies to a row the pipeline order makes unreachable, and there are 65 of them.
+applies to a row the pipeline order makes unreachable, and there are 67 of them.
 
 Every preset and profile that folds confusables normalizes to NFKC first, so the fold sees a
-decomposed image of the input and 65 code points get a different answer than
+decomposed image of the input and 67 code points get a different answer than
 `normalize_confusables` gives on its own (5 for the Cyrillic target). It was 68 and 8
-until #833 gave the six unreachable rows a row for their NFKC image:
+until #833 gave the six unreachable rows a row for their NFKC image, and 65 until #1236
+took `"` and the backtick out of the table, which their fullwidth forms still fold to:
 
 | class | count | standalone | after NFKC |
 |---|---:|---|---|
@@ -589,15 +590,16 @@ until #833 gave the six unreachable rows a row for their NFKC image:
 | mathematical alphanumerics (`𝐦`) | 13 | `rn` | `m` |
 | spacing modifiers (`´`, `¸`, `˜`) | 15 | `'`, `,`, `~` | space + combining mark |
 | the rest (`ſ`, `Ϲ`) | 7 | `f`, `C` | `s`, `S` |
+| fullwidth `"` and backtick (`＂`, `｀`) | 2 | `''`, `'` | `"`, `` ` `` |
 
 These are not filtered and not dead: they are reachable through `normalize_confusables` and
 shadowed through every preset. Which is why they are listed here rather than quietly
-subtracted — 44 favour the preset answer, 15 favour the standalone one, and 9 are a genuine
+subtracted — 45 favour the preset answer, 15 favour the standalone one, and 7 are a genuine
 call between "looks like" and "decomposes to".
 
 The consequence worth knowing is about keys. `normalize_confusables` on its own is **not** a
 canonical skeleton: `⑴` folds to `(l)` while ASCII `(1)` stays `(1)`, because the table has
-only three ASCII sources (below, #725). Two strings a reader cannot tell apart get different
+no ASCII source (below, #725 and #1236). Two strings a reader cannot tell apart get different
 keys from the standalone call and the same key from any preset. Build keys with a preset.
 
 See [The fold is not order-independent](user-guide/confusables.md#the-fold-is-not-order-independent).
@@ -635,36 +637,44 @@ in both directions:
   CVE-2017-7833 hostname spoof, which `canonicalize_strict` removes because the shadda
   reads as Arabic.
 
-### Five surfaces rewrite printable ASCII (#725)
+### Only `skeleton_key` rewrites printable ASCII (#725, #1236)
 
-Exactly three printable ASCII characters are TR39 confusable *sources*, so the fold
-rewrites them like any other lookalike. Until now this was recorded in a Rust comment and
-one paragraph of the LLM-pipelines guide, and nowhere a reader consulting the limits would
-look.
+Three printable ASCII characters are TR39 confusable *sources*. Until 0.20.0 the latin table
+carried them, and every surface built on the fold rewrote them: 0 of the 13 pure-ASCII JSON
+files in this repository parsed after `canonicalize`, and `llm_guardrail` turned `<|im_end|>`
+into `<lim_endl>`. UTS #39 says a skeleton "should definitely not be used as a normalization",
+so since #1236 the three fold in `skeleton_key` only, beside the `I`/`l`/`1` and `O`/`0`
+merges the table already kept out (#650):
 
-| character | becomes | why |
+| character | `skeleton_key` gives | why |
 |---|---|---|
 | `\|` U+007C | `l` | the vertical bar is a lookalike of lowercase L |
 | `"` U+0022 | `''` | two apostrophes |
 | `` ` `` U+0060 | `'` | one apostrophe |
 
-Measured over `U+0021`–`U+007E`, these are the only printable ASCII characters the fold
-changes, and the surfaces split cleanly:
+Measured over `U+0021`–`U+007E`, no other surface changes a printable ASCII character except
+by folding its case:
 
 | surface | rewrites ASCII |
 |---|---|
-| `canonicalize`, `canonicalize_strict`, `strip_obfuscation`, `normalize_confusables`, `catalog_key` | **yes** — all three |
-| `search_key`, `sort_key` | no under the default `digit_policy`; **yes**, all three, under `"tr39"` or `"preserve"` |
+| `canonicalize`, `canonicalize_strict`, `strip_obfuscation`, `normalize_confusables`, `catalog_key` | no; all three until #1236 |
+| `search_key`, `sort_key` | no, under every `digit_policy`; under `"tr39"` or `"preserve"`, all three until #1236 |
 | `ml_normalize` | no |
-| `skeleton_key` | **yes** — all three, and `I` to `l` always, and `1` to `l` and `0` to `O` under `"tr39"` (#650) |
+| `skeleton_key` | **yes**: the three, `I` to `l` always, and `1` to `l` and `0` to `O` under `"tr39"` |
 
-`search_key` and `sort_key` have no confusable fold of their own, which is why the default
-leaves the three alone. A non-default `digit_policy` adds one: it runs the **whole**
-confusable table on the raw text before the key is built, not only the digit rows, so under
-`"tr39"` or `"preserve"` `search_key("a|b")` is `alb` and a Cyrillic spelling of `paypal`
-keys as `paypal` rather than `raural`. `"preserve"` is named for what it does to numerals,
-not for leaving the rest of the key alone (Finding 7 of the Lean model in
-`formal/lean/Presets`).
+A non-default `digit_policy` runs the **whole** confusable table on the raw text before the
+key is built, not only the digit rows, so under `"tr39"` or `"preserve"` a Cyrillic spelling
+of `paypal` keys as `paypal` rather than `raural`. `"preserve"` is named for what it does to
+numerals, not for leaving the rest of the key alone (Finding 7 of the Lean model in
+`formal/lean/Presets`). The table holds no ASCII row, so `search_key("a|b",
+digit_policy="tr39")` is `a|b`; it was `alb`.
+
+The non-ASCII members of the three classes keep their TR39 prototypes: `U+01C0` and `U+2223`
+fold to `l`, `U+2033` and `U+05F4` to `''`, and `U+02CB` to `'`. A fullwidth form keys as its
+NFKC image, so `U+FF5C`, `U+FF02` and `U+FF40` key as `|`, `"` and the backtick where they
+keyed as `l`, `''` and `'`. `skeleton_key` keeps every one of those collisions, and
+`unmapped_confusables()` now lists the three, so `find_unmapped_confusables` reports them in
+any quoted text, as it reports `m` in English.
 
 **The detectors do not report them (#957).** `is_confusable` and `find_confusables` skip
 printable ASCII entirely, so a quoted sentence or a JSON document is not a detection. Until
@@ -674,8 +684,8 @@ containing a quote. The rule is the whole `U+0021`–`U+007E` range rather than 
 code points, so a row added to the table later cannot quietly turn ordinary punctuation
 into a detection.
 
-The two halves are independent and both are tested: the fold still rewrites all three, and
-the detectors stay silent.
+The two halves are independent and both are tested: the skeleton still rewrites all three,
+and the text surfaces and the detectors leave them alone.
 
 ### Rewriting is not reporting, and the gap has a name
 

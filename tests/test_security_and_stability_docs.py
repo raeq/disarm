@@ -20,50 +20,64 @@ ROOT = Path(__file__).resolve().parent.parent
 LIMITATIONS = ROOT / "docs" / "limitations.md"
 RUST_API = ROOT / "docs" / "RUST_API.md"
 
-#: Every printable ASCII character any surface rewrites, and what it becomes (#725).
+#: The printable ASCII characters TR39 lists as sources, and what they fold to (#725).
+#: Since #1236 they fold in `skeleton_key` only.
 ASCII_REWRITES = {"|": "l", '"': "''", "`": "'"}
 
-#: The surfaces that apply them, and those that do not.
-REWRITING = (
-    "canonicalize",
-    "canonicalize_strict",
-    "strip_obfuscation",
-    "normalize_confusables",
-    "catalog_key",
-)
-NOT_REWRITING = ("search_key", "sort_key", "ml_normalize")
+#: The surfaces that applied them until #1236, and those that never did.
+TEXT_SURFACES = {
+    "canonicalize": disarm.canonicalize,
+    "canonicalize_strict": disarm.canonicalize_strict,
+    "strip_obfuscation": disarm.strip_obfuscation,
+    "normalize_confusables": disarm.normalize_confusables,
+    "catalog_key": disarm.catalog_key,
+    "search_key": disarm.search_key,
+    "sort_key": disarm.sort_key,
+    "ml_normalize": disarm.ml_normalize,
+    # A non-default policy ran the whole latin table on the raw text, the three included.
+    "search_key(tr39)": lambda t: disarm.search_key(t, digit_policy="tr39"),
+    "sort_key(preserve)": lambda t: disarm.sort_key(t, digit_policy="preserve"),
+}
 
 
-def test_those_three_are_the_only_printable_ascii_any_surface_rewrites() -> None:
-    """#725 — the table's completeness, not just its rows.
+def test_no_text_surface_rewrites_printable_ascii() -> None:
+    """#725, then #1236 — the set's completeness, not just its rows.
 
-    A fourth character joining the set would make the limitations page silently
-    incomplete, which is the failure mode a table invites.
+    #725 listed the three a text surface rewrote. #1236 moved them to the skeleton, so the
+    set a text surface rewrites is empty, and a row that joins it fails here before the
+    limitations page goes silently stale.
     """
     found: dict[str, set[str]] = {}
-    for name in REWRITING + NOT_REWRITING:
-        fn = getattr(disarm, name)
+    for name, fn in TEXT_SURFACES.items():
         for code in range(0x21, 0x7F):
             char = chr(code)
             out = fn(char)
             if out != char and out != char.lower():
                 found.setdefault(char, set()).add(name)
-    assert set(found) == set(ASCII_REWRITES), (
-        f"the set of rewritten printable ASCII moved: {sorted(found)}"
-    )
+    assert found == {}
 
 
-@pytest.mark.parametrize("name", REWRITING)
+def test_skeleton_key_rewrites_those_three_and_its_prototype_classes() -> None:
+    """The skeleton is where the three went, beside `I` and, under `tr39`, `0` and `1`."""
+    for policy, extra in (("numeric", {"I"}), ("tr39", {"I", "0", "1"})):
+        rewritten = {
+            chr(code)
+            for code in range(0x21, 0x7F)
+            if disarm.skeleton_key(chr(code), digit_policy=policy)
+            not in (chr(code), chr(code).lower())
+        }
+        assert rewritten == set(ASCII_REWRITES) | extra, policy
+
+
 @pytest.mark.parametrize(("char", "expected"), sorted(ASCII_REWRITES.items()))
-def test_the_rewriting_surfaces_rewrite(name: str, char: str, expected: str) -> None:
-    assert getattr(disarm, name)(char) == expected
+def test_the_skeleton_rewrites(char: str, expected: str) -> None:
+    assert disarm.skeleton_key(char) == expected
 
 
-@pytest.mark.parametrize("name", NOT_REWRITING)
+@pytest.mark.parametrize("name", sorted(TEXT_SURFACES))
 @pytest.mark.parametrize("char", sorted(ASCII_REWRITES))
-def test_the_others_do_not(name: str, char: str) -> None:
-    """These escape it as a side effect of an earlier step, so they are worth pinning."""
-    assert getattr(disarm, name)(char) == char
+def test_the_text_surfaces_do_not(name: str, char: str) -> None:
+    assert TEXT_SURFACES[name](char) == char
 
 
 def test_the_limitations_page_names_all_three() -> None:
@@ -75,7 +89,7 @@ def test_the_limitations_page_names_all_three() -> None:
     the `\\|` the Markdown table needs for the pipe.
     """
     page = LIMITATIONS.read_text(encoding="utf-8")
-    section = page[page.index("Five surfaces rewrite printable ASCII") :]
+    section = page[page.index("Only `skeleton_key` rewrites printable ASCII") :]
     section = section[: section.index("\n## ")]
     for char, becomes in ASCII_REWRITES.items():
         code_point = f"U+{ord(char):04X}"

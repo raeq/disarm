@@ -128,8 +128,8 @@ does not ship a table for, the same shape of answer is dominated by the absence:
 ```python
 from disarm import confusable_coverage, unmapped_confusables
 
-# One table against the whole population: 4,330 sources it does not fold.
-assert len(unmapped_confusables(target_script="latin")) == 4330
+# One table against the whole population: 4,333 sources it does not fold.
+assert len(unmapped_confusables(target_script="latin")) == 4333
 
 # The same question per script, against that script's own prototypes.
 assert confusable_coverage("Greek") == {"script": "Greek", "sources": 159, "folded": 71}

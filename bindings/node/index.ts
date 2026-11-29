@@ -302,9 +302,10 @@ export function isConfusable(text: string, options: { target?: TargetScript } = 
  * Every upstream confusable source the bundled `target` table does not fold.
  *
  * Read as exposure, not as a score — this is where an adaptive attacker goes when the
- * mapped sources stop working. Note it includes five ASCII characters (`%`, `0`, `1`,
- * `I`, `m`): TR39 is a skeleton transform, and disarm deliberately does not apply those
- * rows because folding a legitimate `m` to `rn` corrupts prose.
+ * mapped sources stop working. Note it includes eight ASCII characters (`"`, `%`, `0`,
+ * `1`, `I`, `` ` ``, `m`, `|`): TR39 is a skeleton transform, and disarm's table
+ * deliberately does not apply those rows because folding a legitimate `m` to `rn`
+ * corrupts prose and folding `"` to `''` breaks every JSON document (#1236).
  */
 export function unmappedConfusables(options: { target?: TargetScript } = {}): Set<string> {
   return new Set(call(() => native.unmappedConfusables(options.target ?? 'latin')))

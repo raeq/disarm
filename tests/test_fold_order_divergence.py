@@ -2,13 +2,17 @@
 
 #834. `normalize_confusables` folds the TR39 table against the input as written. Every
 preset and profile that folds confusables normalizes to NFKC first, so the fold there
-sees a decomposed image — and the two paths disagree on 65 code points for the Latin
+sees a decomposed image — and the two paths disagree on 67 code points for the Latin
 target and 5 for Cyrillic.
 
 Was 68 and 8. #833 closed the six rows where the disagreement was *unreachable* rather
 than merely different: the source had a row, its NFKC image had none, so the fold that
 existed could not fire from any preset. The rows that remain disagree because both
 answers are defensible, which is the case this file is about.
+
+Was 65 before #1236, which took `|`, `"` and the backtick out of the latin table. Two
+sources whose NFKC image is one of them keep their rows: `U+FF02` folds to `''` standalone
+and keys as `"` after NFKC, which is the answer #1236 chose.
 
 Both verdicts are defensible and disarm ships both. What it was missing is anyone saying
 so, which is why these tests are about *documentation* as much as behaviour: the counts
@@ -60,7 +64,7 @@ def _divergent(target: str) -> tuple[int, ...]:
     return tuple(out)
 
 
-@pytest.mark.parametrize(("target", "expected"), [("latin", 65), ("cyrillic", 5)])
+@pytest.mark.parametrize(("target", "expected"), [("latin", 67), ("cyrillic", 5)])
 def test_the_documented_count_is_the_measured_count(target: str, expected: int) -> None:
     assert len(_divergent(target)) == expected
 
@@ -83,7 +87,7 @@ def test_the_worked_examples_still_diverge(char: str, standalone: str, after_nfk
 def test_the_standalone_fold_is_not_a_canonical_skeleton() -> None:
     """The consequence a caller building keys actually meets.
 
-    The table has only three ASCII sources (#725), so ASCII `(1)` passes through while
+    The table has no ASCII source (#1236), so ASCII `(1)` passes through while
     `⑴` folds to `(l)`. Two strings a reader cannot tell apart get *different* keys from
     the standalone call and the *same* key from any preset.
     """
@@ -115,7 +119,7 @@ def test_the_docstring_and_the_pipeline_state_the_measured_counts() -> None:
     stated = re.search(r"\*\*(\d+) code points get a different answer\*\* .*?\((\d+) for the", doc)
     assert stated, "the docstring no longer states the divergence count"
     assert (int(stated.group(1)), int(stated.group(2))) == (latin, cyrillic)
-    assert f"43 of the {latin} favour the preset answer" in doc
+    assert f"45 of the {latin} favour the preset answer" in doc
     assert "7 are judgment calls" in doc
 
     comment = " ".join(
@@ -132,9 +136,14 @@ def test_the_docstring_and_the_pipeline_state_the_measured_counts() -> None:
 
 
 def test_the_buckets_add_up() -> None:
-    """The four-class table on both pages: 30 + 13 + 15 + 7.
+    """The five-class table on both pages: 30 + 13 + 15 + 7 + 2.
 
     Split by what NFKC does to the source, not by Unicode block, because that is the
     distinction the tables are making: whether decomposing first helps or hurts.
     """
-    assert 30 + 13 + 15 + 7 == len(_divergent("latin"))
+    assert 30 + 13 + 15 + 7 + 2 == len(_divergent("latin"))
+    # The class #1236 added: an NFKC image that is now kept as written.
+    images = {0xFF02: '"', 0xFF40: "`"}
+    assert set(images) <= set(_divergent("latin"))
+    for cp, image in images.items():
+        assert disarm.canonicalize(chr(cp)) == image

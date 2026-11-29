@@ -793,10 +793,11 @@ public final class Disarm {
      * Every upstream confusable source the bundled {@code target} table does not fold.
      *
      * <p>Read as exposure, not as a score — this is where an adaptive attacker goes once
-     * the mapped sources stop working. It includes five ASCII characters
-     * ({@code %}, {@code 0}, {@code 1}, {@code I}, {@code m}): TR39 is a skeleton
-     * transform, and disarm deliberately does not apply those rows because folding a
-     * legitimate {@code m} to {@code rn} corrupts prose.
+     * the mapped sources stop working. It includes eight ASCII characters
+     * ({@code "}, {@code %}, {@code 0}, {@code 1}, {@code I}, {@code `}, {@code m},
+     * {@code |}): TR39 is a skeleton transform, and disarm's table deliberately does not
+     * apply those rows because folding a legitimate {@code m} to {@code rn} corrupts prose
+     * and folding {@code "} to {@code ''} breaks every JSON document (#1236).
      */
     public static List<String> unmappedConfusables(TargetScript target) {
         Objects.requireNonNull(target, "target");

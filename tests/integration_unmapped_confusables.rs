@@ -76,19 +76,20 @@ fn the_two_targets_report_different_sets() {
 
 /// Pins the ASCII residue documented on the API (#563).
 ///
-/// TR39 is a skeleton transform, so `%`, `0`, `1`, `I` and `m` are upstream *sources*
-/// (m→rn, I/1→l, 0→O, %→º/₀). disarm does not apply those rows — folding a legitimate
-/// ASCII `m` to `rn` corrupts prose — so they are reported, and a per-input scan over
-/// ordinary English will hit `m`. Documented behaviour, not a defect; this test makes
-/// any change to that set deliberate. The digit and contraction issues are where the
-/// policy question actually lives.
+/// TR39 is a skeleton transform, so `"`, `%`, `0`, `1`, `I`, `` ` ``, `m` and `|` are
+/// upstream *sources* (m→rn, I/1/|→l, 0→O, %→º/₀, "→'', `→'). disarm's table applies none
+/// of those rows — folding a legitimate ASCII `m` to `rn` corrupts prose, and folding `"`
+/// to `''` breaks every JSON document (#1236) — so they are reported, and a per-input scan
+/// over ordinary English will hit `m` and any quotation. Documented behaviour, not a
+/// defect; this test makes any change to that set deliberate.
 #[test]
-fn ascii_residue_is_exactly_the_five_documented_skeleton_sources() {
-    let ascii: Vec<char> = unmapped_confusables(LATIN)
+fn ascii_residue_is_exactly_the_eight_documented_skeleton_sources() {
+    let mut ascii: Vec<char> = unmapped_confusables(LATIN)
         .into_iter()
         .filter(char::is_ascii)
         .collect();
-    assert_eq!(ascii, vec!['%', '0', '1', 'I', 'm']);
+    ascii.sort_unstable();
+    assert_eq!(ascii, vec!['"', '%', '0', '1', 'I', '`', 'm', '|']);
 }
 
 // ── find_unmapped_confusables: the per-input scan ────────────────────────────

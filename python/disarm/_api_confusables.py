@@ -111,11 +111,12 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
     `is_suspicious_hostname` with ``contractions=True``, against a measured population of
     571,753 bigram-to-character pairs, most of them not registrable.
 
-    The set includes five ASCII characters — ``%``, ``0``, ``1``, ``I`` and ``m``. TR39
-    is a *skeleton* transform (m→rn, I/1→l, 0→O), so those are upstream sources; disarm
-    does not apply those rows because folding a legitimate ASCII ``m`` to ``rn`` corrupts
-    prose. Nothing is filtered out here: a coverage report that quietly drops rows reads
-    as coverage it does not have.
+    The set includes eight ASCII characters — ``"``, ``%``, ``0``, ``1``, ``I``, the
+    backtick, ``m`` and ``|``. TR39 is a *skeleton* transform (m→rn, I/1/|→l, 0→O, "→'',
+    `→'), so those are upstream sources; disarm's table does not apply those rows because
+    folding a legitimate ASCII ``m`` to ``rn`` corrupts prose and folding ``"`` to ``''``
+    breaks every JSON document (#1236). Nothing is filtered out here: a coverage report
+    that quietly drops rows reads as coverage it does not have.
 
     Args:
         target_script: Which bundled table to report against — a `Script` member, or

@@ -46,11 +46,12 @@ def w(*cps: int) -> str:
 # ---------------------------------------------------------------------------
 
 #: (builder, input, key under both non-default policies). U+A760 has no row and case-folds
-#: to U+A761, which folds to `w`. U+01C1 transliterates to `||`, and `|` is a source.
+#: to U+A761, which folds to `w`. U+01C1 transliterates to `||`, which keyed as `ll` until
+#: #1236 took `|` out of the latin table, and keys as itself since.
 #: U+0100 case-folds to U+0101, whose `tr39` row is U+00E3 (and `preserve`'s, measured).
 POLICY_WITNESSES = [
     ("search_key", w(0xA760), "w"),
-    ("search_key", w(0x1C1), "ll"),
+    ("search_key", w(0x1C1), "||"),
     ("sort_key", w(0xA760), "w"),
     ("sort_key", w(0x100), w(0xE3)),
 ]
@@ -385,10 +386,12 @@ def test_is_canonical_takes_every_preset_the_mirror_lists() -> None:
 
 def test_a_large_input_no_step_grows_is_accepted_with_or_without_an_actionable_byte() -> None:
     """11 MiB of `a` was accepted, and the same text after one quote was refused as having
-    "expanded": the quote made the fast path decline, and NFKC then saw 11 MiB."""
+    "expanded": the quote made the fast path decline, and NFKC then saw 11 MiB. A quote is
+    inert since #1236, so a control byte declines the fast path here instead."""
     big = "a" * (11 * 1024 * 1024)
     assert disarm.canonicalize(big) == big
-    assert disarm.canonicalize(chr(0x22) + big) == "''" + big
+    assert disarm.canonicalize(chr(0x22) + big) == chr(0x22) + big
+    assert disarm.canonicalize(chr(0x01) + big) == big
     assert disarm.search_key("A" + big) == "a" + big
 
 
@@ -449,12 +452,14 @@ def test_ml_corpus_normalize_is_not_documented_as_ascii() -> None:
 @pytest.mark.parametrize("builder", ["search_key", "sort_key"])
 def test_the_policy_note_says_what_the_policy_folds(builder: str) -> None:
     """Under `tr39` and `preserve` the pre-fold is the whole confusable table: Cyrillic
-    `paypal` folds to `paypal` and `|`, `"` and the backtick are rewritten."""
+    `paypal` folds to `paypal`. `|`, `"` and the backtick were rewritten too until #1236 took
+    them out of the table, and are kept under every policy since."""
     f = getattr(disarm, builder)
     cyrillic = w(0x440, 0x430, 0x443, 0x440, 0x430, 0x6C)
     for policy in POLICIES:
         assert f(cyrillic, digit_policy=policy) == "paypal"
-    assert f("|", digit_policy="tr39") == "l"
+    for policy in (*POLICIES, "numeric"):
+        assert f('|"`', digit_policy=policy) == '|"`'
     assert f("|") == "|"
     doc = " ".join((f.__doc__ or "").split())
     assert "folds digit variants" not in doc
@@ -463,4 +468,4 @@ def test_the_policy_note_says_what_the_policy_folds(builder: str) -> None:
 
 def test_limitations_lists_the_policy_rewrite_of_printable_ascii() -> None:
     page = (ROOT / "docs" / "limitations.md").read_text(encoding="utf-8")
-    assert "digit_policy" in page[page.index("rewrite printable ASCII") :][:4000]
+    assert "digit_policy" in page[page.index("rewrites printable ASCII") :][:4000]

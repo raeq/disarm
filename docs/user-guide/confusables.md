@@ -113,7 +113,7 @@ they are comparing are already equal by the time the divergence matters.
 
 `normalize_confusables` folds the table against the input as written. Every **preset** and
 **profile** that folds confusables normalizes to NFKC first — `STEP_ORDER` puts `normalize`
-ahead of `confusables` — so the fold there sees a decomposed image instead. **65 code points
+ahead of `confusables` — so the fold there sees a decomposed image instead. **67 code points
 get a different answer** for the Latin target, and 5 for Cyrillic.
 
 ```python
@@ -125,17 +125,20 @@ assert disarm.canonicalize("\u017fecure") == "secure"  # NFKC decomposed it to s
 
 Both verdicts are defensible, and neither order wins everywhere:
 
-| the 65, by class | count | standalone | after NFKC | better |
+| the 67, by class | count | standalone | after NFKC | better |
 |---|---:|---|---|---|
 | number forms (`⑴`, `⒈`, `ⅿ`) | 30 | `(l)`, `l.`, `rn` | `(1)`, `1.`, `m` | **NFKC** |
 | mathematical alphanumerics (`𝐦`) | 13 | `rn` | `m` | **NFKC** |
 | spacing modifiers (`´`, `¸`, `˜`) | 15 | `'`, `,`, `~` | space + combining mark | **standalone** |
 | the rest (`ſ`, `Ϲ`) | 7 | `f`, `C` | `s`, `S` | judgment |
+| fullwidth `"` and backtick (`＂`, `｀`) | 2 | `''`, `'` | `"`, `` ` `` | **NFKC** (#1236) |
 
-So 43 favour the preset answer, 15 favour the standalone one, and 7 are a genuine call
+So 45 favour the preset answer, 15 favour the standalone one, and 7 are a genuine call
 between "looks like" and "decomposes to". disarm ships both because both are wanted; what it
 was missing is anyone saying so.
 
+The last two joined in #1236, which took `"` and the backtick out of the table: their
+fullwidth forms keep their rows, and the preset answer is the ASCII character, as #1236 chose.
 Three rows left this table in #833, and they are the reason to read it carefully: `ϲ`, `ℇ`
 and `𝚥` diverged because the source had a row and its NFKC image had none, so the fold that
 existed could not fire from any preset. That is not two defensible answers — it is one
@@ -151,7 +154,7 @@ they are reachable through one entry point and shadowed through the other.
 
 **Building a key or comparing two strings: use a preset.** `normalize_confusables` alone is
 not a canonical skeleton. `⑴` folds to `(l)` while ASCII `(1)` stays `(1)`, because the table
-carries only three ASCII sources (see *Limitations* → the five ASCII rows, #725). Two strings
+carries no ASCII source (see *Limitations* → the ASCII rows, #725 and #1236). Two strings
 a reader cannot tell apart therefore get **different** keys from the standalone call and the
 **same** key from any preset.
 
@@ -414,7 +417,7 @@ By default, confusables are normalized to Latin. You can specify a different tar
 
 | Target | Mappings | Description |
 |--------|----------|-------------|
-| `"latin"` (default) | 2,356 | Non-Latin → Latin. Cyrillic а→a, Greek Ρ→P, etc. |
+| `"latin"` (default) | 2,353 | Non-Latin → Latin. Cyrillic а→a, Greek Ρ→P, etc. |
 | `"cyrillic"` | 1,352 | Non-Cyrillic → Cyrillic. Latin A→А, p→р, etc. |
 | `"arabic"` | 373 | Non-Arabic → Arabic. `⸮`→`؟`, `𞣉`→`٣`, etc. |
 | `"hebrew"` | 261 | Non-Hebrew → Hebrew. `ℵ`→`א`, `∸`→`﬩`, etc. |
@@ -437,7 +440,7 @@ Measured against the bundled `confusables.txt` (Unicode 17.0.0):
 | | count |
 |---|---|
 | TR39 sources in the bundled file | 6,565 |
-| unmapped under `target_script="latin"` | 4,330 |
+| unmapped under `target_script="latin"` | 4,333 |
 | …of those, strong-RTL (`Bidi_Class` `R` or `AL`) | 948 |
 
 The residue is not evenly spread, which is the fact that makes this a section rather than
@@ -834,18 +837,21 @@ genuinely different coverage — pass `target_script="cyrillic"` to ask about th
 one. Check [`CONFUSABLES_VERSION`](../provenance.md) before reading any one codepoint as
 a defect.
 
-The set also contains five **ASCII** characters — `%`, `0`, `1`, `I` and `m`:
+The set also contains eight **ASCII** characters — `"`, `%`, `0`, `1`, `I`, `` ` ``, `m`
+and `|`:
 
 ```python
-assert sorted(c for c in unmapped if c.isascii()) == ["%", "0", "1", "I", "m"]
+assert sorted(c for c in unmapped if c.isascii()) == ['"', "%", "0", "1", "I", "`", "m", "|"]
 ```
 
-TR39 is a *skeleton* transform: it reduces `m` to `rn`, `I` and `1` to `l`, and `0` to
-`O`. Those rows make the five ASCII characters upstream sources. disarm does not apply
-them, because folding a legitimate ASCII `m` to `rn` corrupts prose. They are reported
-rather than filtered out — a coverage report that quietly drops rows reads as coverage it
-does not have — so a scan over ordinary English will report the letter `m`. Filter on
-your own threat model at the call site.
+TR39 is a *skeleton* transform: it reduces `m` to `rn`, `I`, `1` and `|` to `l`, `0` to
+`O`, `"` to `''` and the backtick to `'`. Those rows make the eight ASCII characters
+upstream sources. disarm's table applies none of them, because folding a legitimate ASCII
+`m` to `rn` corrupts prose and folding `"` to `''` breaks every JSON document (#1236);
+`skeleton_key` applies the rest but `m` and `%`, the digits under `digit_policy="tr39"`. They are reported rather than filtered out — a
+coverage report that quietly drops rows reads as coverage it does not have — so a scan over
+ordinary English will report the letter `m` and any quotation. Filter on your own threat
+model at the call site.
 
 ## Use cases
 

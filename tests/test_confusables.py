@@ -254,6 +254,7 @@ class TestNFKCConfusablesComposition:
                 out = normalize_confusables(nf, target_script="latin")
                 if out != nf:
                     remapped[nf] = out
-        # backtick→apostrophe, fullwidth quote→two apostrophes, vertical bar→l.
-        # NO digits and NO letters: those must pass through NFKC-stable.
-        assert remapped == {"`": "'", '"': "''", "|": "l"}, remapped
+        # Empty since #1236, which took the backtick, the quote and the vertical bar out of
+        # the latin table. NO digits and NO letters either: those must pass through
+        # NFKC-stable, and a row that re-maps ASCII fails here.
+        assert remapped == {}, remapped

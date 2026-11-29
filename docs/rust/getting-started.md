@@ -106,9 +106,10 @@ safe — it is one query away from the other 5%. These accessors report **exposu
 sources disarm's bundled table does not fold, globally and for one input.
 
 Most of the set is out of scope rather than missing (a source folding to a non-Latin
-target does not belong in the to-Latin table), and it includes five ASCII characters —
-`%`, `0`, `1`, `I`, `m` — because TR39 is a skeleton transform (m→rn, I/1→l, 0→O) whose
-rows disarm deliberately does not apply. Nothing is filtered out: a coverage report that
+target does not belong in the to-Latin table), and it includes eight ASCII characters —
+`"`, `%`, `0`, `1`, `I`, `` ` ``, `m`, `|` — because TR39 is a skeleton transform
+(m→rn, I/1/|→l, 0→O, "→'', `→') whose rows disarm's table deliberately does not apply
+(#1236). Nothing is filtered out: a coverage report that
 quietly drops rows reads as coverage it does not have.
 
 ```rust

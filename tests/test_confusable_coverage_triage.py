@@ -44,7 +44,9 @@ CLOSED_GAP = {
 #: characters are upstream sources. disarm does not apply those rows: folding a
 #: legitimate `m` to `rn` or a `0` to the letter `O` corrupts prose. The digit half is
 #: the subject of the digit-policy issue; the contraction half of the contraction issue.
-DELIBERATE_ASCII = ["%", "0", "1", "I", "m"]
+#: `"`, the backtick and `|` joined in #1236: they fold in `skeleton_key` only, because the
+#: latin table's fold broke every JSON document it met.
+DELIBERATE_ASCII = ['"', "%", "0", "1", "I", "`", "m", "|"]
 
 
 @pytest.fixture(scope="module")

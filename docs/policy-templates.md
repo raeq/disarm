@@ -133,9 +133,9 @@ assert pipe("Москва") == "moskva"
 The only structure-preserving profile. Every other profile ends in `collapse_whitespace`,
 which folds a line break to a space by design — measured over 465 files of this repository,
 all thirteen other surfaces collapse every file to a single line. It also applies no
-confusable fold, and that is the design point: exactly three ASCII characters are TR39
-sources (`"`, `` ` ``, `|`), all three are load-bearing syntax, and folding them breaks 287
-of 287 Python files. So this profile neutralizes bidi controls and most zero-width and
+confusable fold, and that is the design point: a fold rewrites a homoglyph inside a string
+literal or an identifier, which changes what the code means. Until #1236 it also rewrote
+`"`, the backtick and `|`, which broke 287 of 287 Python files. So this profile neutralizes bidi controls and most zero-width and
 control characters in the text, keeps the Private Use Area, the TAG block and variation
 selectors, and leaves the homoglyph class to `inspect_anomalies`, `is_confusable` and
 `is_mixed_script` to report.

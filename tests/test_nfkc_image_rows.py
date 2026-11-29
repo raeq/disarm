@@ -96,9 +96,10 @@ def test_no_row_is_left_unreachable_behind_nfkc() -> None:
 def test_the_sweep_still_finds_the_defensible_divergences() -> None:
     """Guards the sweep above against passing because the fold stopped diverging at all.
 
-    65 Latin rows still answer differently before and after NFKC. Those are the two
+    67 Latin rows still answer differently before and after NFKC. Those are the two
     defensible readings #834 documents, and they must survive — if this went to zero the
-    test above would be vacuous.
+    test above would be vacuous. #1236 added two: `U+FF02` and `U+FF40` keep their rows,
+    and their NFKC images, `"` and the backtick, have none.
     """
     divergent = sum(
         1
@@ -107,7 +108,7 @@ def test_the_sweep_still_finds_the_defensible_divergences() -> None:
         for alone in [disarm.normalize_confusables(ch)]
         if alone != ch and alone != disarm.normalize_confusables(_nfkc(ch))
     )
-    assert divergent == 65
+    assert divergent == 67
 
 
 def test_the_cyrillic_half_of_245_is_closed() -> None:

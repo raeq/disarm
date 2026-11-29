@@ -363,7 +363,22 @@ pub fn unicode_version() -> &'static str {
 /// fixture's eight functions, `skeleton_key`, `ml_normalize`, `strip_format` and every profile:
 /// `canonicalize`, `canonicalize_strict`, `sort_key` and `skeleton_key` move on all 60, and
 /// nothing else moves. The corpus held no keycap, so 6 rows were added.
-pub const KEY_SCHEMA_VERSION: u32 = 13;
+///
+/// Bumped to 14 by #1236: `"`, the backtick and `|` fold in `skeleton_key` only. TR39 lists
+/// them as printable ASCII sources, and the latin table applied them on every text surface,
+/// so `canonicalize('{"q": "a | b"}')` was `{''q'': ''a l b''}` and is the input. Every move
+/// turns a fold target into its source: `l` into `|`, `''` into `"`, `'` into the backtick.
+/// Measured against the tree before it over every scalar value (alone, after `a`, before
+/// U+0301, after `a` + U+0301), through the fixture's eight functions, `skeleton_key`,
+/// `ml_normalize`, and `search_key` and `sort_key` under the other policies: 36 code points
+/// move. `catalog_key` moves on all 36, since it transliterates `U+01C0`, the tone bars and
+/// the curly quotes to the three before it folds; `canonicalize`, `canonicalize_strict` and
+/// `strip_obfuscation` on 7, the three and their fullwidth and canonical forms;
+/// `normalize_confusables` on 4; `search_key` under `tr39` on 26 and `sort_key` under
+/// `preserve` on 11. `search_key`, `sort_key`, `fold_case`, `ml_normalize` and
+/// `skeleton_key` do not move. U+1FEF, canonically the backtick, now folds to it. The corpus
+/// held none of the three, so 13 rows were added, and 17 of 23,358 rows move.
+pub const KEY_SCHEMA_VERSION: u32 = 14;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
 ///
@@ -398,7 +413,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 13;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "bea408f01370b62eba69c2d107f26379c00e32e7b6fc7186b475df6d6f7cb562";
+    "fd267a87e0a5d71e0c93083141655b830b68f37f6fe3b18f6f93ef515dd26be3";
 
 /// The key-schema counter, as a function (#645).
 ///

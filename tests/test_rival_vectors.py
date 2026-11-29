@@ -53,7 +53,7 @@ RLO, LRI, PDI = chr(0x202E), chr(0x2066), chr(0x2069)
 
 SELECTOR_FLOOR = (
     "src/anomalies.rs, RUN_THRESHOLD_VARIATION_SELECTOR: one selector is below the floor. "
-    "Eight spread through a text report, which is #1134."
+    "Eight spread through one line report, which is #1134."
 )
 REGISTERED = "src/tables/data/variation_sequences.tsv: Unicode registers this sequence (#1135)."
 ZERO_WIDTH_FLOOR = "src/anomalies.rs, RUN_THRESHOLD_ZERO_WIDTH: the floor is eight (#772)."

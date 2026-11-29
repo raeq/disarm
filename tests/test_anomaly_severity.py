@@ -1,6 +1,6 @@
 """A level for each anomaly kind, in the library and not in one of its consumers (#946).
 
-`scan.py` carried the map, and a test read `AnomalyKind` out of the Rust source to keep it covering
+`scan.py` (now `_check.py`, #1253) carried the map, and a test read `AnomalyKind` out of the Rust source to keep it covering
 every variant. Anyone else building a report on `inspect_anomalies` made the same judgement again.
 
 `smuggled` is `error`, because it fires only on a run that decodes. Every other kind is `warning`.
@@ -20,7 +20,7 @@ import pytest
 
 import disarm
 from disarm import anomaly_severity
-from disarm.scan import run
+from disarm._check import run
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST = (ROOT / "src/anomalies.rs").read_text(encoding="utf-8")
@@ -79,16 +79,16 @@ def test_it_is_public_and_in_the_stub() -> None:
     assert "def _anomaly_severity(kind: str) -> str: ..." in stub
 
 
-def test_the_scanner_keeps_no_map_of_its_own() -> None:
-    scan = (ROOT / "python/disarm/scan.py").read_text(encoding="utf-8")
-    assert "SARIF_LEVELS" not in scan
-    assert "anomaly_severity" in scan
+def test_the_checker_keeps_no_map_of_its_own() -> None:
+    check = (ROOT / "python/disarm/_check.py").read_text(encoding="utf-8")
+    assert "SARIF_LEVELS" not in check
+    assert "anomaly_severity" in check
 
 
 def _sarif(tmp_path: Path, text: str) -> dict:
-    (tmp_path / "a.txt").write_text(text, encoding="utf-8")
+    del tmp_path  # `disarm check` reads one text; there is no tree to write (#1253)
     out = io.StringIO()
-    run([tmp_path], as_sarif=True, out=out)
+    run(text.encode("utf-8"), name="a.txt", as_sarif=True, out=out, err=io.StringIO())
     return json.loads(out.getvalue())["runs"][0]
 
 

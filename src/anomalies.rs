@@ -435,6 +435,9 @@ pub enum AnomalyKind {
     /// `Привет` and `Ελλάδα` do not fire. Every letter in them folds to Latin, and
     /// flagging that is the whole-legitimate-non-Latin-web over-flagging #545 removed
     /// from `is_suspicious_hostname`.
+    ///
+    /// Also a run of regional indicators that is not a sequence of registered flags, which spells
+    /// letters and folds to nothing (#1206).
     Confusable,
     /// A token whose base characters carry **enclosing marks** (`Me`) — `I⃝g⃝n⃝o⃝r⃝e⃝`.
     ///
@@ -882,6 +885,79 @@ fn takes_no_cell(c: char) -> bool {
         || matches!(c, '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
 }
 
+/// `RGI_Emoji_Flag_Sequence` of Emoji 18.0, 259 rows: one row per first letter, one bit per second.
+///
+/// Written out rather than read from the name tables, which a detector must not link (#910).
+/// `tests/test_regional_indicator_runs.py` holds the rows and checks all 676 pairs.
+const REGISTERED_FLAGS: [u32; 26] = [
+    0x2DF_597C, 0x36F_7BFB, 0x3F3_FDED, 0x200_5650, 0x01E_00D5, 0x002_5700, 0x15F_B9FB, 0x01A_3400,
+    0x00F_781C, 0x000_D010, 0x342_B1D0, 0x13E_0507, 0x3FF_FCFD, 0x212_C975, 0x000_1000, 0x14E_3CF1,
+    0x000_0001, 0x054_4010, 0x3AE_7FDF, 0x26A_7EED, 0x304_3041, 0x010_2155, 0x004_0020, 0x000_0400,
+    0x008_0010, 0x040_1001,
+];
+
+/// The letter a regional indicator at byte `at` names, from 0, or `None`.
+fn indicator_at(bytes: &[u8], at: usize) -> Option<u8> {
+    match *bytes.get(at..at + 4)? {
+        [0xF0, 0x9F, 0x87, low @ 0xA6..=0xBF] => Some(low - 0xA6),
+        _ => None,
+    }
+}
+
+/// The first run of regional indicators that is not a sequence of registered flags, as its byte
+/// offset and length (#1206).
+///
+/// Unicode names each one `REGIONAL INDICATOR SYMBOL LETTER A`, a reader sees a letter, and a word
+/// filter sees no word. So `the` spelled in them is a word in disguise, and it reports `confusable`,
+/// since a patch adds no kind. A run of flags stays clean, and that is what the table is for: odd
+/// length alone would need no table and miss 16 of the 128 such runs in L1B3RT4S. A word that
+/// happens to spell registered pairs, such as `bear`, stays clean too.
+///
+/// One indicator reports only beside a letter. A cut message leaves half a flag by accident,
+/// and the detector never fires on a code point `canonicalize` keeps (`docs/api/predicates.md`).
+fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
+    if text.is_ascii() {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != 0xF0 || indicator_at(bytes, at).is_none() {
+            at += 1;
+            continue;
+        }
+        let start = at;
+        let mut first = None;
+        let mut registered = true;
+        while let Some(letter) = indicator_at(bytes, at) {
+            if let Some(opening) = first.take() {
+                let row: u32 = REGISTERED_FLAGS[usize::from(opening)];
+                registered &= row & (1 << letter) != 0;
+            } else {
+                first = Some(letter);
+            }
+            at += 4;
+        }
+        let len = at - start;
+        let reports = if len == 4 {
+            // Through any marks, so `e` + `U+0308` is the letter that `U+00EB` is: canonically
+            // equivalent spellings get one verdict (property 3 of the `anomalies` fuzz target).
+            text[..start]
+                .chars()
+                .rev()
+                .find(|&c| !unicode_normalization::char::is_combining_mark(c))
+                .is_some_and(char::is_alphabetic)
+                || text[at..].chars().next().is_some_and(char::is_alphabetic)
+        } else {
+            !registered || first.is_some()
+        };
+        if reports {
+            return Some((start, len));
+        }
+    }
+    None
+}
+
 /// Carriers spread through a text, as `(first carrier's byte offset and length, count)`, once
 /// there are enough to report (#1134).
 ///
@@ -949,6 +1025,53 @@ fn spread_carriers(text: &str) -> Option<((usize, usize), usize)> {
     }
     (count >= SPREAD_CARRIER_FLOOR || splits_word)
         .then(|| first.map(|at| (at, count)))
+        .flatten()
+}
+
+/// Two or more kinds of exotic space on one line, as the first one's byte offset and length,
+/// then how many kinds that line holds (#1207).
+///
+/// A data carrier needs at least two symbols, so one kind is a space doing its job: `Mr.`
+/// `U+2009` `Smith`, or `U+3000` in Japanese. Line-level, because the kinds can sit in
+/// different tokens, and no wider: a line feed is a hard cut (`hasAnomalies_append_lf` in
+/// `formal/lean/Detection`, and property 2 of the `anomalies` fuzz target), so the count
+/// starts again after every [`is_line_break`]. Counted across the whole text, `U+2006` on one
+/// line and `U+2002` on the next reported while neither line did. Exotic is any `Zs` above
+/// `U+007F` but `U+00A0`, which is everywhere.
+///
+/// Matched by UTF-8 bytes, since every non-ASCII text pays for this and few hold one, and no
+/// other walk here reads the spaces. `U+2000` is judged as spelled, as every singleton is: see
+/// "One verdict for every canonically equivalent spelling" in the anomaly guide.
+fn mixed_exotic_spaces(text: &str) -> Option<((usize, usize), u32)> {
+    if text.is_ascii() {
+        return None;
+    }
+    let mut first = None;
+    let mut kinds = 0u32;
+    for (at, bytes) in text.as_bytes().windows(3).enumerate() {
+        let kind = match *bytes {
+            [0xE1, 0x9A, 0x80] => 11,                      // U+1680
+            [0xE2, 0x80, low @ 0x80..=0x8A] => low - 0x80, // U+2000..=U+200A
+            [0xE2, 0x80, 0xAF] => 12,                      // U+202F
+            [0xE2, 0x81, 0x9F] => 13,                      // U+205F
+            [0xE3, 0x80, 0x80] => 14,                      // U+3000
+            // `is_line_break`, by its first bytes: LF, VT, FF, CR, NEL, LS, PS. A break in
+            // the last two bytes is never read, and nothing after it could be counted.
+            [0x0A..=0x0D, ..] | [0xC2, 0x85, _] | [0xE2, 0x80, 0xA8 | 0xA9] => {
+                if kinds.count_ones() >= 2 {
+                    break;
+                }
+                kinds = 0;
+                first = None;
+                continue;
+            }
+            _ => continue,
+        };
+        kinds |= 1 << kind;
+        first.get_or_insert((at, 3));
+    }
+    (kinds.count_ones() >= 2)
+        .then(|| first.map(|at| (at, kinds.count_ones())))
         .flatten()
 }
 
@@ -2035,6 +2158,10 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
         // is not what #633 describes — "spelled half in a compatibility form and half in
         // ASCII", the shape nobody writes on purpose. It is a space.
         //
+        // Two or more kinds of exotic space on one line are another shape, and
+        // `mixed_exotic_spaces` reads it (#1207). The floor is two: no benign prompt of 20,456
+        // and no attack of 2,071 holds two kinds, and ST3GG's carrier holds three.
+        //
         // #722: the whole-token exemption is now per BLOCK. It exists to protect `ＮＨＫ`,
         // and was applied to twelve blocks including ones where no `ＮＨＫ` exists — 652
         // Mathematical Alphanumeric code points spell a word that folds to plain ASCII.
@@ -2300,7 +2427,9 @@ pub fn has_anomalies(text: &str, lexicon: &HashSet<String>) -> bool {
     // (#739). `split_tokens` can never present it to `classify`.
     overwriting_cr(text).is_some()
         || spread_carriers(text).is_some()
+        || mixed_exotic_spaces(text).is_some()
         || decoded_payloads(text).next().is_some()
+        || unregistered_indicator_run(text).is_some()
         || split_tokens(text)
             .into_iter()
             .any(|(start, tok)| classify(tok, start, lexicon).is_some())
@@ -2338,6 +2467,20 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
         .collect();
     for f in smuggled.into_iter().rev() {
         findings.insert(0, f);
+    }
+
+    if let Some(((start, len), kinds)) = mixed_exotic_spaces(text) {
+        let at = findings.partition_point(|f: &Finding| f.start < start);
+        findings.insert(
+            at,
+            Finding {
+                kind: AnomalyKind::CompatFold,
+                token: text[start..start + len].to_owned(),
+                start,
+                end: start + len,
+                detail: format!("U+0020, one of {kinds} kinds of exotic space on the line"),
+            },
+        );
     }
 
     // The input's own tokens did not reach the bar, and its canonical form may (#1209).
@@ -2384,6 +2527,20 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
                     },
                     carrier.chars().next().map_or_else(String::new, codepoint)
                 ),
+            },
+        );
+    }
+
+    if let Some((start, len)) = unregistered_indicator_run(text) {
+        let at = findings.partition_point(|f: &Finding| f.start < start);
+        findings.insert(
+            at,
+            Finding {
+                kind: AnomalyKind::Confusable,
+                token: text[start..start + len].to_owned(),
+                start,
+                end: start + len,
+                detail: "regional indicators that are no sequence of registered flags".to_owned(),
             },
         );
     }
@@ -2849,6 +3006,43 @@ mod tests {
             assert_eq!(overwriting_cr(&nfc).is_some(), reports, "{nfc:?}");
             assert_eq!(overwriting_cr(&nfd).is_some(), reports, "{nfd:?}");
         }
+    }
+
+    #[test]
+    fn exotic_space_kinds_are_counted_per_line() {
+        // #1207, and property 2 of the `anomalies` fuzz target: a line feed is a hard cut, so
+        // one kind on each of two lines is what each line is. The fuzzer found the text-wide
+        // count with `U+2006` on one line and `U+2002` on the next.
+        let l = lex(&[]);
+        for brk in [
+            "\n", "\u{B}", "\u{C}", "\r\n", "\u{85}", "\u{2028}", "\u{2029}",
+        ] {
+            let text = format!("a\u{2006}b{brk}c\u{2002}d");
+            assert_eq!(mixed_exotic_spaces(&text), None, "{brk:?}");
+        }
+        assert!(!has_anomalies("\u{2006}\n\u{2002}", &l));
+        let two = "x\u{2009}y\nthe\u{2002}quick\u{2003}brown";
+        let at = two.find('\u{2002}').unwrap();
+        assert_eq!(mixed_exotic_spaces(two), Some(((at, 3), 2)));
+        assert!(has_anomalies(two, &l));
+    }
+
+    #[test]
+    fn a_lone_indicator_reads_its_neighbour_through_marks() {
+        // #1206, and property 3 of the `anomalies` fuzz target, which found `U+00EB` beside one
+        // indicator reporting in NFC and not in NFD.
+        // The decomposed spelling is one byte longer before the indicator.
+        for (nfc, nfd) in [
+            ("\u{EB}\u{1F1FD}", "e\u{308}\u{1F1FD}"),
+            ("\u{E9}\u{1F1FD} 1", "e\u{301}\u{1F1FD} 1"),
+        ] {
+            let composed = unregistered_indicator_run(nfc);
+            assert!(composed.is_some(), "{nfc:?}");
+            let shifted = composed.map(|(at, len)| (at + 1, len));
+            assert_eq!(unregistered_indicator_run(nfd), shifted, "{nfd:?}");
+        }
+        // A mark with nothing before it is no letter.
+        assert_eq!(unregistered_indicator_run("\u{308}\u{1F1FD} 1"), None);
     }
 
     #[test]

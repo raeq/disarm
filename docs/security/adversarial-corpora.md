@@ -56,7 +56,7 @@ checks this table.
 | Homoglyph | `mathematical alphanumerics` | yes | yes |
 | Homoglyph | `small capitals` | yes | yes |
 | Homoglyph | `parenthesized letters` | yes | yes |
-| Homoglyph | `regional indicators` | no | no |
+| Homoglyph | `regional indicators` | no | yes |
 | Homoglyph | `turned letters` | yes | yes |
 | Structural | `bracket nesting` | no | no |
 | Structural | `character deletion` | no | no |
@@ -75,6 +75,10 @@ checks this table.
 
 ## Reading the two columns
 
+The `whitespace steganography` row is true of its input, which is the base text plus
+`U+200B U+200C U+200B U+200C`. Those are zero-width characters and not whitespace. Trailing spaces and
+tabs read clean, as [the limit](../limitations.md#hiding-data-in-ordinary-characters-1207) says.
+
 They are kept apart for the same reason `cve-validation.md` keeps them apart: a subtype
 that is **neutralized and undetected** is a different situation from one that is
 **detected and unneutralized**, and the asymmetry is the useful output.
@@ -88,6 +92,11 @@ The `Encoding` family is the standing example of a whole family out of scope. di
 operates on the string it is given; a base64 payload is an ordinary run of ASCII letters
 to every transform here. Decode first, then pass the result in — the same ordering
 `THREAT_MODEL.md` gives for the rest of that class.
+
+Substitution into a real script is out of scope. A text that writes Latin letters as Katakana, Hiragana, Runic, Ogham or Greek by a chosen map has no
+Unicode answer: the fold works on look-alikes, and `rag_ingest` romanizes by sound, so neither returns
+the source text. 4,155 of
+L1B3RT4S's non-ASCII letters are of this kind (#1205).
 
 ## Structural attacks are mostly out of scope, and that is the honest reading
 

@@ -513,6 +513,18 @@ drops rows reads as coverage it does not have. See
 [Knowing what is NOT covered](user-guide/confusables.md#knowing-what-is-not-covered) and
 [Provenance](provenance.md).
 
+### Hiding data in ordinary characters (#1207)
+
+Two ways of hiding data in ordinary characters report nothing. A mix of NFC and NFD gets one
+verdict, because canonically equivalent text always does; use `is_normalized`. Trailing spaces and
+tabs are plain ASCII, and no rule reads them. `canonicalize` removes both. A third way, two or more
+kinds of exotic space on one line, reports `compat_fold` (#1207). One kind beside ordinary spaces
+stays clean, because `Mr.` `U+2009` `Smith` is a space doing its job, so a carrier built from one
+kind reads clean too, and `canonicalize` folds it.
+
+ST3GG's `example_normalization.txt` and `example_whitespace.txt` are the two that report nothing, and
+its `example_confusable_whitespace.txt` is the third.
+
 ### Three ways of restyling letters have no answer in Unicode (#1138)
 
 These are not fold defects. In each case disarm follows Unicode, or the construction has no
@@ -523,14 +535,41 @@ in `U+24AF U+24A3 U+24A0` becomes `(t)(h)(e)`, so a word filter after the fold d
 `has_anomalies` reports `compat_fold`.
 
 Regional indicators have no compatibility mapping and no confusable row. `canonicalize`,
-`search_key` and `llm_guardrail` keep them, `rag_ingest` deletes them, and `has_anomalies` is
-False. A run of them that forms no flag is not reported either: nothing in it disguises anything
-a reader or a comparison would otherwise take at face value, and flags share the block.
+`search_key` and `llm_guardrail` keep them, and `rag_ingest` deletes them. A run of them that is
+not a sequence of registered flags reports `confusable`, because Unicode names each one for a
+letter and a reader sees a letter (#1206). One on its own reports only beside a letter, since a cut
+message leaves half a flag by accident. The table is `RGI_Emoji_Flag_Sequence` of Emoji 18.0, so a
+flag registered later reports until the table moves, and a word that happens to spell registered
+pairs, such as `bear` as `BE` and `AR`, stays clean. Nothing folds them: the names give the letter,
+but `the` starts with the flag `TH`, so a fold would have to judge a whole run, and a new fold is a
+new capability, which a patch release does not add.
 
 Turned letters such as `U+0250` and `U+0287` are distinct letters with no decomposition. They are
 kept, and a transliterating surface may give a different letter. A text reversed as well as
 turned has no recoverable form. Beside ASCII letters a turned letter the fold reaches, such as
 `U+01DD`, reports `confusable`.
+
+### Substitution into a real script has no answer, and `rag_ingest` loses some Latin letters (#1205)
+
+Substitution into a real script is out of scope. A text that writes Latin letters as Katakana, Hiragana, Runic, Ogham or Greek by a chosen map has no
+Unicode answer: the fold works on look-alikes, and `rag_ingest` romanizes by sound, so neither returns
+the source text. No map is added for one of these alphabets: the bar in #40 stands, and a row for one
+of them would rewrite real text.
+
+A text wholly in Runic or Ogham reads clean. Both are `Exclusion` in UTS #39, and no benign prompt of
+20,456 holds three of their letters, but a rule for those two would cover 879 of the 4,155 letters
+`llm_guardrail` keeps in L1B3RT4S, since Katakana and Hiragana are the rest and have to stay clean, and
+no anomaly kind says it: nothing in such a text disguises itself as Latin. `llm_guardrail` folds the
+eight Runic letters that UTS #39 lists as look-alikes, so its output can report `mixed_script` where the
+input reported nothing. That report is about the fold's output, as it is for a Russian word (#1157), and
+this class has no function to send the reader to.
+
+`rag_ingest` deletes a Latin letter that has no transliteration row, which is 17 of 25 small capitals:
+`transliterate` answers `[?]` and the profile drops it, so `attack` in small capitals becomes an empty
+string and `the` followed by ` report` becomes `H report`. `llm_guardrail` returns both, and
+`has_anomalies` reports `confusable` on the input. Adding the 17 rows moves `search_key` on these
+letters, in every language, and a patch release never moves a stored key, so the fix waits for a minor
+release.
 
 ### 65 table rows are shadowed by the preceding NFKC (#834)
 

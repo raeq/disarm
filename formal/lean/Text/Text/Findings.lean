@@ -84,6 +84,27 @@ theorem w1 : gw false [numberSign, letterA] = 0 ∧ gw false [letterA] = 1 ∧
 theorem w2 : gw false [letterA, vs15] = gw false [letterA] ∧
     gw false [letterA, vs16] = 2 := by decide
 
+/-- W1 and W2 are fixed in the library, which `gwNow` models. -/
+theorem w1_w2_now :
+    gwNow false [numberSign, letterA] [numberSign, letterA] = 1 ∧
+    gwNow false [letterA, vs16] [letterA, vs16] = 1 := by decide
+
+/-- `U+0CBF KANNADA VOWEL SIGN I` and `U+0CD5 KANNADA LENGTH MARK` take no cell in the width
+table. `U+0CC0`, their composition, takes one. -/
+def signI : Sc := w false 0
+def lengthMark : Sc := w false 0
+def signII : Sc := w false 1
+def acuteSc : Sc := w false 0
+
+/-- **#1259**: measured by its first scalar, `U+0CC0` takes a column and its NFD spelling
+none. The library now measures a cluster led by a scalar of no width composed, so both take
+one. A cluster whose composed spelling still starts with a mark, as `U+0301` + `U+0CBF` +
+`U+0CD5` does, stays 0. -/
+theorem vowel_sign_spellings :
+    gw false [signI, lengthMark] = 0 ∧ gw false [signII] = 1 ∧
+    gwNow false [signI, lengthMark] [signII] = 1 ∧ gwNow false [signII] [signII] = 1 ∧
+    gwNow false [acuteSc, signI, lengthMark] [acuteSc, signII] = 0 := by decide
+
 end W
 
 open Text.Whitespace in

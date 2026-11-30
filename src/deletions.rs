@@ -105,10 +105,11 @@ pub(crate) const fn next_tab_stop(column: usize) -> usize {
 /// and the resolver both measure with this, so the spaces the CR rule counts as blanking a
 /// line are the spaces after which the resolved line draws nothing.
 ///
-/// Composed, because `crate::width` measures a cluster by its first scalar and the spelling
-/// would otherwise decide. `U+0CC0` takes a column, and its NFD spelling starts with a sign
-/// of no width, so measured as spelled the two spellings got different verdicts from the CR
-/// rule (#1254) and different output from the resolver. A conjoining Hangul vowel or final
+/// Composed, because the spelling must not decide. `U+0CC0` takes a column, and its NFD
+/// spelling starts with a sign of no width, so measured as spelled the two spellings got
+/// different verdicts from the CR rule (#1254) and different output from the resolver. Since
+/// #1259 `crate::width` composes such a cluster itself; this composes every cluster, as it did
+/// before, so the columns are the measure of the composed line. A conjoining Hangul vowel or final
 /// is part of its syllable's cluster, so the NFC and NFD spellings of a syllable are one
 /// glyph of two columns either way, which #1245 needed a special case for when a cell was a
 /// character.

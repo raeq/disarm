@@ -11,6 +11,8 @@ import Text.Width
 * `gwFixed_spacing` — under the proposed fix, a cluster whose first scalar after its
   zero-width `Prepend` prefix takes a cell measures at least 1. The current code fails
   this (`Findings.lean`, `w1_*`).
+* `gwNow_le_two` — the library as it is now (`gwNow`, #1259) also measures every argument
+  at most 2, whatever its composed spelling.
 -/
 
 namespace Text.Width
@@ -115,6 +117,34 @@ theorem gwFixed_spacing (amb : Bool) (pre : List Sc) (b : Sc) (rest : List Sc)
   unfold gwFixed
   rw [dropZeroPrep_append pre b rest hpre hc]
   exact gw_pos_of_spacing_head amb b rest hb
+
+theorem measureNow_le_two (amb : Bool) (b : Sc) (rest : List Sc) :
+    measureNow amb b rest ≤ 2 := by
+  unfold measureNow
+  simp only
+  split
+  · split
+    · omega
+    · exact resolve_le_two _ _
+  · split
+    · omega
+    · exact resolve_le_two _ _
+
+theorem gwNow_le_two (amb : Bool) (cl nfc : List Sc) : gwNow amb cl nfc ≤ 2 := by
+  unfold gwNow
+  split
+  · omega
+  · split
+    · split <;> omega
+    · split
+      · split
+        · omega
+        · split
+          · omega
+          · split
+            · omega
+            · exact measureNow_le_two _ _ _
+      · exact measureNow_le_two _ _ _
 
 /-- The fix changes nothing for an argument that does not open with a zero-width `Prepend`. -/
 theorem gwFixed_eq (amb : Bool) (b : Sc) (rest : List Sc) (h : (b.prep && b.cls == 0) = false) :

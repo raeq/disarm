@@ -101,7 +101,10 @@ def terminal_width(text: str, *, ambiguous_wide: bool = False) -> int:
     are 0 — including tab (U+0009) and other C0/C1 control characters, which each
     contribute **0 columns** (they are not expanded to tab stops). A zero-width
     character that opens a cluster does not hide the one it attaches to:
-    ``"\\u0600" + "1"`` is one cluster and 1 column. Newlines are
+    ``"\\u0600" + "1"`` is one cluster and 1 column. In the default mode a
+    character and its NFC and NFD spellings measure the same; with
+    ``ambiguous_wide=True`` they can differ, as the terminal it models draws them
+    (``docs/limitations.md``). Newlines are
     not modelled either; layout that depends on tab stops or wrapping is the
     caller's responsibility.
 
@@ -132,7 +135,11 @@ def grapheme_width(cluster: str, *, ambiguous_wide: bool = False) -> int:
     scalar, after any zero-width ``Grapheme_Cluster_Break=Prepend`` prefix such as
     ``U+0600 ARABIC NUMBER SIGN``, which UAX #29 attaches to the character after it.
     It is 0 for a combining/zero-width base, 2 for a wide or emoji-presentation
-    base, otherwise 1. Trailing scalars are then inspected for presentation
+    base, otherwise 1. A cluster whose base is zero-width is measured composed
+    (NFC) instead: U+0CBF + U+0CD5, the NFD spelling of U+0CC0 KANNADA VOWEL
+    SIGN II, is 1 column, as U+0CC0 is. It stays 0 when the composed cluster still
+    starts with a zero-width scalar, as a lone combining mark does. Trailing
+    scalars are then inspected for presentation
     selectors that adjust this — a variation selector U+FE0F on an emoji base (or a
     keycap ``U+20E3`` on a ``0``–``9``/``#``/``*`` base) forces emoji
     presentation (width 2), and U+FE0E forces text presentation (width 1 for an

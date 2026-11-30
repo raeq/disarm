@@ -6,6 +6,11 @@
 //! Width; emoji-presented clusters are 2 cells as a whole. This measures cells,
 //! not pixels or font metrics; it does not expand tabs or model line wrapping.
 //!
+//! A cluster is measured by its base, and a cluster whose base takes no cell is measured
+//! composed (#1259), so in the default mode a character and its NFC and NFD spellings
+//! measure the same. Under `ambiguous_wide` they can differ, as a legacy CJK terminal draws
+//! them; `under_ambiguous_wide_only_ambiguous_letters_split` holds the count.
+//!
 //! See the axioms A0–A8 and invariants I_w1–I_w5 in #224. Width data is generated
 //! at build time from the pinned UCD (`scripts/gen_width_data.py`).
 //!
@@ -18,6 +23,8 @@
 #![allow(clippy::unreadable_literal)]
 
 use std::cmp::Ordering;
+
+use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 use crate::grapheme::clusters;
 
@@ -117,7 +124,7 @@ pub(crate) fn grapheme_width_opts(cluster: &str, ambiguous_wide: bool) -> usize 
     // cluster (e.g. a lone combining mark, ZWJ, or variation selector): width 0 (I_w5).
     // Handling this first also stops a lone VS16/keycap from triggering the emoji branch.
     if base_class == 0 && !base_emoji {
-        return 0;
+        return mark_led_width(base, rest.as_str(), ambiguous_wide);
     }
 
     // A6: detect emoji presentation. VS15 forces text presentation (width by base).
@@ -157,6 +164,41 @@ pub(crate) fn grapheme_width_opts(cluster: &str, ambiguous_wide: bool) -> usize 
     // Non-emoji: the base scalar determines the cell width; combining /
     // default-ignorable scalars in the cluster contribute 0.
     resolve(base_class, ambiguous_wide)
+}
+
+/// The width of a cluster whose base takes no cell and is not an emoji: `base` followed by
+/// `rest`, any zero-width `Prepend` before them already skipped.
+///
+/// The cluster is measured composed (#1259). Eight vowel signs, `U+0CC0` and `U+1B3B` among
+/// them, take a column and decompose to a sign of no width followed by another, so measured
+/// by its first scalar the NFD spelling took none. Composing gives every scalar and its NFD
+/// spelling one width in the default mode.
+///
+/// Only a cluster led by a scalar of no width is composed. Composing every cluster would also
+/// merge the spellings `ambiguous_wide` keeps apart on purpose: a legacy CJK terminal draws
+/// `U+00E0` in two columns and `a` + `U+0300` in one.
+///
+/// Zero when the composed cluster still starts with a scalar of no width, as a lone mark, or
+/// `U+0301` + `U+0CBF` + `U+0CD5` does (I_w5). The composition is needed only for a cluster
+/// that is not already NFC, which ordinary text almost never holds here.
+fn mark_led_width(base: char, rest: &str, ambiguous_wide: bool) -> usize {
+    let lead = || std::iter::once(base).chain(rest.chars());
+    if rest.is_empty() || is_nfc_quick(lead()) == IsNormalized::Yes {
+        return 0;
+    }
+    let composed: String = lead().nfc().collect();
+    match composed.chars().next() {
+        // Its base takes a cell or is an emoji now, so the measurement does not come back
+        // here.
+        Some(first)
+            if width_class(first as u32) != 0
+                || crate::tables::is_emoji_presentation(first)
+                || is_regional_indicator(first) =>
+        {
+            grapheme_width_opts(&composed, ambiguous_wide)
+        }
+        _ => 0,
+    }
 }
 
 /// Total terminal column width of `text`, summed over grapheme clusters, with the
@@ -374,5 +416,99 @@ mod tests {
         assert_eq!(grapheme_width("\u{0301}"), 0);
         assert_eq!(grapheme_width("\u{200D}"), 0); // lone ZWJ: default-ignorable
         assert_eq!(grapheme_width("\u{FE0F}"), 0); // lone VS16
+    }
+
+    /// The eight vowel signs of #1259 decompose to a sign of no width followed by another.
+    const SPLIT_VOWEL_SIGNS: [u32; 8] = [
+        0x0CC0, 0x0CC7, 0x0CC8, 0x0CCA, 0x0CCB, 0x1B3B, 0x1B3D, 0x1B43,
+    ];
+
+    /// #1259: measured by its first scalar, each of these took a column composed and none
+    /// decomposed. A cluster led by a scalar of no width is measured composed.
+    #[test]
+    fn a_vowel_sign_measures_one_column_in_every_spelling() {
+        use unicode_normalization::UnicodeNormalization;
+        for cp in SPLIT_VOWEL_SIGNS {
+            let nfc = char::from_u32(cp).unwrap().to_string();
+            let nfd: String = nfc.nfd().collect();
+            assert_ne!(nfd, nfc, "U+{cp:04X} has an NFD spelling");
+            for amb in [false, true] {
+                assert_eq!(terminal_width_opts(&nfc, amb), 1, "U+{cp:04X}");
+                assert_eq!(terminal_width_opts(&nfd, amb), 1, "U+{cp:04X} NFD");
+            }
+        }
+        // The intermediate spellings: U+0CCA + U+0CD5 is canonically U+0CCB, and
+        // U+0CC6 + U+0CD5 + U+0CC2 composes to U+0CC7 + U+0CC2.
+        for s in [
+            "\u{0CCA}\u{0CD5}",
+            "\u{0CC6}\u{0CD5}\u{0CC2}",
+            "\u{0CC7}\u{0CC2}",
+        ] {
+            assert_eq!(grapheme_width(s), 1, "{s:?}");
+            assert_eq!(terminal_width(s), 1, "{s:?}");
+        }
+        // A zero-width `Prepend` before the decomposed sign: W1 skips it, then the rest
+        // is composed.
+        assert_eq!(terminal_width("\u{0600}\u{0CBF}\u{0CD5}"), 1);
+        assert_eq!(terminal_width("\u{0600}\u{0CC0}"), 1);
+        // Composed, this cluster still starts with a mark, so it draws nothing either way.
+        assert_eq!(terminal_width("\u{0301}\u{0CBF}\u{0CD5}"), 0);
+        assert_eq!(terminal_width("\u{0301}\u{0CC0}"), 0);
+        // A mark-led cluster with nothing to compose is unchanged (I_w5).
+        assert_eq!(terminal_width("\u{0941}\u{093E}"), 0);
+    }
+
+    /// #1259, over every scalar: in the default mode a scalar, its NFC spelling and its NFD
+    /// spelling measure the same.
+    #[test]
+    fn every_scalar_measures_as_its_canonical_spellings() {
+        use unicode_normalization::UnicodeNormalization;
+        let mut split = Vec::new();
+        for c in '\0'..=char::MAX {
+            let s = c.to_string();
+            let nfd: String = s.nfd().collect();
+            let nfc: String = s.nfc().collect();
+            if nfd == s && nfc == s {
+                continue;
+            }
+            let w = terminal_width(&s);
+            if terminal_width(&nfd) != w || terminal_width(&nfc) != w {
+                split.push(format!("U+{:04X}", c as u32));
+            }
+        }
+        assert_eq!(split, Vec::<String>::new());
+    }
+
+    /// With `ambiguous_wide`, a composed letter can be East Asian Ambiguous where its
+    /// decomposition starts with a narrow base: `U+00E0` is two columns in a legacy CJK
+    /// terminal and `a` + `U+0300` one. That split is what the terminal draws, so #1259
+    /// composes only a cluster led by a scalar of no width, and these stay split. Each one
+    /// is an Ambiguous scalar against a spelling that does not start with one, and
+    /// `docs/limitations.md` states the count.
+    #[test]
+    fn under_ambiguous_wide_only_ambiguous_letters_split() {
+        use unicode_normalization::UnicodeNormalization;
+        let mut split = 0;
+        for c in '\0'..=char::MAX {
+            let s = c.to_string();
+            let nfd: String = s.nfd().collect();
+            if nfd == s {
+                continue;
+            }
+            let (composed, decomposed) = (
+                terminal_width_opts(&s, true),
+                terminal_width_opts(&nfd, true),
+            );
+            if composed != decomposed {
+                split += 1;
+                let first = |t: &str| width_class(t.chars().next().unwrap() as u32);
+                assert!(
+                    first(&s) == 3 || first(&nfd) == 3,
+                    "U+{:04X}: {composed} composed, {decomposed} decomposed",
+                    c as u32
+                );
+            }
+        }
+        assert_eq!(split, 341, "update docs/limitations.md with the new count");
     }
 }

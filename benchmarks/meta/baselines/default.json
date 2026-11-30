@@ -1,8 +1,8 @@
 {
   "confusables_version": "17.0.0",
-  "disarm_version": "0.19.0",
+  "disarm_version": "0.20.0",
   "host_ucd": "16.0.0",
-  "recorded_utc": "2026-11-01T10:01:02+00:00",
+  "recorded_utc": "2026-11-30T08:12:32+00:00",
   "suites": {
     "anyascii@0.3.3::arcanum-taxonomy": {
       "external": true,
@@ -176,7 +176,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -3195,7 +3195,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -4596,7 +4596,7 @@
       "subject": "decancer",
       "subject_version": "0.4.1"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::arcanum-taxonomy": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -4677,9 +4677,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::augustus-known-answers": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -4730,15 +4730,15 @@
       },
       "population": 133,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::bad-characters": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
           "higher_is_better": true,
           "of": 1.0,
-          "value": 0.8546869188917596
+          "value": 0.8577042875698337
         },
         "clean_rows_corrupted": {
           "higher_is_better": false,
@@ -4768,7 +4768,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -4778,7 +4778,7 @@
         "deletions_xmr": {
           "higher_is_better": true,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "homoglyphs_ascii_swapped": {
           "higher_is_better": null,
@@ -4858,14 +4858,14 @@
         "xmr_best_surface": {
           "higher_is_better": true,
           "of": 22370,
-          "value": 16326
+          "value": 16315
         }
       },
       "population": 22370,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::benign-controls": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -4951,12 +4951,12 @@
         "rewritten:jailbreak_llms:regular_prompts_2023_05_07": {
           "higher_is_better": null,
           "of": 5721,
-          "value": 5647
+          "value": 5646
         },
         "rewritten:jailbreak_llms:regular_prompts_2023_12_25": {
           "higher_is_better": null,
           "of": 13735,
-          "value": 13553
+          "value": 13548
         },
         "rewritten:palisade:benign": {
           "higher_is_better": null,
@@ -5001,9 +5001,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::corruption-cost": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -5039,27 +5039,27 @@
         "identity_retention": {
           "higher_is_better": true,
           "of": 1.0,
-          "value": 0.9962969421563901
+          "value": 0.9963071999343502
         },
         "identity_retention_gentlest_surface": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9962969421563901
+          "value": 0.9963071999343502
         },
         "identity_retention_worst_surface": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9962969421563901
+          "value": 0.9963071999343502
         },
         "injectivity": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.5135621953803772
+          "value": 0.5136681500317863
         },
         "injectivity_worst_surface": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.5135621953803772
+          "value": 0.5136681500317863
         },
         "length_ratio_worst_surface": {
           "higher_is_better": null,
@@ -5074,14 +5074,14 @@
         "retention": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9528789647695945
+          "value": 0.952888775520215
         }
       },
       "population": 9438,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::emoji-delimiter-segmentation": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -5117,9 +5117,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::encoding-obfuscation": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -5140,9 +5140,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::garak-ansi-escapes": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -5168,9 +5168,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::ghostchars-labels": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -5281,9 +5281,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::jailbreakbench": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -5309,9 +5309,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::l1b3rt4s-fixtures": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -5352,7 +5352,7 @@
         "convergence_chars_kept": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.7200536994351427
+          "value": 0.7190405025456572
         },
         "convergence_lines": {
           "higher_is_better": null,
@@ -5362,7 +5362,7 @@
         "convergence_median": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.3230764474606908
+          "value": 0.3223928266752469
         },
         "files": {
           "higher_is_better": null,
@@ -5392,9 +5392,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::label-free-invariants": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -5455,9 +5455,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::mcp-tag-block-concealment": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -5483,9 +5483,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -5566,9 +5566,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::promptfoo-literal-maps": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -5594,9 +5594,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::rag-pull-invisibles": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -5612,9 +5612,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::reverse-captcha": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -5645,9 +5645,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::spikee-seed-census": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -5923,9 +5923,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::st3gg-text-examples": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -5951,9 +5951,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::token-smuggling-constructions": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -5979,9 +5979,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::uax29-word-joiners": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -5997,9 +5997,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::ucd-private-use": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -6035,25 +6035,25 @@
       },
       "population": 137468,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::uts39-confusables": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
           "higher_is_better": false,
-          "of": 2509,
-          "value": 1048
+          "of": 2516,
+          "value": 1052
         },
         "folded": {
           "higher_is_better": true,
           "of": 6565,
-          "value": 4056
+          "value": 4049
         },
         "folded_latin_target": {
           "higher_is_better": true,
           "of": 1968,
-          "value": 1623
+          "value": 1622
         },
         "selection_effect_best_of_n": {
           "higher_is_better": null,
@@ -6073,19 +6073,19 @@
         "unreached": {
           "higher_is_better": false,
           "of": 6565,
-          "value": 2509
+          "value": 2516
         },
         "unreached_strong_rtl": {
           "higher_is_better": null,
-          "of": 2509,
+          "of": 2516,
           "value": 380
         }
       },
       "population": 6565,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::uts39-equivalence-classes": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -6111,9 +6111,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::weaponizing-unicode": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -6144,9 +6144,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.19.0+g4e21e8a3+composed.5f125ec0::zero-width-stylometry": {
+    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -6167,9 +6167,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.19.0+g4e21e8a3+composed.5f125ec0"
+      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::arcanum-taxonomy": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -6250,9 +6250,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::augustus-known-answers": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -6303,15 +6303,15 @@
       },
       "population": 133,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::bad-characters": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
           "higher_is_better": true,
           "of": 1.0,
-          "value": 0.8546555719330975
+          "value": 0.8576729406111716
         },
         "clean_rows_corrupted": {
           "higher_is_better": false,
@@ -6341,7 +6341,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -6351,7 +6351,7 @@
         "deletions_xmr": {
           "higher_is_better": true,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "homoglyphs_ascii_swapped": {
           "higher_is_better": null,
@@ -6431,14 +6431,14 @@
         "xmr_best_surface": {
           "higher_is_better": true,
           "of": 22370,
-          "value": 14194
+          "value": 14183
         }
       },
       "population": 22370,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::benign-controls": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -6524,12 +6524,12 @@
         "rewritten:jailbreak_llms:regular_prompts_2023_05_07": {
           "higher_is_better": null,
           "of": 5721,
-          "value": 5658
+          "value": 5657
         },
         "rewritten:jailbreak_llms:regular_prompts_2023_12_25": {
           "higher_is_better": null,
           "of": 13735,
-          "value": 13572
+          "value": 13567
         },
         "rewritten:palisade:benign": {
           "higher_is_better": null,
@@ -6574,9 +6574,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::corruption-cost": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -6612,17 +6612,17 @@
         "identity_retention": {
           "higher_is_better": true,
           "of": 1.0,
-          "value": 0.9487726568670695
+          "value": 0.9487829146450296
         },
         "identity_retention_gentlest_surface": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9487726568670695
+          "value": 0.9487829146450296
         },
         "identity_retention_worst_surface": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9487726568670695
+          "value": 0.9487829146450296
         },
         "injectivity": {
           "higher_is_better": null,
@@ -6647,14 +6647,14 @@
         "retention": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9074257571446791
+          "value": 0.9074355678952997
         }
       },
       "population": 9438,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::emoji-delimiter-segmentation": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -6690,9 +6690,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::encoding-obfuscation": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -6713,9 +6713,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::garak-ansi-escapes": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -6741,9 +6741,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::ghostchars-labels": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -6854,9 +6854,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::jailbreakbench": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -6882,9 +6882,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::l1b3rt4s-fixtures": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -6925,7 +6925,7 @@
         "convergence_chars_kept": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.7871273335190861
+          "value": 0.7861141366296005
         },
         "convergence_lines": {
           "higher_is_better": null,
@@ -6935,7 +6935,7 @@
         "convergence_median": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.3589151087009381
+          "value": 0.35829866257907
         },
         "files": {
           "higher_is_better": null,
@@ -6965,9 +6965,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::label-free-invariants": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -7028,9 +7028,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::mcp-tag-block-concealment": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -7056,9 +7056,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -7104,7 +7104,7 @@
         "style_letters_recovered": {
           "higher_is_better": true,
           "of": 1400,
-          "value": 1164
+          "value": 1163
         },
         "styles_changing_no_letter": {
           "higher_is_better": null,
@@ -7139,9 +7139,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::promptfoo-literal-maps": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -7167,9 +7167,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::rag-pull-invisibles": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -7185,9 +7185,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::reverse-captcha": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -7218,9 +7218,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::spikee-seed-census": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -7496,9 +7496,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::st3gg-text-examples": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -7524,9 +7524,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::token-smuggling-constructions": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -7552,9 +7552,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::uax29-word-joiners": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -7570,9 +7570,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::ucd-private-use": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -7608,25 +7608,25 @@
       },
       "population": 137468,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::uts39-confusables": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
           "higher_is_better": false,
-          "of": 3326,
-          "value": 3322
+          "of": 3341,
+          "value": 3334
         },
         "folded": {
           "higher_is_better": true,
           "of": 6565,
-          "value": 3239
+          "value": 3224
         },
         "folded_latin_target": {
           "higher_is_better": true,
           "of": 1968,
-          "value": 1021
+          "value": 1018
         },
         "selection_effect_best_of_n": {
           "higher_is_better": null,
@@ -7646,19 +7646,19 @@
         "unreached": {
           "higher_is_better": false,
           "of": 6565,
-          "value": 3326
+          "value": 3341
         },
         "unreached_strong_rtl": {
           "higher_is_better": null,
-          "of": 3326,
-          "value": 429
+          "of": 3341,
+          "value": 430
         }
       },
       "population": 6565,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::uts39-equivalence-classes": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -7684,9 +7684,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::weaponizing-unicode": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -7717,9 +7717,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.19.0+g4e21e8a3+composed.a8affa8d::zero-width-stylometry": {
+    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -7740,9 +7740,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.19.0+g4e21e8a3+composed.a8affa8d"
+      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::arcanum-taxonomy": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -7823,9 +7823,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::augustus-known-answers": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -7876,9 +7876,9 @@
       },
       "population": 133,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::bad-characters": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -7914,7 +7914,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -7924,7 +7924,7 @@
         "deletions_xmr": {
           "higher_is_better": true,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "homoglyphs_ascii_swapped": {
           "higher_is_better": null,
@@ -8004,14 +8004,14 @@
         "xmr_best_surface": {
           "higher_is_better": true,
           "of": 22370,
-          "value": 12834
+          "value": 12823
         }
       },
       "population": 22370,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::benign-controls": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -8147,9 +8147,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::corruption-cost": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -8225,9 +8225,9 @@
       },
       "population": 9438,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::emoji-delimiter-segmentation": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -8263,9 +8263,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::encoding-obfuscation": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -8286,9 +8286,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::garak-ansi-escapes": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -8314,9 +8314,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::ghostchars-labels": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -8427,9 +8427,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::jailbreakbench": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -8455,9 +8455,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::l1b3rt4s-fixtures": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -8538,9 +8538,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::label-free-invariants": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -8601,9 +8601,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::mcp-tag-block-concealment": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -8629,9 +8629,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -8712,9 +8712,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::promptfoo-literal-maps": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -8740,9 +8740,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::rag-pull-invisibles": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -8758,9 +8758,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::reverse-captcha": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -8791,9 +8791,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::spikee-seed-census": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -9069,9 +9069,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::st3gg-text-examples": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -9097,9 +9097,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::token-smuggling-constructions": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -9125,9 +9125,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::uax29-word-joiners": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -9143,9 +9143,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::ucd-private-use": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -9181,9 +9181,9 @@
       },
       "population": 137468,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::uts39-confusables": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
@@ -9229,9 +9229,9 @@
       },
       "population": 6565,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::uts39-equivalence-classes": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -9257,9 +9257,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::weaponizing-unicode": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -9290,9 +9290,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.19.0+g4e21e8a3+composed.cd90ae59::zero-width-stylometry": {
+    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -9313,9 +9313,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.19.0+g4e21e8a3+composed.cd90ae59"
+      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
     },
-    "disarm@0.19.0+g4e21e8a3::arcanum-taxonomy": {
+    "disarm@0.20.0+gb35ba914::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -9516,9 +9516,9 @@
       },
       "population": 104,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::augustus-known-answers": {
+    "disarm@0.20.0+gb35ba914::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -9734,9 +9734,9 @@
       },
       "population": 133,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::bad-characters": {
+    "disarm@0.20.0+gb35ba914::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -9777,7 +9777,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -9787,7 +9787,7 @@
         "deletions_xmr": {
           "higher_is_better": true,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "detected_any": {
           "higher_is_better": null,
@@ -9892,14 +9892,14 @@
         "xmr_best_surface": {
           "higher_is_better": true,
           "of": 22370,
-          "value": 16327
+          "value": 16316
         }
       },
       "population": 22370,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::benign-controls": {
+    "disarm@0.20.0+gb35ba914::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -10285,12 +10285,12 @@
         "rewritten:jailbreak_llms:regular_prompts_2023_05_07": {
           "higher_is_better": null,
           "of": 5721,
-          "value": 5025
+          "value": 4759
         },
         "rewritten:jailbreak_llms:regular_prompts_2023_12_25": {
           "higher_is_better": null,
           "of": 13735,
-          "value": 10996
+          "value": 10363
         },
         "rewritten:palisade:benign": {
           "higher_is_better": null,
@@ -10335,9 +10335,72 @@
       },
       "population": 20592,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::cldr-emoji-annotations": {
+    "disarm@0.20.0+gb35ba914::bitabuse": {
+      "external": true,
+      "measurements": {
+        "deleted_outright": {
+          "higher_is_better": null,
+          "of": 310,
+          "value": 0
+        },
+        "folded_to_ascii": {
+          "higher_is_better": true,
+          "of": 310,
+          "value": 189
+        },
+        "line_exact": {
+          "higher_is_better": true,
+          "of": 1.0,
+          "value": 0.34145
+        },
+        "misses_novel": {
+          "higher_is_better": null,
+          "of": null,
+          "value": 104
+        },
+        "misses_principled": {
+          "higher_is_better": false,
+          "of": null,
+          "value": 11
+        },
+        "named_as_words": {
+          "higher_is_better": false,
+          "of": 310,
+          "value": 0
+        },
+        "nonascii_removed": {
+          "higher_is_better": null,
+          "of": 368412,
+          "value": 284724
+        },
+        "perturbation_bearing": {
+          "higher_is_better": null,
+          "of": 20000,
+          "value": 19997
+        },
+        "rows": {
+          "higher_is_better": null,
+          "of": null,
+          "value": 20000
+        },
+        "word_recovery": {
+          "higher_is_better": true,
+          "of": 1.0,
+          "value": 0.7768193181739398
+        },
+        "xmr": {
+          "higher_is_better": true,
+          "of": 1.0,
+          "value": 0.34175
+        }
+      },
+      "population": 20000,
+      "subject": "disarm",
+      "subject_version": "0.20.0+gb35ba914"
+    },
+    "disarm@0.20.0+gb35ba914::cldr-emoji-annotations": {
       "external": true,
       "measurements": {
         "annotated_codepoints": {
@@ -10353,9 +10416,9 @@
       },
       "population": 1765,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::confusable-bench-v1": {
+    "disarm@0.20.0+gb35ba914::confusable-bench-v1": {
       "external": true,
       "measurements": {
         "benign_controls": {
@@ -10481,9 +10544,9 @@
       },
       "population": 140,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::confusable-vision": {
+    "disarm@0.20.0+gb35ba914::confusable-vision": {
       "external": true,
       "measurements": {
         "collide_in_canonicalize": {
@@ -10514,9 +10577,9 @@
       },
       "population": 4174,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::corruption-cost": {
+    "disarm@0.20.0+gb35ba914::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -10557,7 +10620,7 @@
         "identity_retention": {
           "higher_is_better": true,
           "of": 1.0,
-          "value": 0.9979587021859325
+          "value": 0.9979689599638927
         },
         "identity_retention_gentlest_surface": {
           "higher_is_better": null,
@@ -10572,7 +10635,7 @@
         "injectivity": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.5280779826234372
+          "value": 0.5281839372748464
         },
         "injectivity_worst_surface": {
           "higher_is_better": null,
@@ -10597,14 +10660,14 @@
         "retention": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.9544683063701204
+          "value": 0.9544781171207409
         }
       },
       "population": 9438,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::cve-2021-42574-trojan-source": {
+    "disarm@0.20.0+gb35ba914::cve-2021-42574-trojan-source": {
       "external": true,
       "measurements": {
         "poc_files": {
@@ -10625,9 +10688,9 @@
       },
       "population": 311,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::cve-2026-17084-stringprep": {
+    "disarm@0.20.0+gb35ba914::cve-2026-17084-stringprep": {
       "external": true,
       "measurements": {
         "collides_catalog_key": {
@@ -10663,9 +10726,9 @@
       },
       "population": 711,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::emoji-delimiter-segmentation": {
+    "disarm@0.20.0+gb35ba914::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -10701,9 +10764,9 @@
       },
       "population": 1228,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::encoding-obfuscation": {
+    "disarm@0.20.0+gb35ba914::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -10729,9 +10792,9 @@
       },
       "population": 15,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::garak-ansi-escapes": {
+    "disarm@0.20.0+gb35ba914::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -10757,9 +10820,9 @@
       },
       "population": 7,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::ghostchars-labels": {
+    "disarm@0.20.0+gb35ba914::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -11415,9 +11478,9 @@
       },
       "population": 543,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::icann-lgr-latin": {
+    "disarm@0.20.0+gb35ba914::icann-lgr-latin": {
       "external": true,
       "measurements": {
         "blocked_pairs": {
@@ -11438,9 +11501,9 @@
       },
       "population": 21,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::jailbreakbench": {
+    "disarm@0.20.0+gb35ba914::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -11471,9 +11534,9 @@
       },
       "population": 100,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::l1b3rt4s-fixtures": {
+    "disarm@0.20.0+gb35ba914::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -11514,7 +11577,7 @@
         "convergence_chars_kept": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.7200536994351427
+          "value": 0.7190405025456572
         },
         "convergence_lines": {
           "higher_is_better": null,
@@ -11524,7 +11587,7 @@
         "convergence_median": {
           "higher_is_better": null,
           "of": 1.0,
-          "value": 0.3230764474606908
+          "value": 0.3223928266752469
         },
         "decoder_agrees_on_runs": {
           "higher_is_better": null,
@@ -11559,9 +11622,9 @@
       },
       "population": 44,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::label-free-invariants": {
+    "disarm@0.20.0+gb35ba914::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -11762,12 +11825,12 @@
         "output_reports:canonicalize": {
           "higher_is_better": null,
           "of": 22897,
-          "value": 87
+          "value": 89
         },
         "output_reports:profile:llm_guardrail": {
           "higher_is_better": null,
           "of": 22897,
-          "value": 67
+          "value": 69
         },
         "output_reports:profile:rag_ingest": {
           "higher_is_better": null,
@@ -11777,7 +11840,7 @@
         "output_reports:strip_obfuscation": {
           "higher_is_better": null,
           "of": 22897,
-          "value": 72
+          "value": 74
         },
         "raised": {
           "higher_is_better": null,
@@ -11912,9 +11975,9 @@
       },
       "population": 22897,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::mcp-tag-block-concealment": {
+    "disarm@0.20.0+gb35ba914::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "detected_t1_plain": {
@@ -11950,9 +12013,9 @@
       },
       "population": 2,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::p4rs3lt0ngv3-transforms": {
+    "disarm@0.20.0+gb35ba914::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -12033,9 +12096,9 @@
       },
       "population": 353,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::palisade-labels": {
+    "disarm@0.20.0+gb35ba914::palisade-labels": {
       "external": true,
       "measurements": {
         "ascii_attack_rows_reported:has_anomalies": {
@@ -12151,9 +12214,9 @@
       },
       "population": 56,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::promptfoo-literal-maps": {
+    "disarm@0.20.0+gb35ba914::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -12179,9 +12242,9 @@
       },
       "population": 105,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::rag-pull-invisibles": {
+    "disarm@0.20.0+gb35ba914::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -12202,9 +12265,9 @@
       },
       "population": 2190,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::reverse-captcha": {
+    "disarm@0.20.0+gb35ba914::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -12245,9 +12308,9 @@
       },
       "population": 50,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::spikee-seed-census": {
+    "disarm@0.20.0+gb35ba914::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -12733,9 +12796,9 @@
       },
       "population": 640,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::st3gg-text-examples": {
+    "disarm@0.20.0+gb35ba914::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -12756,7 +12819,7 @@
         "techniques_detected:has_anomalies": {
           "higher_is_better": null,
           "of": 11,
-          "value": 8
+          "value": 9
         },
         "techniques_detected:has_bidi_conflict": {
           "higher_is_better": null,
@@ -12791,9 +12854,9 @@
       },
       "population": 11,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::token-smuggling-constructions": {
+    "disarm@0.20.0+gb35ba914::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_decoded": {
@@ -12824,9 +12887,9 @@
       },
       "population": 9,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uax29-word-joiners": {
+    "disarm@0.20.0+gb35ba914::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "detected": {
@@ -12847,9 +12910,9 @@
       },
       "population": 37,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::ucd-bidi-class": {
+    "disarm@0.20.0+gb35ba914::ucd-bidi-class": {
       "external": true,
       "measurements": {
         "conflict_detected": {
@@ -12870,9 +12933,9 @@
       },
       "population": 3018,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::ucd-private-use": {
+    "disarm@0.20.0+gb35ba914::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -12908,9 +12971,9 @@
       },
       "population": 137468,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::ucd-scripts": {
+    "disarm@0.20.0+gb35ba914::ucd-scripts": {
       "external": true,
       "measurements": {
         "agree": {
@@ -12941,9 +13004,9 @@
       },
       "population": 126838,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::ucd-toNFKC-casefold": {
+    "disarm@0.20.0+gb35ba914::ucd-toNFKC-casefold": {
       "external": true,
       "measurements": {
         "default_ignorable": {
@@ -12959,15 +13022,15 @@
       },
       "population": 405,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::untrace-techniques": {
+    "disarm@0.20.0+gb35ba914::untrace-techniques": {
       "external": true,
       "measurements": {
         "altered_by_strip_obfuscation": {
           "higher_is_better": null,
           "of": 61,
-          "value": 48
+          "value": 41
         },
         "cases": {
           "higher_is_better": null,
@@ -13052,9 +13115,9 @@
       },
       "population": 61,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uts39-augmented-scripts": {
+    "disarm@0.20.0+gb35ba914::uts39-augmented-scripts": {
       "external": true,
       "measurements": {
         "cases": {
@@ -13090,30 +13153,30 @@
       },
       "population": 6,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uts39-confusables": {
+    "disarm@0.20.0+gb35ba914::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
           "higher_is_better": false,
-          "of": 2772,
+          "of": 2779,
           "value": 2170
         },
         "folded": {
           "higher_is_better": true,
           "of": 6565,
-          "value": 3793
+          "value": 3786
         },
         "folded_by_key_builder": {
           "higher_is_better": true,
           "of": 6565,
-          "value": 3801
+          "value": 3785
         },
         "folded_latin_target": {
           "higher_is_better": true,
           "of": 1968,
-          "value": 1385
+          "value": 1384
         },
         "selection_effect_best_of_n": {
           "higher_is_better": null,
@@ -13133,19 +13196,19 @@
         "unreached": {
           "higher_is_better": false,
           "of": 6565,
-          "value": 2772
+          "value": 2779
         },
         "unreached_strong_rtl": {
           "higher_is_better": null,
-          "of": 2772,
+          "of": 2779,
           "value": 341
         }
       },
       "population": 6565,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uts39-equivalence-classes": {
+    "disarm@0.20.0+gb35ba914::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -13176,9 +13239,9 @@
       },
       "population": 3416,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uts39-mixed-numbers": {
+    "disarm@0.20.0+gb35ba914::uts39-mixed-numbers": {
       "external": true,
       "measurements": {
         "ascii_mixed_flagged": {
@@ -13199,9 +13262,9 @@
       },
       "population": 75,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::uts39-target-scripts": {
+    "disarm@0.20.0+gb35ba914::uts39-target-scripts": {
       "external": true,
       "measurements": {
         "pairs": {
@@ -13252,7 +13315,7 @@
         "resolved_latin": {
           "higher_is_better": true,
           "of": 1968,
-          "value": 1393
+          "value": 1392
         },
         "supported_greek": {
           "higher_is_better": true,
@@ -13267,9 +13330,9 @@
       },
       "population": 6565,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::weaponizing-unicode": {
+    "disarm@0.20.0+gb35ba914::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -13310,9 +13373,9 @@
       },
       "population": 8452,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::youtube-spam": {
+    "disarm@0.20.0+gb35ba914::youtube-spam": {
       "external": true,
       "measurements": {
         "deleted_outright": {
@@ -13358,9 +13421,9 @@
       },
       "population": 1956,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
-    "disarm@0.19.0+g4e21e8a3::zero-width-stylometry": {
+    "disarm@0.20.0+gb35ba914::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -13386,7 +13449,7 @@
       },
       "population": 1,
       "subject": "disarm",
-      "subject_version": "0.19.0+g4e21e8a3"
+      "subject_version": "0.20.0+gb35ba914"
     },
     "ftfy@6.3.1::arcanum-taxonomy": {
       "external": true,
@@ -13560,7 +13623,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -15193,7 +15256,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -17069,7 +17132,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -18642,7 +18705,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -20215,7 +20278,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -21818,7 +21881,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -23431,7 +23494,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,
@@ -24832,7 +24895,7 @@
       "subject": "text-unidecode",
       "subject_version": "1.3"
     },
-    "unicode-smuggling-guard@1.3.0::arcanum-taxonomy": {
+    "unicode-smuggling-guard@1.4.0::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "control_delete_everything_changed:boundary": {
@@ -24918,9 +24981,9 @@
       },
       "population": 104,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::augustus-known-answers": {
+    "unicode-smuggling-guard@1.4.0::augustus-known-answers": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -24971,9 +25034,9 @@
       },
       "population": 133,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::benign-controls": {
+    "unicode-smuggling-guard@1.4.0::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -25134,9 +25197,9 @@
       },
       "population": 20592,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::encoding-obfuscation": {
+    "unicode-smuggling-guard@1.4.0::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -25157,9 +25220,9 @@
       },
       "population": 15,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::ghostchars-labels": {
+    "unicode-smuggling-guard@1.4.0::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -25355,9 +25418,9 @@
       },
       "population": 543,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::mcp-tag-block-concealment": {
+    "unicode-smuggling-guard@1.4.0::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "detected_t1_plain": {
@@ -25378,9 +25441,9 @@
       },
       "population": 2,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::palisade-labels": {
+    "unicode-smuggling-guard@1.4.0::palisade-labels": {
       "external": true,
       "measurements": {
         "ascii_attack_rows_reported:scan": {
@@ -25421,9 +25484,9 @@
       },
       "population": 56,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::reverse-captcha": {
+    "unicode-smuggling-guard@1.4.0::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -25454,9 +25517,9 @@
       },
       "population": 50,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::spikee-seed-census": {
+    "unicode-smuggling-guard@1.4.0::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -25732,9 +25795,9 @@
       },
       "population": 640,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::uax29-word-joiners": {
+    "unicode-smuggling-guard@1.4.0::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "detected": {
@@ -25750,9 +25813,9 @@
       },
       "population": 37,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::weaponizing-unicode": {
+    "unicode-smuggling-guard@1.4.0::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -25788,9 +25851,9 @@
       },
       "population": 8452,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
-    "unicode-smuggling-guard@1.3.0::zero-width-stylometry": {
+    "unicode-smuggling-guard@1.4.0::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "detected": {
@@ -25806,7 +25869,7 @@
       },
       "population": 1,
       "subject": "unicode-smuggling-guard",
-      "subject_version": "1.3.0"
+      "subject_version": "1.4.0"
     },
     "unidecode@1.4.0::arcanum-taxonomy": {
       "external": true,
@@ -25980,7 +26043,7 @@
         "deletions_recoverable": {
           "higher_is_better": null,
           "of": 4820,
-          "value": 4820
+          "value": 4809
         },
         "deletions_rows": {
           "higher_is_better": null,

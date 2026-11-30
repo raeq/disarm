@@ -7,10 +7,11 @@ Differential-test driver. Reads one case per line on stdin:
     <flag> <tok> <tok> ...
 
 where `<flag>` is `0` (`cr = false`) or `1` (`cr = true`) and each token is `B` (BS),
-`D` (DEL), `R` (CR), `L` (LF), `T` (TAB), `v<n>`, `z<n>`, `c<n>` (a control of #1252's rule 3)
-or `n<n>` (a `brk`). Prints, per case, the output of `resolve`, of `resolveFixed` and of the
+`D` (DEL), `R` (CR), `L` (LF), `T` (TAB), `v<n>`, `w<n>` (a glyph of two columns, #1255),
+`z<n>`, `c<n>` (a control of #1252's rule 3) or `n<n>` (a `brk`). Prints, per case, the output of `resolve`, of `resolveFixed` and of the
 terminal model `resolveT`, as tokens, separated by ` | `. The two `bec93cf` models have no
-`TAB` or control class, so they read `T` and `c<n>` as cell characters, as that code did.
+`TAB`, control or wide class, so they read `T`, `c<n>` and `w<n>` as cell characters, as
+that code did.
 `scripts/difftest.py` maps each side to concrete characters and compares `resolveT` with the
 real library.
 -/
@@ -28,6 +29,7 @@ def parseTok (s : String) : Option C :=
   | 'n' :: n => (String.ofList n).toNat?.map C.brk
   | ['T'] => some (.v 1000)
   | 'c' :: n => (String.ofList n).toNat?.map (fun i => C.v (2000 + i))
+  | 'w' :: n => (String.ofList n).toNat?.map (fun i => C.v (3000 + i))
   | _ => none
 
 def parseT (s : String) : Option T :=
@@ -38,6 +40,7 @@ def parseT (s : String) : Option T :=
   | ['L'] => some .lf
   | ['T'] => some .tab
   | 'v' :: n => (String.ofList n).toNat?.map T.v
+  | 'w' :: n => (String.ofList n).toNat?.map T.w
   | 'z' :: n => (String.ofList n).toNat?.map T.z
   | 'c' :: n => (String.ofList n).toNat?.map T.ctl
   | 'n' :: n => (String.ofList n).toNat?.map T.brk
@@ -48,7 +51,9 @@ def showTok : C → String
   | .del => "D"
   | .cr => "R"
   | .lf => "L"
-  | .v n => if n == 1000 then "T" else if n ≥ 2000 then s!"c{n - 2000}" else s!"v{n}"
+  | .v n =>
+    if n == 1000 then "T" else if n ≥ 3000 then s!"w{n - 3000}"
+    else if n ≥ 2000 then s!"c{n - 2000}" else s!"v{n}"
   | .z n => s!"z{n}"
   | .brk n => s!"n{n}"
 
@@ -61,6 +66,7 @@ def showT : T → String
   | .lf => "L"
   | .tab => "T"
   | .v n => s!"v{n}"
+  | .w n => s!"w{n}"
   | .z n => s!"z{n}"
   | .ctl n => s!"c{n}"
   | .brk n => s!"n{n}"

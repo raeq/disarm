@@ -9,8 +9,9 @@ surface a user reaches: `TextPipeline(resolve_deletions=True)` and
 `TextPipeline(resolve_deletions=True, resolve_cr=True)`.
 
 The abstract alphabet maps to concrete characters through injective tables, so equal
-strings mean equal abstract outputs. The library implements the terminal model of #1252
-(`Deletions/Terminal.lean`, `resolveT`), so that is the model it must agree with; the two
+strings mean equal abstract outputs. The library implements the terminal model of #1252, in
+columns since #1255 (`Deletions/Terminal.lean`, `resolveT`), so that is the model it must agree
+with; the two
 `bec93cf` models are reported for the record. Exit status is 0 only when every case agrees
 with `resolveT`.
 """
@@ -29,15 +30,19 @@ import disarm
 HERE = pathlib.Path(__file__).resolve().parent.parent
 EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 
-#: `v<n>`: characters that take a cell. Letters, a rendering Cf (U+0605), and a wide CJK
-#: ideograph (one cell to this code, the model's stated assumption).
-VIS = [chr(ord("a") + i) for i in range(26)] + ["\u0605", "中"]
+#: `v<n>`: glyphs of one column.
+#:
+#: U+0605 is gone since #1255: a prepended number sign joins the cluster after it, which no class
+#: of the model does.
+VIS = [chr(ord("a") + i) for i in range(26)]
+#: `w<n>`: glyphs of two columns (#1255). Not an emoji: a ZWJ before one makes a single cluster
+#: of both, which the model, one token per glyph, cannot express.
+WIDE = ["中", "\uff21"]
 #: `c<n>`: the characters of #1252's rule 3, which take no cell, do not move the cursor,
 #: and join the line's last cell: controls no display draws, and U+1160.
 CTL = ["\x00", "\x07", "\x1b", "\x1c", "\x9b", "\u1160"]
-#: `z<n>`: characters `occupies_cell` answers false for, one per predicate it ORs.
-#: SOFT HYPHEN, a deprecated format character and a noncharacter joined it in the review
-#: on #1262.
+#: `z<n>`: clusters of no width: one per predicate `occupies_cell` used to OR, and SOFT HYPHEN,
+#: a deprecated format character and a noncharacter, which joined it in the review on #1262.
 ZW = [
     "\u200b",
     "\u0301",
@@ -62,7 +67,7 @@ def concrete(toks: list[str]) -> str:
         if t in CTRL:
             out.append(CTRL[t])
         else:
-            table = {"v": VIS, "z": ZW, "n": BRK, "c": CTL}[t[0]]
+            table = {"v": VIS, "w": WIDE, "z": ZW, "n": BRK, "c": CTL}[t[0]]
             out.append(table[int(t[1:])])
     return "".join(out)
 
@@ -86,8 +91,10 @@ def random_case(rng: random.Random) -> list[str]:
             toks.append("T")
         elif r < 0.56:
             toks.append(f"c{rng.randrange(len(CTL))}")
-        elif r < 0.68:
+        elif r < 0.62:
             toks.append(f"z{rng.randrange(len(ZW))}")
+        elif r < 0.70:
+            toks.append(f"w{rng.randrange(len(WIDE))}")
         else:
             toks.append(f"v{rng.randrange(len(VIS))}")
     return toks
@@ -102,7 +109,7 @@ def main() -> int:
 
     rng = random.Random(args.seed)
     cases: list[list[str]] = []
-    small = ["B", "D", "R", "L", "T", "c0", "v0", "v1", "z0", "n0"]
+    small = ["B", "D", "R", "L", "T", "c0", "v0", "v1", "w0", "z0", "n0"]
     for n in range(args.exhaustive + 1):
         cases.extend(list(p) for p in itertools.product(small, repeat=n))
     cases.extend(random_case(rng) for _ in range(args.random))

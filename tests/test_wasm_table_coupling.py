@@ -47,6 +47,10 @@ EXPECTED = {
     # The CR rule's width tables and grapheme segmenter took it from 560,853 to 600,945 (#1242): a
     # wide character is two cells, and counting it as one reported text a terminal still shows.
     "has_anomalies": (False, False, 700_000),
+    # The resolver measures grapheme clusters with the CR rule's width tables (#1255), and every
+    # preset that resolves links them: `canonicalize` went from 350,642 to 392,995 bytes,
+    # `canonicalize_strict` from 360,452 to 402,620, and `strip_obfuscation` from 343,724 to
+    # 386,245. Counting one cell per character deleted text a terminal still shows.
     "canonicalize": (False, False, 440_000),
     "canonicalize_strict": (False, False, 450_000),
     # No longer demojizes (#910), so the emoji table must NOT be linked. This gate caught

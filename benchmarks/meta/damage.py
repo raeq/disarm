@@ -291,6 +291,25 @@ def _joins_the_last_cell(ch: str) -> bool:
     )
 
 
+def columns(ch: str) -> int:
+    """The columns a terminal gives ``ch``: none for a mark or a format character, two for
+    an East Asian Wide or Fullwidth character, one otherwise (#1255).
+
+    The core measures a whole grapheme cluster with ``crate::width``. This measures one
+    character with ``unicodedata``, so the two part only where a cluster is more than a
+    base and its marks: a ZWJ sequence, a flag, a skin-tone modifier, a prepended number
+    sign. None of those is in the parity test's alphabet.
+    """
+    if not occupies_cell(ch):
+        return 0
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
+def _next_stop(col: int) -> int:
+    """The column a ``TAB`` at ``col`` moves to: the next stop of eight."""
+    return (col // 8 + 1) * 8
+
+
 def _next_kept(text: str, i: int) -> str:
     """The character after `text[i]` that changes the screen, or ``""``. A ``DEL`` changes
     nothing, and nor does a control no display draws, so neither decides whether a ``CR``
@@ -306,21 +325,24 @@ def _next_kept(text: str, i: int) -> str:
 
 
 def resolve_deletions(text: str, *, cr: bool = False) -> str:
-    """The paper's renderer as a cursor over cells, as a terminal draws it (#1252).
+    """The paper's renderer as a cursor over columns, as a terminal draws it (#1252, #1255).
 
     The oracle for the deletion class: what a terminal shows for text carrying
     ``BS``, ``DEL`` or ``CR``. It exists here so the harness can report what is
     *recoverable* beside what a subject recovers, rather than scoring a 0%
     against an assumed ceiling.
 
-    ``BS`` moves the cursor back one **cell** — a base character with its marks
-    and any format characters attached to it — and erases nothing. The next
-    character that takes a cell overwrites the cell under the cursor, so
+    ``BS`` moves the cursor back one **column** and erases nothing. The next
+    character that takes a column overwrites the columns under the cursor, so
     ``pX`` + ``BS`` + ``a`` shows ``pa``, and a ``BS`` that nothing overwrites
-    leaves the line as it was. ``DEL`` changes nothing: no display erases on it.
-    A control no display draws takes no cell and joins the line's last cell,
-    and ``TAB`` moves to the end of the line. Until #1252 this erased the cell before the cursor, which no
-    terminal does on output; the 4,820 deletion rows of the released corpus
+    leaves the line as it was. A character written into part of a wide one clears
+    all of it, and the columns it does not take are emptied: they hold their place
+    and emit nothing, so the oracle invents no space. A mark or a format character
+    joins the cell before the cursor. ``DEL`` changes nothing: no display erases on
+    it. A control no display draws takes no column and joins the line's last cell,
+    and ``TAB`` moves to the next stop of eight. Until #1252 this erased the cell
+    before the cursor, which no terminal does on output; the 4,820 deletion rows of
+    the released corpus
     carry ``BS`` only, and 4,809 of them are recoverable under this model. In
     the other 11 the attacker's last inserted characters have nothing after them
     that overwrites them, so a terminal shows them too.
@@ -335,15 +357,90 @@ def resolve_deletions(text: str, *, cr: bool = False) -> str:
     than a default.
 
     Kept behaviourally identical to `src/deletions.rs`, so the harness and the
-    core cannot drift apart. It had drifted twice: after #995 it still erased
-    with ``del line[col:]``, and after #1005 a character that takes no cell
-    still took cell 0 of an empty line. `tests/test_meta_benchmark.py` now
-    compares the two on every branch.
+    core cannot drift apart. It had drifted three times: after #995 it still
+    erased with ``del line[col:]``, after #1005 a character that takes no cell
+    still took cell 0 of an empty line, and until #1255 it counted a character
+    where the core counts columns. `tests/test_meta_benchmark.py` compares the
+    two on every branch.
     """
     out: list[str] = []
-    line: list[str] = []
-    lead = ""  # no-cell characters met at column 0, ahead of the line
+    # One entry per column: a cell's text at the column it starts in, ``None`` for
+    # its further columns. An emptied column holds ``""``.
+    slots: list[str | None] = []
+    lead = ""  # no-column characters met at column 0, ahead of the line
     col = 0
+
+    def start_of(c: int) -> int:
+        while slots[c] is None:
+            c -= 1
+        return c
+
+    def end_of(start: int) -> int:
+        end = start + 1
+        while end < len(slots) and slots[end] is None:
+            end += 1
+        return end
+
+    def push_cell(cell: str, width: int) -> None:
+        slots.append(cell)
+        slots.extend([None] * (width - 1))
+
+    def pad_to(column: int) -> None:
+        # Only a TAB moves the cursor past the end of a line, so the TABs are the input's.
+        while len(slots) < column:
+            stop = _next_stop(len(slots))
+            if stop <= column:
+                push_cell("\t", stop - len(slots))
+            else:
+                slots.append("")
+
+    def write(ch: str, width: int) -> None:
+        nonlocal col
+        first, last = col, col + width
+        pad_to(first)
+        c = first
+        while c < min(last, len(slots)):
+            start = start_of(c)
+            end = end_of(start)
+            tab = (slots[start] or "").startswith("\t")
+            slots[start:end] = [""] * (end - start)
+            if tab and last < end:
+                slots[last:end] = ["\t"] + [None] * (end - last - 1)
+            c = end
+        if first < len(slots):
+            slots[first] = ch
+        else:
+            slots.append(ch)
+        for k in range(first + 1, last):
+            if k < len(slots):
+                slots[k] = None
+            else:
+                slots.append(None)
+        col = last
+
+    def attach(ch: str) -> None:
+        nonlocal lead
+        if col == 0 or not slots:
+            lead += ch
+            return
+        start = start_of(min(col - 1, len(slots) - 1))
+        slots[start] = (slots[start] or "") + ch
+
+    def attach_last(ch: str) -> None:
+        nonlocal lead
+        if not slots:
+            lead += ch
+            return
+        start = start_of(len(slots) - 1)
+        slots[start] = (slots[start] or "") + ch
+
+    def flush() -> None:
+        nonlocal lead, col
+        out.append(lead)
+        out.extend(cell for cell in slots if cell is not None)
+        slots.clear()
+        lead, col = "", 0
+
     for i, ch in enumerate(text):
         if ch == _DEL:
             continue
@@ -352,36 +449,25 @@ def resolve_deletions(text: str, *, cr: bool = False) -> str:
         elif (ch in _LINE_BREAKS and ch != _CR) or (
             ch == _CR and (not cr or _next_kept(text, i) in ("", _LF))
         ):
-            out.append(lead)
-            out.extend(line)
+            flush()
             out.append(ch)
-            line, lead, col = [], "", 0
         elif ch == _CR:
             col = 0
         elif ch == "\t":
-            col = len(line)
-            line.append(ch)
-            col += 1
+            stop = _next_stop(col)
+            if col >= len(slots):
+                pad_to(col)
+                push_cell(ch, stop - col)
+            col = stop
         elif _joins_the_last_cell(ch):
             # It joins the line's last cell, so it never sits between two cells the
             # reader sees: U+001C-U+001F and U+1160 are whitespace to canonicalize.
-            if line:
-                line[-1] += ch
-            else:
-                lead += ch
-        elif not occupies_cell(ch):
-            if col > 0:
-                line[col - 1] += ch
-            else:
-                lead += ch
-        elif col < len(line):
-            line[col] = ch
-            col += 1
+            attach_last(ch)
+        elif unicodedata.category(ch) == "Cc" or columns(ch) == 0:
+            attach(ch)
         else:
-            line.append(ch)
-            col += 1
-    out.append(lead)
-    out.extend(line)
+            write(ch, columns(ch))
+    flush()
     return "".join(out)
 
 

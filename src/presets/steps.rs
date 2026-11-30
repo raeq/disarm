@@ -45,7 +45,8 @@ pub(super) struct PresetCtx<'a> {
 #[derive(Clone, Copy)]
 pub(super) enum Step {
     /// Resolve the deletion class as a terminal draws it (#937, #1252): `BS` moves the
-    /// cursor back one cell and the next character overwrites it; `DEL` changes nothing.
+    /// cursor back one column and the next glyph overwrites the columns under it (#1255);
+    /// `DEL` changes nothing.
     ///
     /// Must be the FIRST step of any list that carries it, and before `Nfkc` rather than
     /// merely before `StripControl`. The renderer saw the code points as written, and

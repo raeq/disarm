@@ -23374,3 +23374,15 @@ transfer $100\x08\x08\u206a\u206a
 do not\x08\x08\x08\u206a\u206a\u206a
 abc\x08\u00ad
 abc\x08\ufdd0
+x中\x08\x08Y
+x\t\x08\x08Y
+abcdefghij\x08\x08\x08\tX
+a\u06051\x08X
+a\u0605\x08X
+x\u00ad\x08Y
+ab\x08\u0903
+ab\x08\u0cbf\u0cd5
+ab\x08\u0cc0
+👨\u200d👩\x08X
+🇺🇸\x08X
+xＡ\x08\x08Y

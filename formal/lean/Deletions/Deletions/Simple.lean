@@ -62,12 +62,12 @@ theorem rel_step (cr : Bool) (s : St) (ss : SSt) (ch : C) (next : Option C)
         intro d hd
         have hdd : (d == .bs || d == .del) = true := by rcases hd with hd | hd <;> subst hd <;> rfl
         unfold step
-        simp only [hdd, if_true, show s.col > 0 by omega, hg, isEmpty_false_of_ne hb, hset]
+        simp only [hdd, ite_true, show s.col > 0 by omega, hg, isEmpty_false_of_ne hb, hset]
         rfl
       first
         | rw [e1 _ (Or.inl rfl)]
         | rw [e1 _ (Or.inr rfl)]
-      simp only [simpleStep, hst, beq_self_eq_true, Bool.true_or, Bool.or_true, if_true,
+      simp only [simpleStep, hst, beq_self_eq_true, Bool.true_or, Bool.or_true, ite_true,
         List.tail_cons]
       refine ⟨hout, hlead, ⟨k + 1, rfl⟩, by simp [hc], ?_, by simp [hocc, hst]⟩
       intro c hc'; exact hnb c (by rw [hst]; exact List.mem_cons_of_mem _ hc')
@@ -77,10 +77,9 @@ theorem rel_step (cr : Bool) (s : St) (ss : SSt) (ch : C) (next : Option C)
     first
       | rw [step_flush rfl (hend _ (Or.inl rfl))]
       | rw [step_flush rfl (hend _ (Or.inr ⟨rfl, by simpa using hcr⟩))]
-    simp only [simpleStep, beq_self_eq_true, Bool.true_or, Bool.or_true, if_true,
-      Bool.or_self, Bool.false_eq_true, if_false, reduceCtorEq]
+    simp only [simpleStep, beq_self_eq_true, Bool.true_or, Bool.or_true, ite_true]
     refine ⟨?_, rfl, ⟨0, by simp⟩, rfl, by simp, rfl⟩
-    simp [hout, hlead, hline, flatten_replicate_nil]
+    simp [hout, hlead, hline]
   | z i =>
     cases hst : ss.stack with
     | cons b a =>
@@ -100,8 +99,7 @@ theorem rel_step (cr : Bool) (s : St) (ss : SSt) (ch : C) (next : Option C)
         simp
       rw [e1]
       simp only [simpleStep, occupiesCell, hst]
-      simp only [reduceCtorEq, beq_iff_eq, Bool.or_self, Bool.false_eq_true, if_false,
-        Bool.not_false, if_true]
+      simp only [Bool.not_false, ite_true]
       refine ⟨hout, hlead, ⟨k, by simp⟩, by simp [hc], ?_, by simp [hocc, hst]⟩
       intro c hc'
       simp at hc'
@@ -113,8 +111,7 @@ theorem rel_step (cr : Bool) (s : St) (ss : SSt) (ch : C) (next : Option C)
       have ho0 : s.occ = 0 := by rw [hocc, hst]; rfl
       have hl : s.line = List.replicate k [] := by rw [hline, hst]; simp
       simp only [simpleStep, occupiesCell, hst]
-      simp only [reduceCtorEq, beq_iff_eq, Bool.or_self, Bool.false_eq_true, if_false,
-        Bool.not_false, if_true]
+      simp only [Bool.not_false, ite_true]
       cases k with
       | zero =>
         have e1 : step cr s (.z i) next = { s with line := [[.z i]], occ := 1, col := 1 } := by
@@ -185,7 +182,7 @@ theorem rel_run (cr : Bool) (rest : List C) (s : St) (ss : SSt)
 theorem finish_of_rel (s : St) (ss : SSt) (h : Rel s ss) :
     finish s = ss.out ++ ss.stack.reverse.flatten := by
   obtain ⟨hout, hlead, ⟨k, hline⟩, _, _, _⟩ := h
-  simp [finish, hout, hlead, hline, flatten_replicate_nil]
+  simp [finish, hout, hlead, hline]
 
 /-- **Without the flag, the resolver is the stack algorithm**, for every input. -/
 theorem resolve_false_eq_simple (t : List C) : resolve false t = simple t := by

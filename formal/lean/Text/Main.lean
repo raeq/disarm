@@ -12,7 +12,9 @@ maps tokens to concrete characters (injective tables there and here) and compare
 answers with the library.
 
     Z <k> <tok>...      zalgo: isZalgo | strip | isZalgoFixed | stripFixed
-    W <amb> <tok>...    width: gw | gwFixed           (one cluster, or any argument)
+    W <amb> <tok>... [/ <tok>...]
+                        width: gw | gwFixed | gwNow   (one cluster, or any argument; the
+                        tokens after `/` are its NFC spelling, which gwNow reads)
     S <tok>...          whitespace: collapse | stripControl | stripZeroWidth
     I <tok>...          invisibles: stripTags | stripFormat | stripInv comparison | stripInv rendering | stripCompare
     P <tok>...          fold_punctuation
@@ -40,16 +42,20 @@ def zShow : Zalgo.Ch → String
   | _ => "?"
 
 def sc (ascii : Bool) (cls : Nat) (emo : Bool := false) (sel : Width.Sel := .none)
-    (kb : Bool := false) (prep : Bool := false) : Width.Sc :=
-  { ascii, cls, emo, sel, kb, prep }
+    (kb : Bool := false) (prep : Bool := false) (ey : Bool := false) : Width.Sc :=
+  { ascii, cls, emo, sel, kb, prep, ey }
 
 def wTok : String → Option Width.Sc
-  | "a" => some (sc true 1) | "1" => some (sc true 1 (kb := true)) | "x" => some (sc true 0)
+  | "a" => some (sc true 1) | "1" => some (sc true 1 (kb := true) (ey := true))
+  | "x" => some (sc true 0)
   | "m" => some (sc false 0) | "p" => some (sc false 0 (prep := true))
   | "r" => some (sc false 1 (prep := true)) | "j" => some (sc false 0)
   | "c" => some (sc false 2) | "q" => some (sc false 3)
-  | "E" => some (sc false 2 true) | "F" => some (sc false 0 true) | "I" => some (sc false 1 true)
-  | "h" => some (sc false 1)
+  | "E" => some (sc false 2 true (ey := true)) | "F" => some (sc false 0 true (ey := true))
+  | "I" => some (sc false 1 true (ey := true))
+  | "h" => some (sc false 1 (ey := true))
+  | "v" => some (sc false 0) | "w" => some (sc false 0) | "V" => some (sc false 1)
+  | "A" => some (sc false 3)
   | "s" => some (sc false 0 (sel := .vs15)) | "S" => some (sc false 0 (sel := .vs16))
   | "k" => some (sc false 0 (sel := .keycap))
   | _ => none
@@ -115,9 +121,13 @@ def answer (ws : List String) : String :=
       s!"{b2s (Zalgo.isZalgoFixed k t)} | {sp ((Zalgo.stripFixed k t).map zShow)}"
     | _, _ => "ERR"
   | "W" :: amb :: toks =>
-    match toks.mapM wTok with
-    | some t => s!"{Width.gw (amb == "1") t} | {Width.gwFixed (amb == "1") t}"
-    | none => "ERR"
+    let (cl, composed) := toks.span (· != "/")
+    let composed := if composed.isEmpty then cl else composed.drop 1
+    match cl.mapM wTok, composed.mapM wTok with
+    | some t, some n =>
+      let a := amb == "1"
+      s!"{Width.gw a t} | {Width.gwFixed a t} | {Width.gwNow a t n}"
+    | _, _ => "ERR"
   | "S" :: toks =>
     match toks.mapM sTok with
     | some t =>

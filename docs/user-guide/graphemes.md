@@ -400,6 +400,13 @@ wrapping is the caller's responsibility. Emoji-ZWJ and ambiguous widths are
 inherently terminal-dependent; disarm's policy is fixed (ambiguous = 1 unless
 `ambiguous_wide`, and an emoji-presented cluster = 2).
 
+A cluster is measured by its base. A cluster whose base takes no cell is measured
+composed, so a vowel sign and its NFD spelling get one width: `U+0CC0` KANNADA VOWEL
+SIGN II and its NFD spelling `U+0CBF` + `U+0CD5` are both 1 column (#1259). In the
+default mode every character measures the same as its NFC and NFD spellings. With
+`ambiguous_wide=True` some do not, because the terminal that flag models draws them
+differently; see [Limitations](../limitations.md#terminal-width-under-ambiguous_widetrue-depends-on-the-spelling).
+
 ## Limitations
 
 - **Display width is terminal cells, not pixels.** `terminal_width` /

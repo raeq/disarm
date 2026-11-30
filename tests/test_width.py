@@ -13,7 +13,7 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from disarm import grapheme_len, grapheme_width, terminal_width
+from disarm import grapheme_len, grapheme_width, normalize, terminal_width
 
 # --- Golden vectors (A2–A6) -------------------------------------------------
 
@@ -59,6 +59,58 @@ def test_ambiguous_policy() -> None:
     assert terminal_width("¡") == 1
     assert terminal_width("¡", ambiguous_wide=True) == 2
     assert grapheme_width("¡", ambiguous_wide=True) == 2
+
+
+# --- A cluster led by a zero-width scalar is measured composed (#1259) -------
+
+#: Each decomposes to a sign of no width followed by another, so measured by its first
+#: scalar it took a column composed and none decomposed.
+SPLIT_VOWEL_SIGNS = (0xCC0, 0xCC7, 0xCC8, 0xCCA, 0xCCB, 0x1B3B, 0x1B3D, 0x1B43)
+
+
+def _spellings(s: str) -> set[str]:
+    # disarm's own normalizer, not `unicodedata`: the host's UCD can differ from the core's.
+    return {s, normalize(s, form="NFC"), normalize(s, form="NFD")}
+
+
+@pytest.mark.parametrize("cp", SPLIT_VOWEL_SIGNS, ids=lambda cp: f"U+{cp:04X}")
+@pytest.mark.parametrize("ambiguous_wide", [False, True])
+def test_a_vowel_sign_measures_one_column_in_every_spelling(cp: int, ambiguous_wide: bool) -> None:
+    spellings = _spellings(chr(cp))
+    assert len(spellings) == 2
+    assert {terminal_width(s, ambiguous_wide=ambiguous_wide) for s in spellings} == {1}
+    assert {grapheme_width(s, ambiguous_wide=ambiguous_wide) for s in spellings} == {1}
+
+
+@pytest.mark.parametrize(
+    "text,width",
+    [
+        # Intermediate spellings: U+0CCA + U+0CD5 is canonically U+0CCB, and
+        # U+0CC6 + U+0CD5 + U+0CC2 composes to U+0CC7 + U+0CC2.
+        (chr(0xCCA) + chr(0xCD5), 1),
+        (chr(0xCC6) + chr(0xCD5) + chr(0xCC2), 1),
+        # W1 skips a zero-width Prepend, then the rest is composed.
+        (chr(0x600) + chr(0xCBF) + chr(0xCD5), 1),
+        # Composed, this one still starts with a mark, so it draws nothing in any spelling.
+        (chr(0x301) + chr(0xCBF) + chr(0xCD5), 0),
+        # Nothing composes, so a mark-led cluster stays 0 (I_w5).
+        (chr(0x941) + chr(0x93E), 0),
+    ],
+    ids=ascii,
+)
+def test_a_mark_led_cluster_measures_as_its_composed_spelling(text: str, width: int) -> None:
+    assert {terminal_width(s) for s in _spellings(text)} == {width}
+
+
+def test_every_scalar_measures_as_its_canonical_spellings() -> None:
+    split = []
+    for cp in range(0x110000):
+        if 0xD800 <= cp <= 0xDFFF:
+            continue
+        spellings = _spellings(chr(cp))
+        if len(spellings) > 1 and len({terminal_width(s) for s in spellings}) > 1:
+            split.append(f"U+{cp:04X}")
+    assert split == []
 
 
 # --- Invariants I_w1–I_w5 ---------------------------------------------------

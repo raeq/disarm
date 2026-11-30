@@ -33,11 +33,17 @@ character.
 > generated table; a unit test checks it against the segmenter over every scalar. This
 > README still describes `595fbda`, so `scripts/repro.py` now reports Z1, Z2, W1, W2 and
 > D3 as not reproduced (the documentation findings are claims about text it does not
-> read), and `scripts/difftest.py` disagrees with the library on the fixed shapes and
-> nowhere else: 15,754,190 of 16,417,680 comparisons agree, the fixed zalgo model
-> (`isZalgoFixed`, `stripFixed`) agrees on all 5,043,200 zalgo inputs, `gwFixed` agrees on
-> every width input without a `U+FE0F` (W2 is not in the model), and every
-> `fold_punctuation` disagreement involves a character D3 added.
+> read).
+>
+> Since #1259 the width functions are compared with `gwNow`, a model of the library as it
+> is now: W1 and W2 fixed, and a cluster whose base takes no cell measured composed. They
+> agree on all 416,842 width comparisons, over an alphabet that adds `U+0CBF`, `U+0CD5`,
+> `U+0CC0` and `U+00E1`. `gw` and `gwFixed` stay as they were, for the findings. The rest
+> of `scripts/difftest.py` still compares the code as found: 15,710,958 of 16,425,784
+> comparisons agree. The fixed zalgo model (`isZalgoFixed`, `stripFixed`) agrees on all
+> 5,043,200 zalgo inputs, every `fold_punctuation` disagreement involves a character D3
+> added, and `strip_format` agrees on 480,607 of 599,593: every disagreement it prints is a
+> `U+FE0F` that the library now removes and the model keeps.
 
 ## Findings at a glance
 

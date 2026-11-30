@@ -1040,6 +1040,29 @@ script out of this page.
 
 New ZWJ emoji sequences are added with each Unicode version. The `unicode-segmentation` crate's tables must be updated to correctly segment newly standardized sequences. Between crate updates, a brand-new emoji ZWJ sequence may be split across multiple grapheme clusters.
 
+### Terminal width under `ambiguous_wide=True` depends on the spelling
+
+In the default mode a character, its NFC spelling and its NFD spelling have the same
+`terminal_width`, for every Unicode scalar. With `ambiguous_wide=True`, 341 scalars do not.
+Each is an East Asian *Ambiguous* letter whose decomposition starts with a narrow base:
+
+```python
+from disarm import terminal_width
+
+terminal_width("\u00e0", ambiguous_wide=True)  # 2: U+00E0 is Ambiguous
+terminal_width("a\u0300", ambiguous_wide=True)  # 1: "a" is narrow, U+0300 takes no cell
+```
+
+A legacy CJK terminal draws the two spellings in those widths, and `ambiguous_wide` models
+that terminal, so disarm reports the difference rather than composing it away. Normalize the
+text first (`disarm.normalize(text, form="NFC")`) if the spelling must not matter.
+
+The count is held by `under_ambiguous_wide_only_ambiguous_letters_split` in `src/width.rs`.
+
+A cluster led by a mark that has no composition keeps today's width of 0 in both modes:
+`U+0941` + `U+093E` measures 0, because neither spelling has a base that takes a cell. Only a
+cluster that composes to one is measured composed (#1259).
+
 ### Terminal width is not additive across a separator when a part begins with a grapheme-extender
 
 `terminal_width()` sums the cell width of each UAX #29 grapheme cluster. A natural expectation is that inserting a separator (e.g. a space) between two strings makes width additive: `terminal_width(a + " " + b) == terminal_width(a) + 1 + terminal_width(b)`. This holds *only when the inserted space forms its own grapheme cluster*.

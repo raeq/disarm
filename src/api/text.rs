@@ -14,6 +14,10 @@ use crate::Error;
 ///
 /// `ambiguous_wide` selects the East-Asian Ambiguous policy (UAX #11): when
 /// `true`, ambiguous-width characters count as 2 cells, otherwise 1.
+///
+/// With `ambiguous_wide` off, a character and its NFC and NFD spellings measure the same
+/// (#1259). With it on they can differ: a legacy CJK terminal draws `U+00E0` in two columns
+/// and `a` + `U+0300` in one, and so does this.
 #[must_use]
 pub fn terminal_width(text: &str, ambiguous_wide: bool) -> usize {
     crate::width::terminal_width_opts(text, ambiguous_wide)
@@ -23,6 +27,9 @@ pub fn terminal_width(text: &str, ambiguous_wide: bool) -> usize {
 ///
 /// `ambiguous_wide` selects the East-Asian Ambiguous policy (UAX #11): when
 /// `true`, ambiguous-width characters count as 2 cells, otherwise 1.
+///
+/// A cluster whose base takes no cell is measured composed: `U+0CBF` + `U+0CD5`, the
+/// NFD spelling of `U+0CC0`, is one column, as `U+0CC0` is (#1259).
 #[must_use]
 pub fn grapheme_width(cluster: &str, ambiguous_wide: bool) -> usize {
     crate::width::grapheme_width_opts(cluster, ambiguous_wide)

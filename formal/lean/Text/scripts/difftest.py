@@ -135,8 +135,20 @@ W = {
     "s": "\ufe0e",
     "S": "\ufe0f",
     "k": "\u20e3",
+    # #1259: two signs of no width that compose to one that takes a cell, and the
+    # composition of `a` + `m`, so every NFC spelling is a word over this table too.
+    "v": "\u0cbf",
+    "w": "\u0cd5",
+    "V": "\u0cc0",
+    "A": "\u00e1",
 }
 W_INV = {v: k for k, v in W.items()}
+
+
+def w_case(amb: int, toks: list[str]) -> str:
+    """A driver line: the argument, then `/` and its NFC spelling, which `gwNow` reads."""
+    nfc = disarm.normalize("".join(W[t] for t in toks), form="NFC")
+    return f"W {amb} {' '.join(toks)} / {' '.join(W_INV[ch] for ch in nfc)}"
 
 
 def width(rng: random.Random, quick: bool) -> list[Tally]:
@@ -149,7 +161,7 @@ def width(rng: random.Random, quick: bool) -> list[Tally]:
     lines: list[str] = []
     for a in args:
         for amb in (0, 1):
-            lines.append(f"W {amb} {' '.join(a)}")
+            lines.append(w_case(amb, a))
     plan = []
     for s in strings:
         text = "".join(W[t] for t in s)
@@ -158,19 +170,19 @@ def width(rng: random.Random, quick: bool) -> list[Tally]:
         for amb in (0, 1):
             plan.append((text, amb, len(toks)))
             for cl in toks:
-                lines.append(f"W {amb} {' '.join(cl)}")
+                lines.append(w_case(amb, cl))
     ans = run_model(lines)
     t_gw, t_tw = Tally("grapheme_width (any argument)"), Tally("terminal_width (sum over clusters)")
     i = 0
     for a in args:
         text = "".join(W[t] for t in a)
         for amb in (0, 1):
-            m = int(ans[i].split("|")[0])
+            m = int(ans[i].split("|")[2])
             i += 1
             real = disarm.grapheme_width(text, ambiguous_wide=bool(amb))
             t_gw.check(real == m, (a, amb, real, m))
     for text, amb, n in plan:
-        m = sum(int(ans[i + j].split("|")[0]) for j in range(n))
+        m = sum(int(ans[i + j].split("|")[2]) for j in range(n))
         i += n
         real = disarm.terminal_width(text, ambiguous_wide=bool(amb))
         t_tw.check(real == m, (ascii(text), amb, real, m))

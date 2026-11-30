@@ -136,12 +136,12 @@ never change the answer, only whether it is allocated. -/
 theorem resolve_eq_finish (cr : Bool) (t : List C) : resolve cr t = finish (run cr {} t) := by
   unfold resolve resolveInto
   by_cases h : needsScan cr t = true
-  · simp only [h, Bool.not_true, Bool.false_eq_true, if_false]
+  · simp only [h, Bool.not_true, Bool.false_eq_true, ite_false]
     by_cases he : finish (run cr {} t) = t
     · simp [he]
     · simp [he]
   · have h' : needsScan cr t = false := by simpa using h
-    simp only [h', Bool.not_false, if_true, Option.getD_none]
+    simp only [h', Bool.not_false, ite_true, Option.getD_none]
     exact (finish_run_clean cr t (clean_of_not_needsScan cr t h')).symm
 
 /-! ## The output is clean: no `BS`/`DEL`, and under `cr` no overwriting `CR` -/
@@ -356,7 +356,7 @@ theorem filter_out_run (cr : Bool) (p : C → Bool)
         · exfalso; apply hf
           refine ⟨?_, hflush ch _ hc⟩
           cases ch <;> simp_all
-      simp [List.filter_cons, this]
+      simp [this]
 
 theorem filter_finish (p : C → Bool) (hp : ∀ x, isText x = true → p x = false) (s : St)
     (hwf : WF s) : (finish s).filter p = s.out.filter p := by

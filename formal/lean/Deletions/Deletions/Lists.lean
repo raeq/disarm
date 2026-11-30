@@ -162,11 +162,6 @@ theorem count_flatten_modify_app_le (l : List Cell) (i : Nat) (y : C) (x : C) :
 
 /-! ### Flattening with blank cells, for the no-`CR` stack correspondence -/
 
-theorem flatten_replicate_nil (k : Nat) : (List.replicate k ([] : Cell)).flatten = [] := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [List.replicate_succ, ih]
-
 theorem set_at_length_replicate (a : List Cell) (k : Nat) (x : Cell) :
     (a ++ List.replicate (k + 1) []).set a.length x = a ++ [x] ++ List.replicate k [] := by
   induction a with

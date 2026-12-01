@@ -16,11 +16,10 @@
 //! Each variant also exposes a stable machine-readable [`ErrorRepr::code`] — new
 //! metadata that is not yet surfaced to Python and changes no behaviour.
 
-use std::borrow::Cow;
-
 use thiserror::Error;
 
 /// Maximum length (bytes) of user-controlled input echoed into an error message.
+#[cfg(any(test, feature = "log-content"))]
 const MAX_ERROR_INPUT_BYTES: usize = 80;
 
 /// Bound user-controlled text embedded in an error message (#200): a long or
@@ -28,15 +27,27 @@ const MAX_ERROR_INPUT_BYTES: usize = 80;
 /// a UTF-8 char boundary and appends an ellipsis; short inputs pass through
 /// borrowed and unchanged. Also the single truncation point reused by the
 /// `log-content` TRACE escape hatch (`tl_trace_content!`, #208).
-pub(crate) fn truncate_error_text(text: &str) -> Cow<'_, str> {
+///
+/// The last error message that used it went with the slug builder (#1268), so it is
+/// compiled only where `tl_trace_content!` can expand to a call (the `log-content`
+/// feature) and for its own tests. No code invokes that macro yet, hence the allow.
+#[cfg(any(test, feature = "log-content"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "reached only through `tl_trace_content!`, which nothing calls yet"
+    )
+)]
+pub(crate) fn truncate_error_text(text: &str) -> std::borrow::Cow<'_, str> {
     if text.len() <= MAX_ERROR_INPUT_BYTES {
-        return Cow::Borrowed(text);
+        return std::borrow::Cow::Borrowed(text);
     }
     let mut end = MAX_ERROR_INPUT_BYTES;
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    Cow::Owned(format!("{}…", &text[..end]))
+    std::borrow::Cow::Owned(format!("{}…", &text[..end]))
 }
 
 /// Internal error type for the disarm core.
@@ -50,14 +61,13 @@ pub(crate) fn truncate_error_text(text: &str) -> Cow<'_, str> {
 /// - **No prefix.** The exception *type* already identifies disarm, so messages
 ///   carry no `disarm:` prefix.
 /// - **Lowercase first word**, unless it is a proper noun / identifier
-///   (`UniqueSlugifier`, `register_lang()`, `max_length`, `strict_iso9`).
+///   (`register_lang()`, `max_length`, `strict_iso9`).
 /// - **Single quotes** around an echoed string value: `got '{got}'`, not
-///   `{got:?}`. The exceptions are the three caller-controlled arbitrary-content
-///   fields — the regex `pattern`, the `register_lang` bad `keys`, and the
-///   unique-slug `separator` — which use `{:?}` (double quotes) so embedded
-///   quotes or control characters stay unambiguous. (The `Untranslatable` char
-///   also uses `{:?}`, but `char` Debug already renders single quotes while
-///   safely escaping control characters.)
+///   `{got:?}`. The exception is the one caller-controlled arbitrary-content
+///   field, the `register_lang` bad `keys`, which uses `{:?}` (double quotes)
+///   so embedded quotes or control characters stay unambiguous. (The
+///   `Untranslatable` char also uses `{:?}`, but `char` Debug already renders
+///   single quotes while safely escaping control characters.)
 /// - **Names the offending value and a remedy** (valid options, a limit, a
 ///   command, or a flag to pass) wherever one applies.
 #[derive(Debug, Error)]
@@ -323,53 +333,6 @@ pub(crate) enum ErrorRepr {
         reason: String,
     },
 
-    /// Caller-supplied regex pattern exceeds the byte cap (slugify).
-    #[error("regex_pattern is too long ({len} bytes); maximum is {max} bytes")]
-    RegexTooLong {
-        /// The pattern length in bytes.
-        len: usize,
-        /// The maximum allowed.
-        max: usize,
-    },
-
-    /// Caller-supplied regex failed to compile. Echoes the offending pattern
-    /// (#186); the `regex::Error` Display carries the position/caret detail.
-    /// Cause-chain enrichment is #188.
-    #[error("invalid regex_pattern {pattern:?}: {source}")]
-    RegexCompile {
-        /// The offending pattern, echoed back to the caller.
-        pattern: String,
-        /// The underlying regex compile error.
-        source: regex::Error,
-    },
-
-    /// `UniqueSlugifier` exhausted its attempt budget.
-    #[error(
-        "UniqueSlugifier exceeded {max} attempts for '{}'",
-        truncate_error_text(text)
-    )]
-    UniqueSlugAttemptsExceeded {
-        /// The attempt cap.
-        max: u64,
-        /// The input text that could not be made unique.
-        text: String,
-    },
-
-    /// `UniqueSlugifier` `max_length` too small to ever produce a unique slug.
-    #[error(
-        "max_length={max_length} is too small to generate a unique slug with separator {separator:?}: \
-         need at least {min_unique_len} bytes for one character of the slug, the separator \
-         and the counter"
-    )]
-    UniqueSlugMaxLengthTooSmall {
-        /// The configured `max_length`.
-        max_length: usize,
-        /// The configured separator (rendered with `{:?}` — caller-controlled).
-        separator: String,
-        /// The minimum length required.
-        min_unique_len: usize,
-    },
-
     /// Explicit encoding label not recognised (`decode_to_utf8`).
     #[error("unknown encoding: '{got}'{suggestion}")]
     UnknownEncoding {
@@ -471,7 +434,7 @@ pub(crate) enum ErrorRepr {
         names: String,
     },
 
-    /// Negative `max_length` (slugify / sanitize_filename). The PyO3 entrypoints
+    /// Negative `max_length` (sanitize_filename). The PyO3 entrypoints
     /// accept a signed integer and validate here so the raw functions are held to
     /// the same contract as the `_api.py` and `_api_text.py` wrappers (#231).
     #[error("max_length must be non-negative, got {got}")]
@@ -553,10 +516,6 @@ impl ErrorRepr {
             ErrorRepr::RegisterReplacementsLimit { .. } => "register_replacements_limit",
             ErrorRepr::ContextDictNotFound { .. } => "context_dict_not_found",
             ErrorRepr::ContextDictCorrupt { .. } => "context_dict_corrupt",
-            ErrorRepr::RegexTooLong { .. } => "regex_too_long",
-            ErrorRepr::RegexCompile { .. } => "regex_compile",
-            ErrorRepr::UniqueSlugAttemptsExceeded { .. } => "unique_slug_attempts_exceeded",
-            ErrorRepr::UniqueSlugMaxLengthTooSmall { .. } => "unique_slug_max_length_too_small",
             ErrorRepr::UnknownEncoding { .. } => "unknown_encoding",
             ErrorRepr::UnsupportedAutoEncoding { .. } => "unsupported_auto_encoding",
             ErrorRepr::EncodingConfidenceTooLow { .. } => "encoding_confidence_too_low",
@@ -609,15 +568,12 @@ impl From<ErrorRepr> for pyo3::PyErr {
     fn from(err: ErrorRepr) -> Self {
         let msg = err.to_string();
 
-        // #188: surface the underlying error as a chained `__cause__` for the
-        // variants that wrap one, instead of only flattening it into the message.
+        // #188: surface the underlying error as a chained `__cause__` for a
+        // variant that wraps one, instead of only flattening it into the message.
         // Peeked by reference before `err` is consumed by the category match;
-        // attached under the GIL afterwards. Python can't hold the Rust error
-        // type, so the cause carries its rendered text in a `ValueError`.
+        // attached under the GIL afterwards. The cause carries the underlying
+        // detail's text in a `ValueError`.
         let cause: Option<pyo3::PyErr> = match &err {
-            ErrorRepr::RegexCompile { source, .. } => {
-                Some(pyo3::exceptions::PyValueError::new_err(source.to_string()))
-            }
             ErrorRepr::ContextDictCorrupt { reason, .. } => {
                 Some(pyo3::exceptions::PyValueError::new_err(reason.clone()))
             }
@@ -649,8 +605,6 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::MutuallyExclusivePipeline
             | ErrorRepr::DigitPolicyWithoutConfusables { .. }
             | ErrorRepr::RegisterLangBadKeys { .. }
-            | ErrorRepr::RegexCompile { .. }
-            | ErrorRepr::UniqueSlugMaxLengthTooSmall { .. }
             | ErrorRepr::UnknownEncoding { .. }
             | ErrorRepr::MinConfidenceOutOfRange { .. }
             | ErrorRepr::LangTargetExclusive
@@ -666,9 +620,7 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::ReplacementOutputTooLarge { .. }
             | ErrorRepr::NormalizeOutputTooLarge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
-            | ErrorRepr::RegisterReplacementsLimit { .. }
-            | ErrorRepr::RegexTooLong { .. }
-            | ErrorRepr::UniqueSlugAttemptsExceeded { .. } => {
+            | ErrorRepr::RegisterReplacementsLimit { .. } => {
                 crate::ResourceLimitError::new_err(msg)
             }
 
@@ -701,8 +653,8 @@ impl From<ErrorRepr> for pyo3::PyErr {
 /// detail and may change without a breaking release. Callers branch on the
 /// coarse, stable [`Error::kind`] (or read the stable [`Error::code`] / the
 /// `Display` message), never on a concrete variant. `source()` deliberately
-/// returns `None` so the wrapped `regex::Error` (and any future inner error)
-/// does not leak into the public contract.
+/// returns `None` so an inner error, should a variant ever wrap one, does not
+/// leak into the public contract.
 #[derive(Debug)]
 pub struct Error(ErrorRepr);
 
@@ -755,8 +707,6 @@ impl Error {
             | ErrorRepr::MutuallyExclusivePipeline
             | ErrorRepr::DigitPolicyWithoutConfusables { .. }
             | ErrorRepr::RegisterLangBadKeys { .. }
-            | ErrorRepr::RegexCompile { .. }
-            | ErrorRepr::UniqueSlugMaxLengthTooSmall { .. }
             | ErrorRepr::UnknownEncoding { .. }
             | ErrorRepr::MinConfidenceOutOfRange { .. }
             | ErrorRepr::LangTargetExclusive
@@ -771,9 +721,7 @@ impl Error {
             | ErrorRepr::ReplacementOutputTooLarge { .. }
             | ErrorRepr::NormalizeOutputTooLarge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
-            | ErrorRepr::RegisterReplacementsLimit { .. }
-            | ErrorRepr::RegexTooLong { .. }
-            | ErrorRepr::UniqueSlugAttemptsExceeded { .. } => ErrorKind::ResourceLimit,
+            | ErrorRepr::RegisterReplacementsLimit { .. } => ErrorKind::ResourceLimit,
 
             // A registration after `seal_registrations()` is an operation this process
             // has switched off, which is what `Unsupported` means, and what the Rust
@@ -809,9 +757,8 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {
-    /// Always `None`: the opaque error never exposes its inner source (e.g. the
-    /// wrapped `regex::Error`), keeping the public contract decoupled from
-    /// internal dependencies.
+    /// Always `None`: the opaque error never exposes an inner source, keeping the
+    /// public contract decoupled from internal dependencies.
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         None
     }
@@ -848,6 +795,20 @@ mod tests {
     #[test]
     fn truncate_error_text_passes_short_input_through() {
         assert_eq!(truncate_error_text("short"), "short");
+    }
+
+    #[test]
+    fn checked_max_length_rejects_a_negative_and_passes_the_rest() {
+        // #231: the non-negative contract is enforced in the core, raising
+        // InvalidArgumentError rather than a PyO3 OverflowError. The signed
+        // entrypoints route through this shared helper.
+        let err = super::checked_max_length(-1).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("max_length must be non-negative, got -1"));
+        assert_eq!(err.code(), "negative_max_length");
+        assert_eq!(super::checked_max_length(0).unwrap(), 0);
+        assert_eq!(super::checked_max_length(255).unwrap(), 255);
     }
 
     #[test]
@@ -896,7 +857,7 @@ mod tests {
             assert_eq!(err.kind(), kind, "kind for {code}");
             assert_eq!(err.code(), code);
             assert_eq!(err.to_string(), display, "Display delegates to repr");
-            // source() never leaks an inner error (e.g. regex::Error).
+            // source() never leaks an inner error.
             assert!(std::error::Error::source(&err).is_none());
         }
     }
@@ -911,34 +872,11 @@ mod tests {
         assert!(out.chars().count() > 1);
     }
 
-    #[test]
-    fn unique_slug_error_display_is_truncated() {
-        let err = ErrorRepr::UniqueSlugAttemptsExceeded {
-            max: 5,
-            text: "x".repeat(500),
-        };
-        let msg = err.to_string();
-        assert!(msg.starts_with("UniqueSlugifier exceeded 5 attempts for 'xxxx"));
-        assert!(msg.contains('…'));
-        assert!(
-            msg.len() < 200,
-            "error message should be bounded, got {} bytes",
-            msg.len()
-        );
-    }
-
     /// `code()` is stable and exhaustive: every variant returns a non-empty,
     /// SCREAMING-or-snake identifier. This also keeps `code()` exercised (it is
     /// not yet wired into the Python surface).
     #[test]
     fn codes_are_nonempty_snake_case() {
-        // Intentionally invalid pattern: we only need a real `regex::Error`
-        // value to populate the `RegexCompile` sample below. Hoisted to a `let`
-        // so the `#[allow]` can scope the lint (newer stable clippy's
-        // `invalid_regex` flags the literal `"["`; expression-level attributes
-        // are not stable inside the array literal).
-        #[allow(clippy::invalid_regex)]
-        let invalid_regex_err = regex::Regex::new("[").unwrap_err();
         let samples = [
             ErrorRepr::InvalidErrorMode { got: "x".into() },
             ErrorRepr::InvalidNormForm { got: "x".into() },
@@ -979,20 +917,6 @@ mod tests {
                 lang: "Arabic".into(),
                 reason: "bad".into(),
             },
-            ErrorRepr::RegexTooLong { len: 2, max: 1 },
-            ErrorRepr::RegexCompile {
-                pattern: "[".into(),
-                source: invalid_regex_err,
-            },
-            ErrorRepr::UniqueSlugAttemptsExceeded {
-                max: 1,
-                text: "x".into(),
-            },
-            ErrorRepr::UniqueSlugMaxLengthTooSmall {
-                max_length: 1,
-                separator: "-".into(),
-                min_unique_len: 2,
-            },
             ErrorRepr::UnknownEncoding {
                 got: "x".into(),
                 suggestion: String::new(),
@@ -1030,22 +954,15 @@ mod tests {
     #[test]
     fn messages_follow_house_style() {
         // Identifiers permitted to begin a message with an uppercase letter.
-        const ALLOWED_UPPERCASE: &[&str] = &["UniqueSlugifier"];
+        const ALLOWED_UPPERCASE: &[&str] = &[];
         // Variants that render arbitrary user content with `{:?}` (double quotes).
         fn allows_double_quote(e: &ErrorRepr) -> bool {
-            matches!(
-                e,
-                ErrorRepr::RegexCompile { .. }
-                    | ErrorRepr::RegisterLangBadKeys { .. }
-                    | ErrorRepr::UniqueSlugMaxLengthTooSmall { .. }
-            )
+            matches!(e, ErrorRepr::RegisterLangBadKeys { .. })
         }
 
         // Lowercase so it doesn't trip the lowercase-first check when a message
         // (e.g. Sealed) begins with the echoed value itself.
         const MARKER: &str = "zzvaluezz";
-        #[allow(clippy::invalid_regex)]
-        let regex_err = regex::Regex::new("[").unwrap_err();
         // (sample, does the message echo MARKER?)
         let samples: Vec<(ErrorRepr, bool)> = vec![
             (ErrorRepr::InvalidErrorMode { got: MARKER.into() }, true),
@@ -1109,29 +1026,6 @@ mod tests {
                 ErrorRepr::ContextDictCorrupt {
                     lang: MARKER.into(),
                     reason: "bad".into(),
-                },
-                true,
-            ),
-            (ErrorRepr::RegexTooLong { len: 2, max: 1 }, false),
-            (
-                ErrorRepr::RegexCompile {
-                    pattern: MARKER.into(),
-                    source: regex_err,
-                },
-                true,
-            ),
-            (
-                ErrorRepr::UniqueSlugAttemptsExceeded {
-                    max: 1,
-                    text: MARKER.into(),
-                },
-                true,
-            ),
-            (
-                ErrorRepr::UniqueSlugMaxLengthTooSmall {
-                    max_length: 1,
-                    separator: MARKER.into(),
-                    min_unique_len: 2,
                 },
                 true,
             ),

@@ -42,7 +42,7 @@ def _wtf8(s: str) -> str:
 
 
 def _scrub(value: Any) -> Any:
-    """Scrub strings and any container of them — lists/tuples (stopwords), sets/
+    """Scrub strings and any container of them — lists/tuples (batch `texts`), sets/
     frozensets (lexicon / anomaly word sets, e.g. `has_anomalies`), and dicts
     (`register_lang` / `register_replacements` tables, keys and values). Everything
     else passes through unchanged; identity on valid input."""

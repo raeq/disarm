@@ -78,6 +78,11 @@ pub(crate) fn input_char_at(text: &str, offset: usize, composed: char) -> char {
 /// owned, cluster-composed string otherwise. This is "local NFC on each grapheme
 /// cluster": it lets a per-code-point engine see the precomposed form without ever
 /// decomposing a composition-excluded singleton.
+///
+/// Test-only: its one caller in the library, the slug builder, was removed in #1268.
+/// The tests below that call it are the direct tests of composing a whole string, the
+/// gate and the composition together, which every caller of [`composed`] relies on.
+#[cfg(test)]
 pub(crate) fn compose_str(text: &str) -> std::borrow::Cow<'_, str> {
     if needs_composition(text) {
         std::borrow::Cow::Owned(composed(text).map(|(c, _)| c).collect())

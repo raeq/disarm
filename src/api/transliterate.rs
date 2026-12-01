@@ -341,11 +341,10 @@ impl Transliterate {
 /// accepted BCP-47 aliases (`nb`, `nn`, `da`), or `"auto"`.
 ///
 /// Every `lang` argument in the API goes through this rule: the key builders,
-/// [`sanitize_filename`](crate::api::sanitize_filename),
-/// [`Transliterate::try_run`] and [`try_slugify`](crate::api::try_slugify). An unknown
-/// code used to fall back to the default tables silently in the Rust API and in every
-/// binding but Python (#68), so a typo (`"UK"` for `"uk"`) produced quietly wrong
-/// output (`formal/bindings`, B2).
+/// [`sanitize_filename`](crate::api::sanitize_filename) and
+/// [`Transliterate::try_run`]. An unknown code used to fall back to the default tables
+/// silently in the Rust API and in every binding but Python (#68), so a typo (`"UK"` for
+/// `"uk"`) produced quietly wrong output (`formal/bindings`, B2).
 ///
 /// # Errors
 ///

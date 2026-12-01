@@ -25,27 +25,6 @@ pub const MAX_REPLACEMENTS: usize = 10_000;
 /// (overwrite) does not count toward this limit.
 pub const MAX_REGISTERED_LANGS: usize = 100;
 
-/// Maximum candidates one `UniqueSlugifier` call may offer to `check` beyond the first.
-/// Prevents an endless walk when `check` rejects every candidate.
-///
-/// A candidate that is already in the instance's own `seen` is not an attempt: `seen` is
-/// finite, so that part of the walk ends by itself, and a base has no capacity (#1102).
-pub const MAX_UNIQUE_ATTEMPTS: u64 = 10_000;
-
-/// Maximum byte length of a caller-supplied regex pattern.
-/// Prevents adversarial patterns from consuming excessive compile time or
-/// memory. The regex crate guards against catastrophic backtracking at
-/// match time, but compilation of an enormous pattern is also bounded here.
-pub const MAX_REGEX_PATTERN_BYTES: usize = 512;
-
-/// Maximum compiled DFA size for caller-supplied regex patterns, in bytes.
-///
-/// The `regex` crate uses finite automata (no catastrophic backtracking at
-/// match time), but compiling a large pattern can consume substantial memory
-/// and CPU.  This cap bounds both compile-time allocation and CPU for
-/// adversarial patterns that would otherwise produce a very large DFA.
-pub const MAX_REGEX_DFA_BYTES: usize = 1_048_576; // 1 MiB
-
 /// Maximum output size, in bytes, of the global replacement pre-pass.
 ///
 /// disarm does not cap raw input size — bounding untrusted input is the

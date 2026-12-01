@@ -2,7 +2,7 @@
 //! (`formal/bindings/README.md`). Each binding's own suite covers its half; these pin
 //! what every binding now inherits from the core.
 
-use disarm::api::{self, OnUnknown, SlugConfig, Transliterate};
+use disarm::api::{self, OnUnknown, Transliterate};
 use disarm::ErrorKind;
 
 /// S1: `strip_accents` is per character. A character with a singleton canonical
@@ -30,8 +30,8 @@ fn s1_strip_accents_folds_a_singleton_alone_and_in_company() {
     ));
 }
 
-/// B2: an unknown `lang` is rejected by the fallible transliteration entry points and
-/// by `try_slugify`, with the same InvalidArgument the key builders give.
+/// B2: an unknown `lang` is rejected by the fallible transliteration entry points, with
+/// the same InvalidArgument the key builders give.
 #[test]
 fn b2_unknown_lang_is_invalid_argument() {
     let kyiv = "\u{41A}\u{438}\u{457}\u{432}";
@@ -44,12 +44,6 @@ fn b2_unknown_lang_is_invalid_argument() {
         );
         assert_eq!(
             t.try_find_untranslatable(kyiv).unwrap_err().kind(),
-            ErrorKind::InvalidArgument
-        );
-        assert_eq!(
-            api::try_slugify(kyiv, &SlugConfig::default().with_lang(bad))
-                .unwrap_err()
-                .kind(),
             ErrorKind::InvalidArgument
         );
         assert_eq!(
@@ -69,13 +63,8 @@ fn b2_unknown_lang_is_invalid_argument() {
     for good in ["auto", "nb", "nn", "da", "de", "uk"] {
         assert!(api::validate_lang(good).is_ok(), "{good}");
     }
-    assert_eq!(
-        api::try_slugify("M\u{fc}nchen", &SlugConfig::default().with_lang("de")).unwrap(),
-        "muenchen"
-    );
     // No lang, nothing to reject.
     assert!(Transliterate::new().try_run(kyiv).is_ok());
-    assert!(api::try_slugify(kyiv, &SlugConfig::default()).is_ok());
 }
 
 /// E1: the replacements `register_replacements` records are applied by the public

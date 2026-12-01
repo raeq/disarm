@@ -72,13 +72,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "slugify"
-path = "fuzz_targets/slugify.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "hostname"
 path = "fuzz_targets/hostname.rs"
 test = false

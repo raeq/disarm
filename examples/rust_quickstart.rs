@@ -32,10 +32,6 @@ fn main() {
     // Canonicalization primitives.
     assert_eq!(api::strip_accents("café"), "cafe");
     assert_eq!(api::fold_case("ﬁ"), "fi");
-    assert_eq!(
-        api::try_slugify("Héllo Wörld", &api::SlugConfig::default()).unwrap(),
-        "hello-world"
-    );
 
     // IDN / hostname spoofing check (a `false` result is not a safety guarantee).
     let analysis = api::is_suspicious_hostname("раypal.com");

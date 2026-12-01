@@ -158,12 +158,6 @@ ALIAS_OF = {  # Python-layer aliases / preset wrappers — fold into their targe
     "remove_accents": "strip_accents",
     "unidecode": "transliterate",
     "ascii_fold": "transliterate",
-    "slugify_de": "slugify",
-    "slugify_el": "slugify",
-    "slugify_ru": "slugify",
-    "slugify_unicode": "slugify",
-    "slugify_url": "slugify",
-    "slugify_filename": "slugify",
 }
 
 PROVIDED_VIA = {
@@ -176,15 +170,6 @@ PROVIDED_VIA = {
     "unicode_version": {"python": "disarm.UNICODE_VERSION"},
     "key_schema_version": {"python": "disarm.KEY_SCHEMA_VERSION"},
     "reverse_transliterate": {"python": "transliterate(target=…)"},
-    # `formal/bindings` B2: the Rust `slugify` is infallible and so cannot reject an
-    # unknown `lang`; `try_slugify` can, and every binding's `slugify` is that one.
-    "try_slugify": {
-        "python": "slugify",
-        "ruby": "slugify",
-        "node": "slugify",
-        "java": "slugify",
-        "kotlin": "slugify",
-    },
     # D1: the policy for an emoji CLDR cannot name. Python spells it `errors=`.
     "demojize_with": {"python": "demojize(errors=…, replace_with=…)"},
 }

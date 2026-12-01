@@ -6,7 +6,7 @@ Cookbook examples must *assert* their outputs, not decorate them with
 ``python`` fenced block under ``docs/`` and fails if a claim-arrow remains.
 
 A claim-arrow is ``=>`` or ``→`` appearing as the first token of a ``#``
-comment, e.g. ``slugify("x")  # => "x"``. Descriptive comments that merely
+comment, e.g. ``transliterate("x")  # => "x"``. Descriptive comments that merely
 contain an arrow (``# Cyrillic а → a``) are fine — the arrow is not the first
 token. Blocks that cannot run in the doc-test environment should be skip-marked
 (``<!--- skip: next -->``) with their arrows rewritten to plain comments.

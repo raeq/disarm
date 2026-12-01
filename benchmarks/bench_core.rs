@@ -17,7 +17,6 @@ use disarm::api::{detect_scripts, is_mixed_script};
 use disarm::api::{find_confusables, is_confusable};
 use disarm::api::{grapheme_len, grapheme_split};
 use disarm::api::{normalize_confusables, TargetScript};
-use disarm::api::{try_slugify, SlugConfig};
 use disarm::tables::lookup_default;
 
 // ---------------------------------------------------------------------------
@@ -104,39 +103,6 @@ fn bench_table_lookup(c: &mut Criterion) {
 
     group.bench_function("ascii_passthrough", |b| {
         b.iter(|| lookup_default(black_box('a')));
-    });
-
-    group.finish();
-}
-
-// ---------------------------------------------------------------------------
-// Slugify benchmarks
-// ---------------------------------------------------------------------------
-
-fn bench_slugify(c: &mut Criterion) {
-    let mut group = c.benchmark_group("slugify");
-
-    let default_config = SlugConfig::default();
-
-    for (name, input) in [
-        ("ascii_title", "Hello World This Is A Title"),
-        ("unicode_title", "Héllo Wörld Straße München"),
-        ("long_text", "The Quick Brown Fox Jumps Over The Lazy Dog And Then Some More Words To Make It Long Enough"),
-    ] {
-        group.throughput(text_throughput(input));
-        group.bench_with_input(BenchmarkId::new("default", name), input, |b, text| {
-            b.iter(|| try_slugify(black_box(text), &default_config).unwrap());
-        });
-    }
-
-    // With max_length + word_boundary
-    let bounded_config = SlugConfig::new()
-        .with_max_length(30)
-        .with_word_boundary(true);
-    let bounded_input = "The Quick Brown Fox Jumps Over The Lazy Dog";
-    group.throughput(text_throughput(bounded_input));
-    group.bench_function("bounded_30_word_boundary", |b| {
-        b.iter(|| try_slugify(black_box(bounded_input), &bounded_config).unwrap());
     });
 
     group.finish();
@@ -321,7 +287,6 @@ criterion_group!(
     benches,
     bench_transliterate,
     bench_table_lookup,
-    bench_slugify,
     bench_fold_case,
     bench_whitespace,
     bench_scripts,

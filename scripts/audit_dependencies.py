@@ -51,7 +51,7 @@ CRATES_API = "https://crates.io/api/v1/crates/{name}"
 
 # Cargo manifests to audit, each paired with the lockfile that resolves it. The
 # resolved (lock) version — not the req — is compared against crates.io, so a
-# deliberately-broad req like ``regex = "1"`` that resolves to the latest 1.x is
+# deliberately-broad req like ``bitflags = "2"`` that resolves to the latest 2.x is
 # correctly reported as current rather than as drift.
 CARGO_MANIFESTS = [
     ("core", REPO / "Cargo.toml", REPO / "Cargo.lock"),

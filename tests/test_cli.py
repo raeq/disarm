@@ -391,6 +391,17 @@ class TestMaliciousInput:
         assert r.returncode == 1
         assert r.stderr.startswith("Error:")
         assert "Traceback" not in r.stderr
+        # A long value the flag accepts runs to completion.
+        r = run_cli("p", "--steps", ",".join(["fold_case"] * 200), "Hello World")
+        assert r.returncode == 0
+        assert r.stdout.strip() == "hello world"
+
+    def test_negative_integer_flag_is_a_clean_error(self):
+        r = run_cli("p", "--steps", "strip_zalgo", "--zalgo-max-marks", "-1", "a")
+        assert r.returncode == 1
+        assert r.stderr.startswith("Error:")
+        assert "non-negative" in r.stderr
+        assert "Traceback" not in r.stderr
 
 
 # ---------------------------------------------------------------------------

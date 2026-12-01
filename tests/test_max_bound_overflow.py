@@ -1,4 +1,4 @@
-"""Max-bound overflow guards, moved from tests/test_slugify.py (#1268)."""
+"""Max-bound overflow guards for the free functions that cross into i64 (#255; moved here in #1268)."""
 
 import pytest
 

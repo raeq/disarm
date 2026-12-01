@@ -60,6 +60,10 @@ class TestChinesePinyin:
         result = transliterate("你好!")
         assert result == "ni hao!"
 
+    def test_chinese_with_digit(self) -> None:
+        # An ASCII digit between two Han characters is spaced off both sides
+        assert transliterate("第1课") == "di 1 ke"
+
     def test_lang_zh_explicit(self) -> None:
         # Explicit lang="zh" should produce same result as default
         result = transliterate("中国", lang="zh")

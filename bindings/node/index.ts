@@ -323,46 +323,6 @@ export function findUnmappedConfusables(
   return call(() => native.findUnmappedConfusables(text, options.target ?? 'latin'))
 }
 
-// ── Slugs ───────────────────────────────────────────────────────────────────
-
-export interface SlugifyOptions {
-  separator?: string
-  lowercase?: boolean
-  maxLength?: number
-  wordBoundary?: boolean
-  saveOrder?: boolean
-  stopwords?: string[]
-  allowUnicode?: boolean
-  lang?: string
-  entities?: boolean
-  decimal?: boolean
-  hexadecimal?: boolean
-  safeChars?: string
-}
-
-/**
- * Generate a URL-safe slug. Mirrors the core's `SlugConfig` defaults. An unknown `lang`
- * throws {@link DisarmInvalidArgument}.
- */
-export function slugify(text: string, options: SlugifyOptions = {}): string {
-  return call(() =>
-    native.slugify(text, {
-      separator: options.separator ?? '-',
-      lowercase: options.lowercase ?? true,
-      maxLength: optionalSize('maxLength', options.maxLength) ?? 0,
-      wordBoundary: options.wordBoundary ?? false,
-      saveOrder: options.saveOrder ?? false,
-      stopwords: options.stopwords ?? [],
-      allowUnicode: options.allowUnicode ?? false,
-      lang: options.lang,
-      entities: options.entities ?? true,
-      decimal: options.decimal ?? true,
-      hexadecimal: options.hexadecimal ?? true,
-      safeChars: options.safeChars ?? '',
-    }),
-  )
-}
-
 // ── Canonicalization primitives ─────────────────────────────────────────────
 
 /** Strip diacritics (`"café"` → `"cafe"`). */

@@ -16,7 +16,6 @@
     "confusable",
     "homoglyph",
     "transliterate",
-    "slugify",
     "security",
     "tr39",
     "napi-rs"

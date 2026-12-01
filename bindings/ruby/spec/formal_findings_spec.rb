@@ -74,18 +74,15 @@ RSpec.describe Disarm do
   describe "B2: an unknown lang is rejected, as search_key always did" do
     let(:kyiv) { "\u041a\u0438\u0457\u0432" }
 
-    it "raises from transliterate, find_untranslatable and slugify" do
+    it "raises from transliterate and find_untranslatable" do
       expect { Disarm.transliterate(kyiv, lang: "UK") }
         .to raise_error(Disarm::InvalidArgument, /unknown language code/)
       expect { Disarm.find_untranslatable(kyiv, lang: "UK") }
-        .to raise_error(Disarm::InvalidArgument, /unknown language code/)
-      expect { Disarm.slugify("M\u00fcnchen", lang: "dee") }
         .to raise_error(Disarm::InvalidArgument, /unknown language code/)
     end
 
     it "still accepts a known lang" do
       expect(Disarm.transliterate(kyiv, lang: "uk")).to eq("Kyiv")
-      expect(Disarm.slugify("M\u00fcnchen", lang: "de")).to eq("muenchen")
     end
   end
 

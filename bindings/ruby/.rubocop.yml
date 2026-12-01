@@ -73,8 +73,8 @@ Metrics/MethodLength:
 Metrics/BlockLength:
   Enabled: false
 
-# slugify and sanitize_filename mirror the Rust core option sets; reducing
-# parameter counts would require keyword-argument explosion or option structs.
+# sanitize_filename mirrors the Rust core option set; reducing its parameter
+# count would require keyword-argument explosion or an option struct.
 Metrics/ParameterLists:
   Enabled: false
 

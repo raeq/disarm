@@ -1065,63 +1065,6 @@ pub fn sanitizeFilename<'l>(
     .resolve::<Policy>()
 }
 
-// ── Slugs ───────────────────────────────────────────────────────────────────────
-
-/// Generate a URL-safe slug. Mirrors the Node shim's flattened option surface; the
-/// idiomatic Java layer fills defaults before calling.
-#[jni_mangle("dev.disarm.internal.Native")]
-#[allow(clippy::too_many_arguments)] // flattened SlugConfig, mirroring the Node shim
-pub fn slugify<'l>(
-    mut env: EnvUnowned<'l>,
-    _class: JClass<'l>,
-    input: JString<'l>,
-    separator: JString<'l>,
-    lowercase: jboolean,
-    max_length: jlong,
-    word_boundary: jboolean,
-    save_order: jboolean,
-    stopwords: JObjectArray<'l, JString<'l>>,
-    allow_unicode: jboolean,
-    lang: JString<'l>,
-    entities: jboolean,
-    decimal: jboolean,
-    hexadecimal: jboolean,
-    safe_chars: JString<'l>,
-) -> JObject<'l> {
-    env.with_env(|env| -> JniResult<JObject> {
-        let text = read_str(env, &input)?;
-        let separator = read_str(env, &separator)?;
-        let safe_chars = read_str(env, &safe_chars)?;
-        let lang = read_optional(env, &lang)?;
-        let stopwords = read_string_array(env, &stopwords)?;
-        let max_length = match checked_size("maxLength", max_length) {
-            Ok(n) => n,
-            Err(msg) => return Err(throw_invalid(env, &msg)),
-        };
-        let mut config = api::SlugConfig::default()
-            .with_separator(separator)
-            .with_lowercase(lowercase)
-            .with_max_length(max_length)
-            .with_word_boundary(word_boundary)
-            .with_save_order(save_order)
-            .with_stopwords(stopwords)
-            .with_allow_unicode(allow_unicode)
-            .with_safe_chars(safe_chars);
-        if let Some(lang) = lang {
-            config = config.with_lang(lang);
-        }
-        config.entities = entities;
-        config.decimal = decimal;
-        config.hexadecimal = hexadecimal;
-        // `try_slugify` rejects an unknown `lang` rather than falling back (B2).
-        match api::try_slugify(&text, &config) {
-            Ok(slug) => Ok(env.new_string(slug)?.into()),
-            Err(e) => Err(throw_core(env, &e)),
-        }
-    })
-    .resolve::<Policy>()
-}
-
 // ── Grapheme clusters ───────────────────────────────────────────────────────────
 
 #[jni_mangle("dev.disarm.internal.Native")]

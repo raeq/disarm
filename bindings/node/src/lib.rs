@@ -211,48 +211,6 @@ pub fn find_unmapped_confusables(
         .collect())
 }
 
-// ── Slugs ─────────────────────────────────────────────────────────────────────
-
-/// The full slug option surface (the TS layer fills defaults before calling).
-#[napi(object)]
-pub struct SlugOptions {
-    pub separator: String,
-    pub lowercase: bool,
-    pub max_length: i64,
-    pub word_boundary: bool,
-    pub save_order: bool,
-    pub stopwords: Vec<String>,
-    pub allow_unicode: bool,
-    pub lang: Option<String>,
-    pub entities: bool,
-    pub decimal: bool,
-    pub hexadecimal: bool,
-    pub safe_chars: String,
-}
-
-/// Generate a URL-safe slug.
-#[napi]
-pub fn slugify(text: String, opts: SlugOptions) -> Result<String, NapiError> {
-    let max_length = checked_size("maxLength", opts.max_length)?;
-    let mut config = api::SlugConfig::default()
-        .with_separator(opts.separator)
-        .with_lowercase(opts.lowercase)
-        .with_max_length(max_length)
-        .with_word_boundary(opts.word_boundary)
-        .with_save_order(opts.save_order)
-        .with_stopwords(opts.stopwords)
-        .with_allow_unicode(opts.allow_unicode)
-        .with_safe_chars(opts.safe_chars);
-    if let Some(lang) = opts.lang {
-        config = config.with_lang(lang);
-    }
-    config.entities = opts.entities;
-    config.decimal = opts.decimal;
-    config.hexadecimal = opts.hexadecimal;
-    // `try_slugify` rejects an unknown `lang` rather than falling back (B2).
-    api::try_slugify(&text, &config).map_err(|e| map_err(&e))
-}
-
 // ── Canonicalization primitives ───────────────────────────────────────────────
 
 #[napi]

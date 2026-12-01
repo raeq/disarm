@@ -90,36 +90,6 @@ module Disarm
       translate_errors { _confusable?(text, target.to_s) }
     end
 
-    # Generate a URL-safe slug. Mirrors the core's `SlugConfig` defaults; every
-    # option past `text` is keyword-only. (`regex_pattern`/`replacements` are not
-    # surfaced yet — see ext/disarm/src/lib.rs.) Raises Disarm::InvalidArgument on an
-    # unknown `lang:`.
-    def slugify(
-      text,
-      separator: "-",
-      lowercase: true,
-      max_length: 0,
-      word_boundary: false,
-      save_order: false,
-      stopwords: [],
-      allow_unicode: false,
-      lang: nil,
-      entities: true,
-      decimal: true,
-      hexadecimal: true,
-      safe_chars: ""
-    )
-      translate_errors do
-        # `Array(stopwords)` tolerates the common `stopwords: nil` (and a bare
-        # String) instead of raising NoMethodError on `.map`.
-        _slugify(
-          text, separator.to_s, lowercase, max_length, word_boundary, save_order,
-          Array(stopwords).map(&:to_s), allow_unicode, lang&.to_s, entities, decimal,
-          hexadecimal, safe_chars.to_s
-        )
-      end
-    end
-
     # Replace emoji with their plain names (e.g. "👍" → "thumbs up").
     # `strip_modifiers:` drops skin-tone / variation modifiers before naming. An emoji
     # CLDR cannot name (a regional indicator or a Plane 14 tag character standing

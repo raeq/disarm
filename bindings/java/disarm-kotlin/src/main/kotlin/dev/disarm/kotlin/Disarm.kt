@@ -17,7 +17,6 @@ import dev.disarm.Pipeline
 import dev.disarm.Platform
 import dev.disarm.SanitizeFilenameOptions
 import dev.disarm.ScriptMeta
-import dev.disarm.SlugOptions
 import dev.disarm.TargetScript
 import dev.disarm.TransliterateOptions
 import dev.disarm.UnmappedConfusable
@@ -30,9 +29,9 @@ import dev.disarm.Disarm as JDisarm
  *
  * Kotlin idioms over the Java API: transforms read as [String] extension functions
  * (`text.transliterate()`), option builders collapse into named/default arguments
- * (`text.slugify(separator = "_", maxLength = 40)`), nullable `lang: String?`
- * replaces overloads, and the [Pipeline]/[Lexicon] handles work with `use { }`.
- * Java enums/records/exceptions are reused as-is.
+ * (`text.sanitizeFilename(separator = "-", maxLength = 64)`), nullable
+ * `lang: String?` replaces overloads, and the [Pipeline]/[Lexicon] handles work
+ * with `use { }`. Java enums/records/exceptions are reused as-is.
  */
 
 /** Transliteration scheme (alias of the Java enum for concise call sites). */
@@ -213,40 +212,7 @@ fun String.editDistance(other: String): Long = JDisarm.editDistance(this, other)
 fun String.nearestMatch(candidates: List<String>, maxDistance: Long = 1): NearestMatch? =
     JDisarm.nearestMatch(this, candidates, maxDistance)
 
-// ── Slugs & filenames (option builders → default arguments) ─────────────────────
-
-@JvmOverloads
-fun String.slugify(
-    separator: String = "-",
-    lowercase: Boolean = true,
-    maxLength: Int = 0,
-    wordBoundary: Boolean = false,
-    saveOrder: Boolean = false,
-    stopwords: List<String> = emptyList(),
-    allowUnicode: Boolean = false,
-    lang: String? = null,
-    entities: Boolean = true,
-    decimal: Boolean = true,
-    hexadecimal: Boolean = true,
-    safeChars: String = "",
-): String =
-    JDisarm.slugify(
-        this,
-        SlugOptions.builder()
-            .separator(separator)
-            .lowercase(lowercase)
-            .maxLength(maxLength)
-            .wordBoundary(wordBoundary)
-            .saveOrder(saveOrder)
-            .stopwords(stopwords)
-            .allowUnicode(allowUnicode)
-            .lang(lang)
-            .entities(entities)
-            .decimal(decimal)
-            .hexadecimal(hexadecimal)
-            .safeChars(safeChars)
-            .build(),
-    )
+// ── Filenames (option builders → default arguments) ─────────────────────────────
 
 @JvmOverloads
 fun String.sanitizeFilename(

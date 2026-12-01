@@ -342,30 +342,7 @@ class DisarmCoverageTest {
         assertThrows(NullPointerException.class, () -> Disarm.detectScripts(null));
     }
 
-    // ── Slugs & filenames ───────────────────────────────────────────────────────
-
-    @Test
-    void slugifyDefault() {
-        assertEquals("hello-world", Disarm.slugify("Hello World"));
-    }
-
-    @Test
-    void slugifyTransliteratesAndLowercases() {
-        assertTrue(Disarm.slugify("Café Déjà").matches("[a-z0-9-]+"));
-    }
-
-    @Test
-    void slugifyWithOptions() {
-        String slug = Disarm.slugify(
-                "Alpha Beta Gamma",
-                SlugOptions.builder()
-                        .separator("_")
-                        .stopwords(List.of("beta"))
-                        .maxLength(40)
-                        .build());
-        assertFalse(slug.contains("beta"), slug);
-        assertTrue(slug.contains("_"), slug);
-    }
+    // ── Filenames ───────────────────────────────────────────────────────────────
 
     @Test
     void sanitizeFilenameDefault() {
@@ -416,9 +393,7 @@ class DisarmCoverageTest {
     }
 
     @Test
-    void slugAndFilenameNullArgsThrow() {
-        assertThrows(NullPointerException.class, () -> Disarm.slugify(null));
-        assertThrows(NullPointerException.class, () -> Disarm.slugify("x", null));
+    void sanitizeFilenameNullArgsThrow() {
         assertThrows(NullPointerException.class, () -> Disarm.sanitizeFilename(null));
         assertThrows(NullPointerException.class, () -> Disarm.sanitizeFilename("x", null));
     }

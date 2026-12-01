@@ -75,7 +75,6 @@ from disarm import (
     normalize_confusables,
     sanitize_filename,
     search_key,
-    slugify_filename,
     strip_bidi,
     strip_format,
     strip_log_injection,
@@ -1041,15 +1040,6 @@ class TestRloFilenameSpoof:
         name and the real extension, which is the property the CVE broke.
         """
         assert sanitize_filename("photo_high_re\u202egnp.js") == "photo_high_regnp.js"
-
-    def test_slugify_filename_also_drops_the_override(self) -> None:
-        """Asserted apart from the parametrized set: ``slugify_filename`` is a
-        ``Slugify`` instance, not a function, so it has no ``__name__`` for
-        pytest to build an id from."""
-        for crafted, _renders, real_ext in RLO_FILENAMES:
-            out = slugify_filename(crafted)
-            assert "\u202e" not in out
-            assert out.endswith(real_ext), out
 
 
 # ---------------------------------------------------------------------------
@@ -2210,7 +2200,7 @@ REGISTRY: tuple[CVE, ...] = (
         cvss=9.3,
         cvss_version="v2.0",
         dispositions=frozenset({NEUTRALIZED, DETECTED}),
-        neutralizers=("sanitize_filename", "strip_bidi", "canonicalize", "slugify_filename"),
+        neutralizers=("sanitize_filename", "strip_bidi", "canonicalize"),
         detectors=("has_anomalies", "inspect_anomalies"),
         probe="photo_high_re\u202egnp.js",
         reference="https://nvd.nist.gov/vuln/detail/CVE-2009-3376",

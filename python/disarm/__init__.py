@@ -1,4 +1,4 @@
-"""disarm: Fast Unicode transliteration, slugification, and text normalization."""
+"""disarm: Fast Unicode transliteration and text normalization."""
 
 from __future__ import annotations
 
@@ -13,9 +13,7 @@ from importlib.metadata import version as _dist_version
 # re-export under ``mypy --strict`` (no_implicit_reexport).
 from disarm._api import (
     CachedTransliterator,
-    Slugifier,
     TextPipeline,
-    UniqueSlugifier,
     anomaly_severity,
     casefold,
     clear_replacements,
@@ -71,7 +69,6 @@ from disarm._api import (
     script_info,
     seal_registrations,
     set_emoji_provider,
-    slugify,
     stream_safe,
     strip_accents,
     strip_control_chars,
@@ -270,15 +267,7 @@ KEY_SCHEMA_VERSION: int = _KEY_SCHEMA_VERSION
 # --- Compatibility aliases ---
 
 from disarm._compat import (  # noqa: E402, F401
-    Slugify,
-    UniqueSlugify,
     ascii_fold,
-    slugify_de,
-    slugify_el,
-    slugify_filename,
-    slugify_ru,
-    slugify_unicode,
-    slugify_url,
     unidecode,
 )
 from disarm._text import Text  # noqa: E402
@@ -299,7 +288,6 @@ __all__ = [
     "dedup_batch",
     "make_cached_transliterator",
     "CachedTransliterator",
-    "slugify",
     "normalize",
     "normalize_confusables",
     "sanitize_filename",
@@ -388,8 +376,6 @@ __all__ = [
     "list_profiles",
     # Stateful / builders
     "Text",
-    "Slugifier",
-    "UniqueSlugifier",
     "TextPipeline",
     # Language profiles
     "list_langs",
@@ -502,15 +488,6 @@ __all__ = [
     # Compatibility aliases (Unidecode)
     "unidecode",
     "ascii_fold",
-    # Compatibility aliases (awesome-slugify)
-    "Slugify",
-    "UniqueSlugify",
-    "slugify_url",
-    "slugify_filename",
-    "slugify_unicode",
-    "slugify_ru",
-    "slugify_de",
-    "slugify_el",
     # Exception
     "DisarmError",
     "InvalidArgumentError",

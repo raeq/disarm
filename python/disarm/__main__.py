@@ -1,10 +1,9 @@
-"""CLI for disarm — fast Unicode transliteration, slugification, and text normalization.
+"""CLI for disarm — fast Unicode transliteration and text normalization.
 
 Usage:
     disarm t "café résumé"                        # transliterate
     disarm t --lang de "Ärger"                    # with language
     disarm t --target ru "Moskva"                 # reverse transliteration
-    disarm s "Hello World"                        # slugify
     disarm n --form NFKC "ﬁ"                     # normalize
     disarm p --steps "normalize,fold_case" "input" # pipeline
     disarm d "Hello 😀"                           # demojize
@@ -17,7 +16,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from disarm import DisarmError, TextPipeline, demojize, normalize, slugify, transliterate
+from disarm import DisarmError, TextPipeline, demojize, normalize, transliterate
 
 
 def _read_input(args_text: list[str]) -> str:
@@ -40,19 +39,6 @@ def cmd_transliterate(args: argparse.Namespace) -> None:
         gost7034=args.gost7034,
         tones=args.tones,
     )
-    print(result)
-
-
-def cmd_slugify(args: argparse.Namespace) -> None:
-    text = _read_input(args.text)
-    kwargs: dict[str, object] = {}
-    if args.lang is not None:  # #250 C3: the subparser declared --lang but it was ignored
-        kwargs["lang"] = args.lang
-    if args.separator is not None:
-        kwargs["separator"] = args.separator
-    if args.max_length is not None:
-        kwargs["max_length"] = args.max_length
-    result = slugify(text, **kwargs)  # type: ignore[call-overload]
     print(result)
 
 
@@ -193,11 +179,10 @@ def _add_transliterate_parser(sub: argparse._SubParsersAction) -> None:  # type:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="disarm",
-        description="Fast Unicode transliteration, slugification, and text normalization.",
+        description="Fast Unicode transliteration and text normalization.",
         epilog=(
             "commands:\n"
             "  transliterate (t)  Transliterate Unicode text to ASCII\n"
-            "  slugify (s)        Generate URL-safe slugs\n"
             "  normalize (n)      Unicode normalization (NFC/NFD/NFKC/NFKD)\n"
             "  pipeline (p)       Run a multi-step TextPipeline\n"
             "  demojize (d)       Expand emoji to text descriptions\n"
@@ -207,7 +192,6 @@ def main() -> None:
             '  disarm t "café résumé"             transliterate\n'
             '  disarm t --lang de "Ärger"         German rules\n'
             '  disarm t --target ru "Moskva"      reverse to Cyrillic\n'
-            '  disarm s "Hello World"              slugify\n'
             '  echo "input" | disarm t             pipe via stdin\n'
             "  disarm check --fail < a.py         gate CI on hidden characters"
         ),
@@ -217,15 +201,6 @@ def main() -> None:
 
     # transliterate (+ short form "t")
     _add_transliterate_parser(sub)
-
-    # slugify (+ short form "s")
-    for name in ("slugify", "s"):
-        p = sub.add_parser(name, help="Generate URL-safe slugs")
-        p.add_argument("text", nargs="*", help="Input text (or pipe via stdin)")
-        p.add_argument("--lang", default=None, help="Language code (e.g. de, ja)")
-        p.add_argument("--separator", default=None, help="Separator character (default: -)")
-        p.add_argument("--max-length", type=int, default=None, help="Maximum slug length")
-        p.set_defaults(func=cmd_slugify)
 
     # normalize (+ short form "n")
     for name in ("normalize", "n"):

@@ -23,8 +23,6 @@ import warnings
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
     from disarm._enums import Script
     from disarm._types import (
         NF,
@@ -198,50 +196,6 @@ class Text:
     def strip_zero_width_chars(self) -> Text:
         """Remove zero-width characters (ZWSP, ZWNJ, ZWJ, word joiner, BOM, …)."""
         return Text(self._t().strip_zero_width_chars(self._value))
-
-    def slugify(
-        self,
-        *,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: Iterable[str] = (),
-        regex_pattern: str | None = None,
-        replacements: Iterable[tuple[str, str]] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        default: str | None = None,
-    ) -> Text:
-        """Generate a URL-safe slug.
-
-        ``default`` is the fallback when the slug would be empty; it is
-        sanitized through the same slug pipeline before being returned (#169,
-        #193). See `slugify`.
-        """
-        return Text(
-            self._t().slugify(
-                self._value,
-                separator=separator,
-                lowercase=lowercase,
-                max_length=max_length,
-                word_boundary=word_boundary,
-                save_order=save_order,
-                stopwords=stopwords,
-                regex_pattern=regex_pattern,
-                replacements=replacements,
-                allow_unicode=allow_unicode,
-                lang=lang,
-                entities=entities,
-                decimal=decimal,
-                hexadecimal=hexadecimal,
-                default=default,
-            )
-        )
 
     def sanitize_filename(
         self,

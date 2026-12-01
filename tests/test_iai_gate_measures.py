@@ -68,24 +68,24 @@ def _summary(
 
 def test_a_run_that_measured_passes(tmp_path: Path) -> None:
     _summary(tmp_path, "transliterate_doc.ascii", {"new": 4982})
-    _summary(tmp_path, "slugify_doc.latin", {"new": 1474160, "old": 1474160})
+    _summary(tmp_path, "escape_html_doc.latin", {"new": 1474160, "old": 1474160})
     assert _checker().unmeasured(tmp_path) == ([], [])
     _checker().main([str(tmp_path)])
 
 
 def test_a_benchmark_that_measured_zero_is_named(tmp_path: Path) -> None:
     _summary(tmp_path, "transliterate_doc.ascii", {"new": 4982})
-    _summary(tmp_path, "slugify_doc.latin", {"new": 0, "old": 0})
-    assert _checker().zero_measurements(tmp_path) == ["bench_iai::perf_gate::slugify_doc latin"]
+    _summary(tmp_path, "escape_html_doc.latin", {"new": 0, "old": 0})
+    assert _checker().zero_measurements(tmp_path) == ["bench_iai::perf_gate::escape_html_doc latin"]
 
 
 def test_a_zero_baseline_is_as_invalid_as_a_zero_run(tmp_path: Path) -> None:
     """A comparison against 0 is no comparison: 4,982 against 0 reads as +inf, and
     0 against 0 as "no change". Either side measuring zero fails the gate."""
     _summary(tmp_path, "transliterate_doc.ascii", {"new": 4982, "old": 0})
-    _summary(tmp_path, "slugify_doc.ascii", {"new": 0, "old": 851918})
+    _summary(tmp_path, "escape_html_doc.ascii", {"new": 0, "old": 851918})
     assert _checker().zero_measurements(tmp_path) == [
-        "bench_iai::perf_gate::slugify_doc ascii",
+        "bench_iai::perf_gate::escape_html_doc ascii",
         "bench_iai::perf_gate::transliterate_doc ascii",
     ]
 
@@ -99,11 +99,14 @@ def test_a_summary_with_no_instruction_count_is_a_failure(tmp_path: Path) -> Non
     """A count the script cannot find is not a count it checked. Until the move to
     gungraun a summary with no Callgrind profile was skipped, and the run passed."""
     _summary(tmp_path, "transliterate_doc.ascii", {"new": 4982})
-    _summary(tmp_path, "slugify_doc.latin", None)
-    _summary(tmp_path, "slugify_doc.ascii", {"new": 851918}, tool="DHAT")
+    _summary(tmp_path, "escape_html_doc.latin", None)
+    _summary(tmp_path, "escape_html_doc.ascii", {"new": 851918}, tool="DHAT")
     assert _checker().unmeasured(tmp_path) == (
         [],
-        ["bench_iai::perf_gate::slugify_doc ascii", "bench_iai::perf_gate::slugify_doc latin"],
+        [
+            "bench_iai::perf_gate::escape_html_doc ascii",
+            "bench_iai::perf_gate::escape_html_doc latin",
+        ],
     )
     with pytest.raises(SystemExit, match="2 of 3 benchmarks have no Callgrind"):
         _checker().main([str(tmp_path)])

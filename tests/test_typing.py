@@ -36,15 +36,6 @@ class TestMypy:
         )
         assert result.returncode == 0, result.stdout
 
-    def test_slugify_types(self) -> None:
-        result = _check_mypy(
-            textwrap.dedent("""\
-            from disarm import slugify
-            x: str = slugify("Hello World", separator="_", max_length=50)
-        """)
-        )
-        assert result.returncode == 0, result.stdout
-
     def test_bad_literal_rejected(self) -> None:
         result = _check_mypy(
             textwrap.dedent("""\
@@ -70,18 +61,6 @@ class TestMypy:
             from disarm import TextPipeline
             pipe = TextPipeline(normalize="NFKC", transliterate=True)
             result: str = pipe("Hello")
-        """)
-        )
-        assert result.returncode == 0, result.stdout
-
-    def test_unique_slugifier_callback(self) -> None:
-        result = _check_mypy(
-            textwrap.dedent("""\
-            from disarm import UniqueSlugifier
-            def exists_in_db(slug: str) -> bool:
-                return False
-            s = UniqueSlugifier(check=exists_in_db)
-            result: str = s("Hello World")
         """)
         )
         assert result.returncode == 0, result.stdout

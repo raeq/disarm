@@ -145,34 +145,6 @@ class TestTransliterate:
         assert "resume" in r.stdout
 
 
-class TestSlugify:
-    def test_basic(self):
-        r = run_cli("slugify", "Hello World!")
-        assert r.returncode == 0
-        assert r.stdout.strip() == "hello-world"
-
-    def test_short_alias(self):
-        r = run_cli("s", "Hello World!")
-        assert r.returncode == 0
-        assert r.stdout.strip() == "hello-world"
-
-    def test_separator(self):
-        r = run_cli("s", "--separator", "_", "Hello World")
-        assert r.returncode == 0
-        assert r.stdout.strip() == "hello_world"
-
-    def test_max_length(self):
-        r = run_cli("s", "--max-length", "5", "Hello World")
-        assert r.returncode == 0
-        assert len(r.stdout.strip()) <= 5
-
-    def test_lang_flag(self):
-        # #250 C3: --lang must be honored (German ä→ae), not silently ignored.
-        r = run_cli("s", "--lang", "de", "Ärger")
-        assert r.returncode == 0
-        assert r.stdout.strip() == "aerger"
-
-
 class TestNormalize:
     def test_nfc(self):
         # e + combining acute → precomposed é
@@ -261,11 +233,6 @@ class TestStdin:
         assert r.returncode == 0
         assert r.stdout.strip() == "cafe"
 
-    def test_pipe_slugify(self):
-        r = run_cli("s", input_text="Hello World!\n")
-        assert r.returncode == 0
-        assert r.stdout.strip() == "hello-world"
-
     def test_pipe_normalize(self):
         r = run_cli("n", input_text="cafe\u0301\n")
         assert r.returncode == 0
@@ -314,7 +281,7 @@ class TestErrors:
     def test_api_error_is_clean_not_traceback(self):
         # #250 C7: an API error (here an unknown --lang, now fail-closed by #257)
         # prints "Error: ..." + exit 1, not a raw Python traceback.
-        r = run_cli("s", "--lang", "zzz", "hello")
+        r = run_cli("t", "--lang", "zzz", "hello")
         assert r.returncode == 1
         assert r.stderr.startswith("Error:")
         assert "Traceback" not in r.stderr
@@ -420,18 +387,10 @@ class TestMaliciousInput:
         assert r.returncode == 0
 
     def test_extremely_long_flag_value(self):
-        r = run_cli("s", "--separator", "x" * 1000, "hello world")
-        assert r.returncode == 0
-
-    def test_negative_max_length(self):
-        r = run_cli("s", "--max-length", "-1", "hello world")
-        # Should handle gracefully (empty or error)
-        # The important thing is no crash
-        assert isinstance(r.returncode, int)
-
-    def test_zero_max_length(self):
-        r = run_cli("s", "--max-length", "0", "hello world")
-        assert isinstance(r.returncode, int)
+        r = run_cli("t", "--lang", "x" * 1000, "hello world")
+        assert r.returncode == 1
+        assert r.stderr.startswith("Error:")
+        assert "Traceback" not in r.stderr
 
 
 # ---------------------------------------------------------------------------
@@ -471,7 +430,7 @@ class TestProcessEntryPoint:
 
     def test_a_real_process_exits_nonzero_on_error(self):
         """The exit status a shell or CI step would actually observe."""
-        r = run_cli_subprocess("s", "--lang", "zzz", "hello")
+        r = run_cli_subprocess("t", "--lang", "zzz", "hello")
         assert r.returncode == 1
         assert r.stderr.startswith("Error:")
 

@@ -11,10 +11,8 @@ from functools import partial, reduce
 from typing import Any, Literal, cast
 
 from disarm import (
-    Slugifier,
     Text,
     TextPipeline,
-    UniqueSlugifier,
     detect_scripts,
     fold_case,
     is_ascii,
@@ -24,7 +22,6 @@ from disarm import (
     list_langs,
     normalize,
     sanitize_filename,
-    slugify,
     transliterate,
 )
 
@@ -80,11 +77,6 @@ class TestLambdaComposition:
         no_transliterate = partial(transliterate, lang="no")
         assert de_transliterate("Ärger") == "Aerger"
         assert no_transliterate("Ærlig") == "Aerlig"
-
-    def test_partial_slugify(self) -> None:
-        """functools.partial for a project-specific slug convention."""
-        project_slug = partial(slugify, separator="_", max_length=30)
-        assert project_slug("Hello Beautiful World") == "hello_beautiful_world"
 
     def test_chained_lambdas_as_pipeline(self) -> None:
         """Compose a pipeline from chained lambdas."""
@@ -169,11 +161,11 @@ class TestGeneratorIntegration:
     def test_generator_expression_with_text_builder(self) -> None:
         """Generator expression using Text builder — lazy and composable."""
         names = ["München", "São Paulo", "Łódź", "Москва"]
-        slugs = (Text(n).transliterate().slugify().value for n in names)
+        folded = (Text(n).transliterate().fold_case().value for n in names)
 
         # Consume one at a time
-        assert next(slugs) == "munchen"
-        assert next(slugs) == "sao-paulo"
+        assert next(folded) == "munchen"
+        assert next(folded) == "sao paulo"
 
     def test_yield_from_with_language_groups(self) -> None:
         """yield from to flatten language-grouped transliterations."""
@@ -203,12 +195,6 @@ class TestListComprehensions:
         words = ["café", "naïve", "résumé", "Łódź"]
         ascii_words = [transliterate(w) for w in words]
         assert ascii_words == ["cafe", "naive", "resume", "Lodz"]
-
-    def test_slugify_list(self) -> None:
-        """Generate slugs for a list of article titles."""
-        titles = ["Hello World", "Café Culture", "Naïve Approach"]
-        slugs = [slugify(t) for t in titles]
-        assert slugs == ["hello-world", "cafe-culture", "naive-approach"]
 
     def test_filtered_comprehension_non_ascii(self) -> None:
         """Comprehension with filter: transliterate only non-ASCII strings."""
@@ -271,12 +257,6 @@ class TestDictComprehensions:
         assert lookup["café"] == "cafe"
         assert lookup["Москва"] == "Moskva"
 
-    def test_slug_mapping(self) -> None:
-        """Map titles to their slugs."""
-        titles = ["Hello World", "Café Culture", "Naïve Art"]
-        slug_map = {t: slugify(t) for t in titles}
-        assert slug_map["Café Culture"] == "cafe-culture"
-
     def test_script_classification(self) -> None:
         """Classify strings by their detected script."""
         texts = ["hello", "Москва", "日本語", "Αθήνα"]
@@ -337,24 +317,8 @@ class TestDictComprehensions:
 
 
 class TestStatefulObjectIdioms:
-    """Slugifier, UniqueSlugifier, and TextPipeline as callables in
-    Python higher-order patterns."""
-
-    def test_slugifier_as_map_callable(self) -> None:
-        """Slugifier instance used directly in map()."""
-        slug = Slugifier(separator="_")
-        titles = ["Hello World", "Café Culture"]
-        slugs = list(map(slug, titles))
-        assert slugs == ["hello_world", "cafe_culture"]
-
-    def test_unique_slugifier_deduplication(self) -> None:
-        """UniqueSlugifier in a list comprehension — auto-deduplicates."""
-        unique = UniqueSlugifier()
-        titles = ["Hello", "Hello", "Hello"]
-        slugs = [unique(t) for t in titles]
-        assert slugs[0] == "hello"
-        assert slugs[1] == "hello-1"
-        assert slugs[2] == "hello-2"
+    """TextPipeline and the Text builder as callables in Python
+    higher-order patterns."""
 
     def test_text_pipeline_in_map(self) -> None:
         """TextPipeline as a callable in map()."""
@@ -463,13 +427,11 @@ class TestTextBuilderIdioms:
             w: {
                 "ascii": Text(w).transliterate().value,
                 "lower": Text(w).fold_case().value,
-                "slug": Text(w).transliterate().slugify().value,
             }
             for w in words
         }
         assert forms["Héllo"]["ascii"] == "Hello"
         assert forms["Straße"]["lower"] == "strasse"
-        assert forms["Héllo"]["slug"] == "hello"
 
     def test_text_equality_in_any_all(self) -> None:
         """any() and all() with Text comparisons."""
@@ -477,44 +439,3 @@ class TestTextBuilderIdioms:
         assert all(Text(w).transliterate().is_ascii() for w in words)
         assert any(Text(w) == "café" for w in words)
         assert not any(Text(w).transliterate() == "unchanged" for w in words)
-
-
-# ═══════════════════════════════════════════════════════════════════
-# Iterable parameter acceptance
-# ═══════════════════════════════════════════════════════════════════
-
-
-class TestIterableParams:
-    """Verify that stopwords/replacements accept any Iterable, not just
-    tuple/list.  Regression tests for type stub divergence fix."""
-
-    def test_slugify_stopwords_set(self) -> None:
-        assert slugify("hello the world", stopwords={"the"}) == "hello-world"
-
-    def test_slugify_stopwords_frozenset(self) -> None:
-        assert slugify("hello the world", stopwords=frozenset(["the"])) == "hello-world"
-
-    def test_slugify_stopwords_generator(self) -> None:
-        gen = (w for w in ["the"])
-        assert slugify("hello the world", stopwords=gen) == "hello-world"
-
-    def test_slugify_replacements_generator(self) -> None:
-        gen = ((k, v) for k, v in [("hello", "hi")])
-        assert slugify("hello world", replacements=gen) == "hi-world"
-
-    def test_slugifier_stopwords_set(self) -> None:
-        s = Slugifier(stopwords={"the", "a"})
-        assert s("hello the world") == "hello-world"
-
-    def test_unique_slugifier_stopwords_frozenset(self) -> None:
-        u = UniqueSlugifier(stopwords=frozenset(["the"]))
-        assert u("hello the world") == "hello-world"
-
-    def test_text_slugify_stopwords_set(self) -> None:
-        result = Text("hello the world").slugify(stopwords={"the"}).value
-        assert result == "hello-world"
-
-    def test_text_slugify_replacements_generator(self) -> None:
-        gen = ((k, v) for k, v in [("hello", "hi")])
-        result = Text("hello world").slugify(replacements=gen).value
-        assert result == "hi-world"

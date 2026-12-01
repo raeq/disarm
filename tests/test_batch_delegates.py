@@ -12,10 +12,9 @@ excluded from CI, so it failed only in developer worktrees and only when the shr
 happened to reach one of those 45 code points. This file is the deterministic half: the
 negation set enumerated rather than searched for, so the gate fires on every run.
 
-The audit that goes with the fix: `_transliterate_batch`, `_normalize_batch` and
-`_slugify_batch` all delegate (to the mapped closure, `normalize_one`, and
-`slugify_impl_with_stopset`). `_strip_accents_batch` was the only one restating, and it is
-the only one that had gone stale against a fix to the single path.
+The audit that goes with the fix: `_transliterate_batch` and `_normalize_batch` both
+delegate (to the mapped closure and `normalize_one`). `_strip_accents_batch` was the only
+one restating, and it is the only one that had gone stale against a fix to the single path.
 """
 
 from __future__ import annotations
@@ -77,7 +76,6 @@ def test_batch_equals_single_over_the_negation_set() -> None:
         pytest.param(lambda xs: disarm.strip_accents(xs), id="strip_accents"),
         pytest.param(lambda xs: disarm.normalize(xs, form="NFC"), id="normalize"),
         pytest.param(lambda xs: disarm.transliterate(xs), id="transliterate"),
-        pytest.param(lambda xs: disarm.slugify(xs), id="slugify"),
     ],
 )
 def test_every_batch_function_agrees_with_its_single_form(batch) -> None:

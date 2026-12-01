@@ -2,7 +2,7 @@
 
 import pytest
 
-from disarm import Slugifier, TextPipeline, inspect_auto_lang, slugify, transliterate
+from disarm import TextPipeline, inspect_auto_lang, transliterate
 
 
 class TestLangAutoDetection:
@@ -77,21 +77,10 @@ class TestLangAutoDetection:
         expected = transliterate("Hello Москва", lang="ru")
         assert result == expected
 
-    def test_slugify_auto(self) -> None:
-        result = slugify("ภาษาไทย", lang="auto")
-        expected = slugify("ภาษาไทย", lang="th")
-        assert result == expected
-
     def test_pipeline_auto(self) -> None:
         p = TextPipeline(transliterate=True, lang="auto")
         result = p("Москва")
         assert result.isascii()
-
-    def test_slugifier_auto(self) -> None:
-        s = Slugifier(lang="auto")
-        result = s("東京タワー")
-        assert result.isascii()
-        assert len(result) > 0
 
 
 class TestLangDiscriminator:
@@ -163,17 +152,7 @@ class TestLangDiscriminator:
         default = transliterate("café")
         assert auto == default
 
-    # ── Fail-safe: slug and pipeline ──
-
-    def test_slugify_auto_persian(self) -> None:
-        result = slugify("پارسی", lang="auto")
-        expected = slugify("پارسی", lang="fa")
-        assert result == expected
-
-    def test_slugify_auto_ukrainian(self) -> None:
-        result = slugify("Київ", lang="auto")
-        expected = slugify("Київ", lang="uk")
-        assert result == expected
+    # ── Fail-safe: pipeline ──
 
     def test_pipeline_auto_with_discriminator(self) -> None:
         p = TextPipeline(transliterate=True, lang="auto")

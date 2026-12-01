@@ -13,13 +13,11 @@ from __future__ import annotations
 import pytest
 
 from disarm import (
-    Text,
     TextPipeline,
     catalog_key,
     collapse_whitespace,
     demojize,
     search_key,
-    slugify,
     sort_key,
     transliterate,
     unidecode,
@@ -172,13 +170,6 @@ class TestTypographicPunctuation:
     def test_typographic_to_ascii(self, char: str, expected: str) -> None:
         assert transliterate(char) == expected
 
-    def test_curly_quotes_in_slug(self) -> None:
-        """The original python-slugify bug: curly quotes in slug input."""
-        result = slugify("it\u2019s a test")
-        assert "'" not in result
-        assert "\u2019" not in result
-        assert "it" in result and "test" in result
-
 
 # ---------------------------------------------------------------------------
 # Whitespace variants (python-slugify: various Unicode spaces)
@@ -283,11 +274,6 @@ class TestCasePairTransliteration:
 
 class TestPipelineEdgeCases:
     """Demojize in pipeline shouldn't break other steps."""
-
-    def test_pipeline_demojize_then_slugify(self) -> None:
-        """Common NLP pattern: emoji → slug-safe text."""
-        result = Text("I love 😀!").demojize().slugify().value
-        assert "grinning-face" in result
 
     def test_pipeline_demojize_preserves_non_emoji(self) -> None:
         """Non-emoji Unicode preserved through demojize step."""
@@ -660,17 +646,6 @@ class TestEnumValidationBeforeFastPath:
         assert transliterate("hello", errors="ignore") == "hello"
 
 
-class TestSlugifyNoPretranslateKwarg:
-    """slugify() never had a pretranslate kwarg; the docstring Raises was stale (#99.2)."""
-
-    def test_pretranslate_rejected(self):
-        with pytest.raises(TypeError, match="pretranslate"):
-            slugify("x", pretranslate=lambda s: s)  # type: ignore[call-arg]
-
-    def test_pretranslate_not_in_docstring(self):
-        assert "pretranslate" not in (slugify.__doc__ or "")
-
-
 class TestSortKeyPreservesAccents:
     """sort_key preserves base accented characters for collation; docstring must
     match the behavior (#99.1, behavior corrected in 0.11)."""
@@ -696,38 +671,6 @@ class TestSortKeyPreservesAccents:
 
         doc = sort_key.__doc__ or ""
         assert "preserves base accented characters" in doc
-
-
-class TestUniqueSlugifyMultibytePanic:
-    """UniqueSlugify must not panic across FFI on a multibyte separator (#102)."""
-
-    def test_multibyte_separator_small_maxlength_no_panic(self):
-        from disarm import UniqueSlugify
-
-        # Suffix-truncation branch with a 3-byte separator and small max_length:
-        # previously sliced mid-codepoint → uncatchable PanicException. Now it
-        # produces valid UTF-8 (or raises a catchable DisarmError for an
-        # impossible constraint), but never a BaseException escaping `except`.
-        for ml in (4, 5, 8, 12):
-            us = UniqueSlugify(separator="—", max_length=ml)
-            try:
-                outs = [us("hello world") for _ in range(3)]
-            except Exception:
-                continue  # catchable error is fine; a panic would be a BaseException
-            for o in outs:
-                assert isinstance(o, str)
-                o.encode("utf-8")  # must be valid UTF-8
-
-    def test_impossible_constraint_raises_catchable(self):
-        from disarm import DisarmError, UniqueSlugify
-
-        # max_length too small to fit any unique suffix → graceful catchable error,
-        # not a panic.
-        us = UniqueSlugify(separator="—", max_length=2)
-        us("hello")
-        with pytest.raises(DisarmError):
-            for _ in range(3):
-                us("hello")
 
 
 class TestDecodeConfidenceDefault:

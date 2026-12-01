@@ -10,7 +10,7 @@ Covers:
 - NFKC normalization path for half-width dakuten/handakuten
 """
 
-from disarm import Text, TextPipeline, normalize, slugify, transliterate
+from disarm import Text, TextPipeline, normalize, transliterate
 
 # ---------------------------------------------------------------------------
 # Default Cyrillic: й→y (BGN/PCGN)
@@ -94,12 +94,6 @@ class TestRussianOverride:
         result = transliterate("Привет мир", lang="ru")
         assert result == "Privet mir"
 
-    def test_slug_russian(self) -> None:
-        """Russian text through slugify pipeline."""
-        result = slugify("Йогурт и кефир")
-        assert "yogurt" in result
-        assert "kefir" in result
-
 
 # ---------------------------------------------------------------------------
 # Serbian (lang="sr") — practical romanization
@@ -137,10 +131,6 @@ class TestSerbianOverride:
         """Default table values for comparison."""
         assert transliterate("Ћ") == "Tsh"  # Default
         assert transliterate("Џ") == "Dzh"  # Default
-
-    def test_slug_serbian(self) -> None:
-        result = slugify("Ћирилица", lang="sr")
-        assert "cirilitsa" in result
 
 
 # ---------------------------------------------------------------------------
@@ -373,16 +363,6 @@ class TestCrossScriptIntegration:
         result = transliterate("Москва-トーキョー")
         assert "Moskva" in result
         assert "to-kiyo-" in result
-
-    def test_slug_japanese(self) -> None:
-        result = slugify("ラーメン")
-        assert "ra" in result
-        assert "men" in result
-
-    def test_slug_russian(self) -> None:
-        result = slugify("Привет мир")
-        assert "privet" in result
-        assert "mir" in result
 
     def test_pipeline_russian(self) -> None:
         pipe = TextPipeline(

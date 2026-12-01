@@ -19,7 +19,7 @@ audit skips. `FORM_PRESERVING` is reviewed so a new recovery entrypoint defaults
 *in*-scope (a new name is audited unless it is added here on purpose).
 
 Until `transliterate` normalizes at the boundary, the audit FAILS on the family it
-roots: `transliterate`, `unidecode`, and every `slugify*` (nine entrypoints).
+roots: `transliterate` and `unidecode`.
 """
 
 from __future__ import annotations
@@ -160,13 +160,12 @@ def test_allowlist_members_exist_and_are_str_to_str() -> None:
 # ── Family-wide regression on the transliterate root (#477) ──
 #
 # `transliterate` composes each base + combining-mark cluster at the boundary, and
-# `unidecode` / every `slugify*` funnel through it (the Unicode-preserving
-# `slugify_unicode` composes on its own path). The oracle below is the one the #477
-# review named: for every member and a broad input set, lookup(NFC) == lookup(NFD),
-# over (a) the canonical-divergence sweep across the BMP recovery range and (b) a
-# multi-mark generator that a single base+mark shortcut would miss.
+# `unidecode` funnels through it. The oracle below is the one the #477 review named:
+# for every member and a broad input set, lookup(NFC) == lookup(NFD), over (a) the
+# canonical-divergence sweep across the BMP recovery range and (b) a multi-mark
+# generator that a single base+mark shortcut would miss.
 
-TRANSLIT_FAMILY = ["transliterate", "unidecode", "slugify", "slugify_unicode", "slugify_url"]
+TRANSLIT_FAMILY = ["transliterate", "unidecode"]
 
 # Precomposed scalars whose NFD is a base + *two or more* combining marks — the case a
 # one-mark compose stops short on. Vietnamese (dot-below + circumflex/horn) and
@@ -199,10 +198,10 @@ def test_transliterate_family_multimark_form_invariant(name: str) -> None:
             assert fn(nfc) == fn(nfd), f"{name} diverges NFC vs NFD on {ch!r} (U+{ord(ch):04X})"
 
 
-@pytest.mark.parametrize("name", ["transliterate", "unidecode", "slugify", "slugify_unicode"])
+@pytest.mark.parametrize("name", ["transliterate", "unidecode"])
 def test_transliterate_family_divergence_sweep(name: str) -> None:
     """Breadth oracle: across the BMP recovery range, every code point whose NFC and
-    NFD differ must transliterate/slugify identically — the compose-at-lookup boundary
+    NFD differ must transliterate identically — the compose-at-lookup boundary
     leaves no canonical-divergence gap (the same sweep that pins `normalize_confusables`
     in test_confusables_form_invariance, now extended to the family transliterate roots)."""
     fn = getattr(disarm, name)
@@ -257,11 +256,8 @@ TRANSLIT_TAIL = frozenset({0x1FEE})
 
 
 # The ASCII-output romanizers: these collapse a singleton and its canonical target to
-# the same ASCII, so raw-vs-normalized closure is byte-exact. `slugify_unicode` is NOT
-# here — it *preserves* Unicode, so it re-encodes the ~1,027 benign passthrough singletons
-# (U+1F71 vs U+03AC, the same Greek letter) exactly like the confusables fold; it is
-# covered by the canonical-equivalence test below, not byte equality.
-ASCII_ROMANIZERS = ["transliterate", "unidecode", "slugify", "slugify_url"]
+# the same ASCII, so raw-vs-normalized closure is byte-exact.
+ASCII_ROMANIZERS = ["transliterate", "unidecode"]
 
 
 @pytest.mark.parametrize("name", ASCII_ROMANIZERS)
@@ -275,40 +271,10 @@ def test_transliterate_family_raw_vs_normalized_closed(name: str) -> None:
         residual = {
             ord(c) for c in _excluded_singletons() if len({fn(f) for f in _all_forms(c)}) != 1
         }
-    # The transliterate engine roots the family, so its tail is the family tail; the slug
-    # variants may collapse the punctuation further (subset), never add to it.
+    # The transliterate engine roots the family, so its tail is the family tail; a member
+    # may collapse the punctuation further (subset), never add to it.
     assert residual <= set(TRANSLIT_TAIL), (
         f"{name} reopened the gap: {sorted(hex(cp) for cp in residual - TRANSLIT_TAIL)}"
-    )
-
-
-# The tail is EMPTY, and closing it was a side effect of #712 rather than the point of it.
-#
-# It used to hold four code points — U+037E Greek question mark, U+1FEE, U+1FEF, U+1FFD —
-# where the raw spelling slugged differently from its normalized form. All four are
-# punctuation or `Sk` diacritic marks that `allow_unicode` used to keep because the filter
-# kept every non-ASCII code point whatever its category. Restricting it to `L* | N* | M*`
-# drops them in *both* spellings, so the two agree.
-#
-# Pinned as empty rather than deleted: a code point reappearing here means the category
-# filter has been widened, which is the change #712 is about.
-SLUGIFY_UNICODE_TAIL: frozenset[int] = frozenset()
-
-
-def test_slugify_unicode_raw_vs_normalized_canonically_equivalent() -> None:
-    """`slugify_unicode` preserves Unicode, so a singleton and its canonical target slug
-    to different *bytes* but the same abstract text. Assert the slug is form-invariant up
-    to canonical equivalence (NFC of the outputs agrees) over every excluded singleton,
-    except the documented punctuation tail."""
-    residual = {
-        ord(c)
-        for c in _excluded_singletons()
-        if len({unicodedata.normalize("NFC", disarm.slugify_unicode(f)) for f in _all_forms(c)})
-        != 1
-    }
-    assert residual == set(SLUGIFY_UNICODE_TAIL), (
-        f"slugify_unicode tail changed: added {sorted(hex(cp) for cp in residual - SLUGIFY_UNICODE_TAIL)}, "
-        f"removed {sorted(hex(cp) for cp in SLUGIFY_UNICODE_TAIL - residual)}"
     )
 
 
@@ -380,15 +346,14 @@ HANGUL_RUNS = [
 ]
 
 
-@pytest.mark.parametrize("name", ["transliterate", "unidecode", "slugify"])
+@pytest.mark.parametrize("name", ["transliterate", "unidecode"])
 @pytest.mark.parametrize("run,want", HANGUL_RUNS, ids=[w.replace(" ", "_") for _, w in HANGUL_RUNS])
 def test_hangul_romanization_is_form_invariant(name: str, run: str, want: str) -> None:
     """A precomposed syllable run and its conjoining-jamo NFD must romanize identically —
-    and to the expected spaced reading (slugify maps the inter-syllable space to `-`), so
-    a *form-invariant* regression of the output is also caught."""
+    and to the expected spaced reading, so a *form-invariant* regression of the output is
+    also caught."""
     fn = getattr(disarm, name)
-    expected = want.replace(" ", "-") if name == "slugify" else want
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
         outs = {fn(f) for f in _all_forms(run)}
-    assert outs == {expected}, f"{name} on Hangul {run!r}: {outs} != {{{expected!r}}}"
+    assert outs == {want}, f"{name} on Hangul {run!r}: {outs} != {{{want!r}}}"

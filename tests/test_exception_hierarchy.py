@@ -48,7 +48,6 @@ INVALID_ARGUMENT = [
     (disarm.transliterate, ("x",), {"lang": "zz"}),
     (disarm.transliterate, ("x",), {"lang": "de", "target": "ru"}),
     (disarm.transliterate, ("x",), {"strict_iso9": True, "gost7034": True}),
-    (disarm.slugify, ("x",), {"max_length": -1}),
     (disarm.get_pipeline, ("nope",), {}),
     (disarm.register_lang, ("xx", {"ab": "x"}), {}),  # multi-char key
 ]
@@ -128,7 +127,6 @@ class TestWrongTypeStaysTypeError:
         "fn,arg",
         [
             (disarm.transliterate, 123),
-            (disarm.slugify, 123),
             (disarm.normalize, 123),
             (disarm.fold_case, 123),
         ],

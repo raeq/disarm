@@ -1,7 +1,7 @@
 """Fuzz tests using Hypothesis for disarm edge cases.
 
-Targets: entity decoder (via slugify), encoding detection/decoding,
-emoji parsing (via demojize), and transliteration with random Unicode.
+Targets: encoding detection/decoding, emoji parsing (via demojize), and
+transliteration with random Unicode.
 """
 
 from __future__ import annotations
@@ -27,14 +27,6 @@ full_unicode = st.text(
     ),
     min_size=0,
     max_size=500,
-)
-
-# Text containing HTML entities
-html_entity_text = st.one_of(
-    st.from_regex(r"&#[0-9]{1,7};", fullmatch=True),
-    st.from_regex(r"&#x[0-9a-fA-F]{1,6};", fullmatch=True),
-    st.from_regex(r"&[a-zA-Z]{1,10};", fullmatch=True),
-    full_unicode,
 )
 
 # Byte sequences for encoding detection
@@ -66,39 +58,6 @@ class TestTransliterateFuzz:
     def test_errors_preserve_never_panics(self, text: str) -> None:
         result = disarm.transliterate(text, errors="preserve")
         assert isinstance(result, str)
-
-
-# ---------------------------------------------------------------------------
-# Slugify / entity decoder fuzz
-# ---------------------------------------------------------------------------
-
-
-class TestSlugifyFuzz:
-    """slugify() exercises the entity decoder — must never panic."""
-
-    @given(text=full_unicode)
-    @settings(max_examples=500, suppress_health_check=[HealthCheck.too_slow])
-    def test_never_panics(self, text: str) -> None:
-        result = disarm.slugify(text)
-        assert isinstance(result, str)
-
-    @given(text=html_entity_text)
-    @settings(max_examples=300, suppress_health_check=[HealthCheck.too_slow])
-    def test_entity_patterns(self, text: str) -> None:
-        result = disarm.slugify(text, entities=True, decimal=True, hexadecimal=True)
-        assert isinstance(result, str)
-
-    @given(
-        text=full_unicode,
-        sep=st.sampled_from(["-", "_", ".", ""]),
-        max_len=st.integers(min_value=0, max_value=500),
-    )
-    @settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
-    def test_with_options(self, text: str, sep: str, max_len: int) -> None:
-        result = disarm.slugify(text, separator=sep, max_length=max_len)
-        assert isinstance(result, str)
-        if max_len > 0:
-            assert len(result) <= max_len
 
 
 # ---------------------------------------------------------------------------

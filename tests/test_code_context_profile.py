@@ -212,7 +212,7 @@ def test_a_clean_result_is_not_a_claim_about_homoglyphs() -> None:
 def test_no_python_source_emits_a_syntax_warning() -> None:
     """A docstring carrying `\\w` or a backslash in a non-raw string warns on import.
 
-    Two have shipped: `\\w` in the `slugify` docstring (#712, fixed in #808) and a
+    Two have shipped: `\\w` in a public function's docstring (#712, fixed in #808) and a
     backslash in the `canonicalize` one (#719, fixed here). Both were invisible because a
     `SyntaxWarning` is not an error and pytest folds it into a summary line nobody reads.
 

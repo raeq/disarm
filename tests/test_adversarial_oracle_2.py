@@ -7,7 +7,6 @@ own contract (no ghosts):
         the same operation, so any divergence is a real defect. (internal)
   * batch == per-item .............. transliterate/normalize on a list must equal
         the element-wise free-function results. (internal)
-  * slug variants idempotent ....... a slug of a slug is the slug. (fixed point)
   * escape_html closure ............ no raw '<' or '>' may survive an HTML escaper.
   * percent_encode round-trips ..... output must decode back to the input under a
         standard percent-decoder (reversibility is the whole contract).
@@ -80,7 +79,6 @@ TRANSFORM_M = sorted(
         "security_clean",
         "display_clean",
         "normalize_user_input",
-        "slugify",
         "strip_accents",
         "strip_bidi",
         "strip_format",
@@ -98,18 +96,6 @@ PREDICATE_M = sorted(
         "has_bidi_conflict",
     }
 )
-SLUG_VARIANTS = [
-    getattr(disarm, n)
-    for n in (
-        "slugify_url",
-        "slugify_filename",
-        "slugify_de",
-        "slugify_el",
-        "slugify_ru",
-        "slugify_unicode",
-    )
-    if hasattr(disarm, n)
-]
 
 
 def _check_builder(s):
@@ -145,16 +131,6 @@ def test_batch_matches_per_item(s, t):
             disarm.normalize(s, form=F),
             disarm.normalize(t, form=F),
         ], f"normalize[{F}] batch != per-item on {s!r},{t!r}"
-
-
-@SETTINGS
-@given(s=TEXT)
-def test_slug_variants_idempotent(s):
-    for f in SLUG_VARIANTS:
-        once = f(s)
-        assert f(once) == once, (
-            f"{f.__name__} not idempotent on {s!r}: once={once!r} twice={f(once)!r}"
-        )
 
 
 @SETTINGS

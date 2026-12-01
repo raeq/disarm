@@ -66,9 +66,9 @@ class TestExtractsWhatAReaderWouldRun:
 
     def test_parenthesised_multiline_import(self) -> None:
         found = _names(
-            "```python\nfrom disarm import (\n    slugify,\n    transliterate,\n)\n```\n"
+            "```python\nfrom disarm import (\n    canonicalize,\n    transliterate,\n)\n```\n"
         )
-        assert {"disarm.slugify", "disarm.transliterate"} <= found
+        assert {"disarm.canonicalize", "disarm.transliterate"} <= found
 
     def test_aliased_import_reports_the_real_name(self) -> None:
         """``as`` renames the local binding, not the thing that has to exist."""

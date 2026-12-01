@@ -255,11 +255,6 @@ class TestTextBuilder:
         assert "waving hand" in result
         assert "light skin tone" not in result
 
-    def test_slugify_after_demojize(self) -> None:
-        """Compose demojize + slugify to get slug-friendly emoji names."""
-        result = Text("😀").demojize().slugify().value
-        assert result == "grinning-face"
-
 
 # ---------------------------------------------------------------------------
 # TextPipeline integration

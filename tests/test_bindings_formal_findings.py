@@ -39,7 +39,6 @@ class TestB2UnknownLang:
             lambda: disarm.transliterate("x", lang="UK"),
             lambda: disarm.transliterate(["x"], lang="UK"),
             lambda: disarm.find_untranslatable("x", lang="UK"),
-            lambda: disarm.slugify("x", lang="dee"),
             lambda: disarm.search_key("x", lang="zz"),
         ],
     )

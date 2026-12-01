@@ -48,7 +48,7 @@ from disarm._boundary import (
 #: additions each surface takes to `""` — 51 on `search_key`, 63 on `ml_normalize` — and
 #: CI could not see them and failed the gate. The second pin, 15.1.0 from a 3.13 host,
 #: was refused by CI's 3.12 at 15.0.0: nine surfaces are identical across the two and
-#: `slugify` is 627 lower, which is every 15.1 addition it drops. Measured, not assumed. Surfaces that reach `""` only by
+#: a tenth, since removed, was 627 lower, which is every 15.1 addition it dropped. Measured, not assumed. Surfaces that reach `""` only by
 #: stripping (`canonicalize`, `sort_key`, `skeleton_key`) are identical across the two;
 #: the ones that reach it through transliteration and the confusable fold are not.
 _EMPTY_KEY_CENSUS_UCD = "15.0.0"
@@ -64,7 +64,6 @@ _EMPTY_KEY_CENSUS = {
     "catalog_key": (139_867, 2_399),
     "sort_key": (138_404, 936),
     "skeleton_key": (137_955, 487),
-    "slugify": (243_370, 105_902),
     "sanitize_filename": (0, 0),
 }
 

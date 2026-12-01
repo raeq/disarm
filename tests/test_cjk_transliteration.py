@@ -7,7 +7,7 @@ Japanese: Hiragana/Katakana already supported; Kanji falls back to Chinese readi
 
 from __future__ import annotations
 
-from disarm import slugify, transliterate
+from disarm import transliterate
 
 # ---------------------------------------------------------------------------
 # Chinese (Hanzi → Pinyin)
@@ -64,21 +64,6 @@ class TestChinesePinyin:
         # Explicit lang="zh" should produce same result as default
         result = transliterate("中国", lang="zh")
         assert result == "zhong guo"
-
-
-class TestChineseSlugify:
-    """Chinese text slugified produces hyphenated pinyin."""
-
-    def test_slugify_chinese(self) -> None:
-        assert slugify("北京烤鸭") == "bei-jing-kao-ya"
-
-    def test_slugify_chinese_latin_mix(self) -> None:
-        result = slugify("Hello 世界")
-        assert result == "hello-shi-jie"
-
-    def test_slugify_chinese_numbers(self) -> None:
-        result = slugify("第1课")
-        assert result == "di-1-ke"
 
 
 # ---------------------------------------------------------------------------
@@ -164,17 +149,6 @@ class TestKoreanRomanization:
     def test_lang_ko_explicit(self) -> None:
         result = transliterate("한국", lang="ko")
         assert result == "han gug"
-
-
-class TestKoreanSlugify:
-    """Korean text slugified produces hyphenated romanization."""
-
-    def test_slugify_korean(self) -> None:
-        assert slugify("대한민국") == "dae-han-min-gug"
-
-    def test_slugify_korean_latin_mix(self) -> None:
-        result = slugify("Hello 서울")
-        assert result == "hello-seo-ul"
 
 
 # ---------------------------------------------------------------------------

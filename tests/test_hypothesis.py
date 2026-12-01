@@ -7,15 +7,12 @@ examples.
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from conftest import nf_forms, unicode_text
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from disarm import (
-    UniqueSlugifier,
     collapse_whitespace,
     fold_case,
     grapheme_len,
@@ -25,7 +22,6 @@ from disarm import (
     is_normalized,
     normalize,
     sanitize_filename,
-    slugify,
     strip_accents,
     transliterate,
 )
@@ -188,42 +184,6 @@ class TestGraphemeProperties:
 
 
 # ---------------------------------------------------------------------------
-# 7. slugify output invariants
-# ---------------------------------------------------------------------------
-
-# Allowed slug characters (default: lowercase ASCII + digits + hyphen separator)
-SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-
-
-class TestSlugifyProperties:
-    @given(text=unicode_text)
-    @settings(max_examples=500)
-    def test_slugify_default_charset(self, text: str) -> None:
-        """Default slugify output contains only [a-z0-9-] and no
-        leading/trailing/consecutive separators."""
-        result = slugify(text)
-        if result:  # empty input → empty output is valid
-            assert SLUG_PATTERN.match(result), f"Bad slug: {result!r}"
-
-    @given(
-        text=unicode_text,
-        max_length=st.integers(min_value=1, max_value=200),
-    )
-    @settings(max_examples=300)
-    def test_slugify_max_length_respected(self, text: str, max_length: int) -> None:
-        """Output never exceeds max_length."""
-        result = slugify(text, max_length=max_length)
-        assert len(result) <= max_length
-
-    @given(text=unicode_text)
-    @settings(max_examples=300)
-    def test_slugify_is_ascii(self, text: str) -> None:
-        """Default slugify always produces ASCII output."""
-        result = slugify(text)
-        assert is_ascii(result)
-
-
-# ---------------------------------------------------------------------------
 # 8. sanitize_filename output safety
 # ---------------------------------------------------------------------------
 
@@ -294,28 +254,6 @@ class TestSanitizeFilenameRegressions:
         """'0…0·' → '0...0.' — ellipsis reintroduces '..' after the check."""
         result = sanitize_filename("0\u20260\u00b7", platform="universal")
         assert ".." not in result, f"Path traversal in {result!r}"
-
-
-# ---------------------------------------------------------------------------
-# 9. UniqueSlugifier uniqueness
-# ---------------------------------------------------------------------------
-
-
-class TestUniqueSlugifierProperties:
-    @given(
-        text=st.text(min_size=1, alphabet=st.characters(codec="utf-8")),
-        n=st.integers(min_value=2, max_value=20),
-    )
-    @settings(max_examples=100)
-    def test_unique_slugifier_no_duplicates(self, text: str, n: int) -> None:
-        """Calling UniqueSlugifier N times with the same input produces
-        N distinct slugs."""
-        us = UniqueSlugifier()
-        slugs = [us(text) for _ in range(n)]
-        # Filter out empty slugs (input may transliterate to nothing)
-        non_empty = [s for s in slugs if s]
-        if non_empty:
-            assert len(set(non_empty)) == len(non_empty), f"Duplicate slugs: {non_empty}"
 
 
 # ---------------------------------------------------------------------------
@@ -474,14 +412,6 @@ class TestIndicTransliterationProperties:
         result = transliterate(text, errors="ignore")
         assert "  " not in result, f"Double space in: {result!r}"
 
-    @given(text=_any_indic_text)
-    @settings(max_examples=300)
-    def test_indic_slugify_valid(self, text: str) -> None:
-        """Slugifying any Indic text produces a valid slug."""
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Indic: {result!r}"
-
 
 # ---------------------------------------------------------------------------
 # 11. Hebrew script transliteration properties
@@ -532,13 +462,6 @@ class TestSinhalaTransliterationProperties:
         twice = transliterate(once, errors="ignore")
         assert once == twice
 
-    @given(text=_sinhala_text)
-    @settings(max_examples=300)
-    def test_sinhala_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Sinhala: {result!r}"
-
 
 _georgian_text = st.text(
     alphabet=st.sampled_from([chr(c) for c in range(0x10D0, 0x10F1)]),
@@ -577,13 +500,6 @@ class TestGeorgianTransliterationProperties:
         result = transliterate(text, errors="ignore")
         assert len(result) > 0, f"Empty result from Georgian: {text!r}"
 
-    @given(text=_georgian_text)
-    @settings(max_examples=300)
-    def test_georgian_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Georgian: {result!r}"
-
 
 class TestArmenianTransliterationProperties:
     """Property-based tests for Armenian script transliteration."""
@@ -607,13 +523,6 @@ class TestArmenianTransliterationProperties:
         """Armenian letters always produce non-empty output."""
         result = transliterate(text, errors="ignore")
         assert len(result) > 0, f"Empty result from Armenian: {text!r}"
-
-    @given(text=_armenian_text)
-    @settings(max_examples=300)
-    def test_armenian_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Armenian: {result!r}"
 
 
 _thai_text = st.text(
@@ -737,13 +646,6 @@ class TestThaiTransliterationProperties:
         assert result.isdigit(), f"Expected digits from Thai digits: {result!r}"
         assert len(result) == len(text)
 
-    @given(text=_thai_text)
-    @settings(max_examples=300)
-    def test_thai_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Thai: {result!r}"
-
 
 class TestLaoTransliterationProperties:
     """Property-based tests for Lao script transliteration."""
@@ -793,13 +695,6 @@ class TestLaoTransliterationProperties:
         assert result.isdigit(), f"Expected digits from Lao digits: {result!r}"
         assert len(result) == len(text)
 
-    @given(text=_lao_text)
-    @settings(max_examples=300)
-    def test_lao_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Lao: {result!r}"
-
 
 class TestHebrewTransliterationProperties:
     """Property-based tests for Hebrew script transliteration."""
@@ -840,14 +735,6 @@ class TestHebrewTransliterationProperties:
         """Transliterated Hebrew text should not contain double spaces."""
         result = transliterate(text, errors="ignore")
         assert "  " not in result, f"Double space in: {result!r}"
-
-    @given(text=_hebrew_full)
-    @settings(max_examples=300)
-    def test_hebrew_slugify_valid(self, text: str) -> None:
-        """Slugifying any Hebrew text produces a valid slug."""
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Hebrew: {result!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -1008,13 +895,6 @@ class TestEthiopicTransliterationProperties:
             f"Non-digit from Ethiopic digits: {result!r}"
         )
 
-    @given(text=_ethiopic_text)
-    @settings(max_examples=300)
-    def test_ethiopic_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Ethiopic: {result!r}"
-
 
 class TestMyanmarTransliterationProperties:
     """Property-based tests for Myanmar (Burmese) script transliteration."""
@@ -1051,13 +931,6 @@ class TestMyanmarTransliterationProperties:
         assert all(c.isdigit() or c.isspace() for c in result), (
             f"Non-digit from Myanmar digits: {result!r}"
         )
-
-    @given(text=_myanmar_text)
-    @settings(max_examples=300)
-    def test_myanmar_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Myanmar: {result!r}"
 
 
 class TestKhmerTransliterationProperties:
@@ -1096,13 +969,6 @@ class TestKhmerTransliterationProperties:
             f"Non-digit from Khmer digits: {result!r}"
         )
 
-    @given(text=_khmer_text)
-    @settings(max_examples=300)
-    def test_khmer_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Khmer: {result!r}"
-
 
 class TestTibetanTransliterationProperties:
     """Property-based tests for Tibetan script transliteration."""
@@ -1139,13 +1005,6 @@ class TestTibetanTransliterationProperties:
         assert all(c.isdigit() or c.isspace() for c in result), (
             f"Non-digit from Tibetan digits: {result!r}"
         )
-
-    @given(text=_tibetan_text)
-    @settings(max_examples=300)
-    def test_tibetan_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Tibetan: {result!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -1314,19 +1173,6 @@ class TestMultiScriptMixtureProperties:
         once = transliterate(mixed, errors="ignore")
         twice = transliterate(once, errors="ignore")
         assert once == twice
-
-    @given(
-        latin=_extended_latin,
-        indic=_any_indic_text,
-        hebrew=_hebrew_full,
-    )
-    @settings(max_examples=200)
-    def test_multi_script_slugify_valid(self, latin: str, indic: str, hebrew: str) -> None:
-        """Slugifying multi-script text always produces a valid slug."""
-        mixed = _interleave(latin, indic, hebrew)
-        result = slugify(mixed)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from multi-script: {result!r}"
 
     @given(
         latin=_extended_latin,
@@ -1706,13 +1552,6 @@ class TestArabicTransliterationProperties:
         result = transliterate(text, errors="ignore")
         assert "  " not in result, f"Double space in: {result!r}"
 
-    @given(text=_arabic_text)
-    @settings(max_examples=300)
-    def test_arabic_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Arabic: {result!r}"
-
 
 # ---------------------------------------------------------------------------
 # 15. Simple alphabet / syllabary transliteration properties
@@ -1848,22 +1687,6 @@ class TestSimpleAlphabetTransliterationProperties:
         once = transliterate(text, errors="ignore")
         twice = transliterate(once, errors="ignore")
         assert once == twice
-
-    # --- Slugify validity ---
-
-    @given(text=_cherokee_text)
-    @settings(max_examples=200)
-    def test_cherokee_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Cherokee: {result!r}"
-
-    @given(text=_arabic_text)
-    @settings(max_examples=200)
-    def test_mongolian_slugify_valid(self, text: str) -> None:
-        result = slugify(text)
-        if result:
-            assert SLUG_PATTERN.match(result), f"Bad slug from Mongolian: {result!r}"
 
 
 # ---------------------------------------------------------------------------

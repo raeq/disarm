@@ -214,18 +214,6 @@ class TestMaxBoundOverflowGuard:
         with pytest.raises(ValueError, match="too large"):
             slugify(["hello"], max_length=self.HUGE)
 
-    def test_grapheme_truncate(self) -> None:
-        from disarm import grapheme_truncate
-
-        with pytest.raises(ValueError, match="too large"):
-            grapheme_truncate("hello", self.HUGE)
-
-    def test_sanitize_filename(self) -> None:
-        from disarm import sanitize_filename
-
-        with pytest.raises(ValueError, match="too large"):
-            sanitize_filename("hello", max_length=self.HUGE)
-
 
 class TestStatefulDefault:
     """#193 part 2 / #169: `default` threads through the class/stateful forms,

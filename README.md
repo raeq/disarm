@@ -45,9 +45,9 @@ gem install disarm      # Ruby 3.3+
 - **[Hostname / IDN analysis](docs/api/predicates.md#is_suspicious_hostname)** — mixed-script, whole-script and bidi checks
 - **[Ready-made pipelines](docs/api/pipelines.md)** — `canonicalize`, `catalog_key`, `search_key`, LLM and RAG profiles
 - **[Transliteration](docs/user-guide/transliteration.md)** — BGN/PCGN, ISO 9 and GOST; 83 language profiles
-- **[Normalization, slugs & filenames](docs/user-guide/normalization.md)** — case folding, graphemes, encoding detection
+- **[Normalization & filenames](docs/user-guide/normalization.md)** — case folding, graphemes, encoding detection
 ```python
-from disarm import canonicalize, collapse_whitespace, slugify, strip_obfuscation, transliterate
+from disarm import canonicalize, collapse_whitespace, strip_obfuscation, transliterate
 
 # Cyrillic er (U+0440) and es (U+0441) folded to Latin p and c — visual (TR39) mapping.
 assert strip_obfuscation("\u0440rodu\u0441t") == "product"
@@ -63,7 +63,6 @@ assert canonicalize("A\u200bB\ufeffC") == "ABC"
 
 # Phonetic romanization: a different mapping, and not a defence.
 assert transliterate("Київ", lang="uk") == "Kyiv"
-assert slugify("Héllo Wörld") == "hello-world"
 ```
 
 ## Performance & benchmarks
@@ -75,7 +74,7 @@ assert slugify("Héllo Wörld") == "hello-world"
 [what it misses](https://docs.disarm.dev/security/adversarial-defense.html#coverage-and-limits)
 
 **What does it cost?** 24–116× Unidecode on Latin-script text, ~13× on Cyrillic, Greek,
-Arabic, Persian and Hebrew, ~6–11× python-slugify, ~57 ns for an already-ASCII call. Hardware-dependent
+Arabic, Persian and Hebrew, ~57 ns for an already-ASCII call. Hardware-dependent
 and directional, not guarantees. →
 [full results](https://docs.disarm.dev/performance.html#results) ·
 [how to read them](https://docs.disarm.dev/performance.html#how-to-read-these-numbers) ·

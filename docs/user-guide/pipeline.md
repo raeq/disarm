@@ -77,8 +77,6 @@ Because each step returns a new `Text`, you can branch from a common base:
     assert ascii_version == "Hello World"
     lowered = base.fold_case().value
     assert lowered == "héllo wörld"
-    slug = base.transliterate().slugify().value
-    assert slug == "hello-world"
     ```
 
 === "Rust"
@@ -87,7 +85,7 @@ Because each step returns a new `Text`, you can branch from a common base:
     variable and branch from it:
 
     ```rust
-    use disarm::api::{self, NormalizationForm, SlugConfig};
+    use disarm::api::NormalizationForm;
     use disarm::DisarmStr;
 
     let base = "Héllo Wörld".normalize(NormalizationForm::Nfc);
@@ -96,13 +94,11 @@ Because each step returns a new `Text`, you can branch from a common base:
     assert_eq!(ascii_version, "Hello World"); // => "Hello World"
     let lowered = base.fold_case();
     assert_eq!(lowered, "héllo wörld"); // => "héllo wörld"
-    let slug = api::try_slugify(&base.transliterate(), &SlugConfig::new()).unwrap();
-    assert_eq!(slug, "hello-world"); // => "hello-world"
     ```
 
 ### Available transforms
 
-All 8 standalone transform functions are available as chainable methods:
+All 7 standalone transform functions are available as chainable methods:
 
 | Method | Description |
 |---|---|
@@ -112,7 +108,6 @@ All 8 standalone transform functions are available as chainable methods:
 | `.transliterate(lang=...)` | Unicode → ASCII transliteration |
 | `.fold_case()` | Unicode case folding (ß→ss, İ→i̇, etc.) |
 | `.collapse_whitespace()` | Fold whitespace runs to single spaces (fold-only) |
-| `.slugify(separator=...)` | URL-safe slug generation |
 | `.sanitize_filename()` | OS-safe filename sanitization |
 
 ### Predicates

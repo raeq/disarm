@@ -106,8 +106,8 @@ runs at 03:17 UTC with a freshly generated seed and a 10x oracle budget — a be
 exercise of it than one more fixed-seed pass. `pytest -m hypothesis` on demand.
 `-n auto --dist loadfile` is the default because the suite is no longer short enough
 for worker startup to matter: 93s serial against 35s on four cores. Startup is not
-free, though: re-measured on four cores, one small file costs ~0.6s more under
-`-n auto` than under `-n 0` (test_slugify.py 1.1s against 0.5s), so pass `-n 0` for a
+free, though: re-measured on ten cores, one small file costs ~0.6s more under
+`-n auto` than under `-n 0` (test_transliterate.py 0.89s against 0.25s), so pass `-n 0` for a
 single-file inner loop, and for a debugger. `--dist loadfile` is not optional — see
 the `test` extra.
 

@@ -8,12 +8,6 @@ Functions that transform text. All are pure functions — they never mutate the 
 
 ---
 
-## slugify
-
-::: disarm.slugify
-
----
-
 ## normalize
 
 ::: disarm.normalize
@@ -174,18 +168,18 @@ assert strip_zalgo("café", max_marks=0) == "cafe"
 
 ## List input (batch processing)
 
-`transliterate`, `slugify`, `normalize`, and `strip_accents` accept either a single `str` or a `list[str]`. When a list is passed, all strings are processed in a single Rust call, amortizing the Python → Rust boundary overhead. The return type matches the input type.
+`transliterate`, `normalize`, and `strip_accents` accept either a single `str` or a `list[str]`. When a list is passed, all strings are processed in a single Rust call, amortizing the Python → Rust boundary overhead. The return type matches the input type.
 
 Two `transliterate` modes are the exception and instead process a list item by item: reverse transliteration (`target=...`) and context-aware transliteration (`context=True`).
 
 ```python
-from disarm import transliterate, slugify
+from disarm import transliterate
 
 titles = ["café résumé", "Straße nach München", "Москва"]
 
 assert transliterate(titles) == ["cafe resume", "Strasse nach Munchen", "Moskva"]
 
-assert slugify(titles, lang="de") == ["cafe-resume", "strasse-nach-muenchen", "moskva"]
+assert transliterate(titles, lang="de") == ["cafe resume", "Strasse nach Muenchen", "Moskva"]
 ```
 
 For large datasets, passing a list is significantly faster than calling the function in a Python loop. See [Performance](../performance.md) for benchmarks.

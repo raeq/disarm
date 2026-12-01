@@ -1,6 +1,6 @@
 # Command-Line Interface
 
-disarm provides a command-line tool for transliteration, slugification, normalization, and text processing. It reads from arguments or stdin and writes to stdout, making it composable with other Unix tools.
+disarm provides a command-line tool for transliteration, normalization, and text processing. It reads from arguments or stdin and writes to stdout, making it composable with other Unix tools.
 
 ## Installation
 
@@ -28,7 +28,6 @@ Every command has a short alias for faster typing in pipelines.
 | Command | Alias | Description |
 |---|---|---|
 | `transliterate` | `t` | Convert Unicode text to ASCII |
-| `slugify` | `s` | Generate URL-safe slugs |
 | `normalize` | `n` | Apply Unicode normalization |
 | `pipeline` | `p` | Run multi-step text processing |
 | `demojize` | `d` | Expand emoji to text descriptions |
@@ -93,44 +92,6 @@ disarm t --strict-iso9 "Юрий"
 
 `--gost7034`
 :   Use GOST R 7.0.34 transliteration for Cyrillic.
-
----
-
-### slugify (s)
-
-Generate URL-safe slugs from Unicode text.
-
-```bash
-disarm s "Hello, World!"
-# hello-world
-
-disarm s "Ärger im Büro"
-# arger-im-buro
-
-disarm s --lang de "Ärger im Büro"
-# aerger-im-buero
-```
-
-**Options:**
-
-`--lang CODE`
-:   Language-specific transliteration before slugification.
-
-`--separator CHAR`
-:   Separator character (default: `-`).
-
-```bash
-disarm s --separator "_" "Hello World"
-# hello_world
-```
-
-`--max-length N`
-:   Maximum slug length.
-
-```bash
-disarm s --max-length 10 "A very long blog post title"
-# a-very-lon
-```
 
 ---
 
@@ -377,11 +338,6 @@ cat names.txt | disarm t
 # Chain with other commands
 echo "Ünïcödé Tëxt" | disarm t
 # Unicode Text
-
-# Slugify each line of a file
-while IFS= read -r line; do
-    echo "$line" | disarm s
-done < titles.txt
 
 # Use with xargs
 cat words.txt | xargs -I{} disarm t "{}"

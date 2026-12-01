@@ -1,9 +1,9 @@
 # Upgrading disarm
 
-This page tracks **breaking renames within disarm** — moving an existing install to a
+This page tracks **breaking renames and removals within disarm** — moving an existing install to a
 newer disarm version. It is distinct from [Migration](migration/index.md), which covers
-switching *to* disarm from a different library (unidecode, python-slugify,
-confusable_homoglyphs, pathvalidate, anyascii).
+switching *to* disarm from a different library (unidecode, confusable_homoglyphs,
+pathvalidate, anyascii).
 
 Renames are cumulative below. The **semantic delta** column is the load-bearing one: a
 rename that only changes the spelling is a mechanical fix, but a rename that also changes
@@ -50,7 +50,16 @@ allow = allowed.append
 assert allowed == [host]
 -->
 
-## All public renames since 0.9
+## All public renames and removals since 0.9
+
+Since 0.21.0, disarm no longer builds slugs: `slugify` and every name built on it are
+removed, with no alias. To keep disarm's romanization in a slug, pass
+`disarm.transliterate(text)` to python-slugify, or to the slug library of your language.
+
+The table lists the Python and CLI names. The other bindings lost the same function: in
+Rust `api::slugify`, `api::try_slugify`, `api::SlugConfig`, `DisarmStr::slugify` and
+`DisarmStr::try_slugify`; in Node `slugify` and `SlugifyOptions`; in Ruby
+`Disarm.slugify`; in Java `Disarm.slugify` and `SlugOptions`; in Kotlin `String.slugify`.
 
 | Old name | Replacement | Version | Semantic delta | Alias? |
 |---|---|---|---|---|
@@ -61,6 +70,19 @@ assert allowed == [host]
 | `security_clean` | `canonicalize` | 0.11.0 | rename only (old name over-promised safety) | deprecated alias |
 | `display_clean` | `strip_format` | 0.11.0 | rename only | deprecated alias |
 | `normalize_user_input` | `canonicalize_strict` | 0.11.0 | rename only | deprecated alias |
+| `slugify` | none: removed | 0.21.0 | removed | none |
+| `Slugifier` | none: removed | 0.21.0 | removed | none |
+| `UniqueSlugifier` | none: removed | 0.21.0 | removed | none |
+| `Text.slugify` | none: removed | 0.21.0 | removed | none |
+| `Slugify` | none: removed | 0.21.0 | removed | none |
+| `UniqueSlugify` | none: removed | 0.21.0 | removed | none |
+| `slugify_url` | none: removed | 0.21.0 | removed | none |
+| `slugify_filename` | none: removed | 0.21.0 | removed | none |
+| `slugify_unicode` | none: removed | 0.21.0 | removed | none |
+| `slugify_ru` | none: removed | 0.21.0 | removed | none |
+| `slugify_de` | none: removed | 0.21.0 | removed | none |
+| `slugify_el` | none: removed | 0.21.0 | removed | none |
+| `disarm slugify` / `disarm s` (CLI) | none: removed | 0.21.0 | removed | none |
 
 ### Two-hop path: `sanitize_user_input`
 

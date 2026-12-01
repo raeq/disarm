@@ -11,7 +11,7 @@ Complete reference for all public functions, classes, and types in disarm.
 | [Predicates](predicates.md) | Text inspection functions |
 | [Grapheme Clusters](graphemes.md) | User-perceived character operations |
 | [Encoding](encoding.md) | Byte sequence detection and decoding |
-| [Classes](classes.md) | Text, Slugifier, UniqueSlugifier, TextPipeline |
+| [Classes](classes.md) | Text, TextPipeline |
 | [Enums & Types](enums.md) | Script, NF, EmojiProvider, type aliases |
 | [Language Profiles](language-profiles.md) | Language listing and registration |
 | [Exceptions](exceptions.md) | DisarmError |
@@ -41,7 +41,7 @@ and the accessor in every binding.
 All public symbols are available from the top-level package:
 
 ```python
-from disarm import transliterate, slugify, Script, LANG_DE
+from disarm import transliterate, Script, LANG_DE
 ```
 
 Domain-specific namespaces are also available:
@@ -64,16 +64,11 @@ from disarm import unidecode
 # str.casefold() / sklearn
 from disarm import casefold, remove_accents
 
-# awesome-slugify
-from disarm import Slugify, UniqueSlugify
-from disarm import slugify_url, slugify_filename, slugify_unicode
-from disarm import slugify_ru, slugify_de, slugify_el
-
 # Elasticsearch/Solr
 from disarm import ascii_fold
 ```
 
-See [Classes → Compatibility aliases](classes.md#compatibility-aliases-awesome-slugify) and the [migration guides](../migration/index.md) for details.
+See the [migration guides](../migration/index.md) for details.
 
 ## Type annotations
 

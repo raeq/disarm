@@ -20,7 +20,6 @@ Additional focused scripts:
 | Script | Measures |
 |---|---|
 | `bench_transliterate.py` | Transliteration across scripts and input sizes |
-| `bench_slugify.py` | Slugification with various option combinations |
 | `bench_vs_unidecode.py` | Head-to-head comparison against Unidecode |
 
 
@@ -34,7 +33,7 @@ maturin develop --release
 python benchmarks/bench_quick.py
 
 # Full rigorous suite
-pip install pyperf Unidecode text-unidecode anyascii python-slugify pathvalidate
+pip install pyperf Unidecode text-unidecode anyascii pathvalidate
 python benchmarks/bench_pyperf.py -o results.json
 
 # View results
@@ -50,11 +49,12 @@ Benchmark groups:
 
 - **transliterate** — ASCII passthrough, Latin diacritics, Cyrillic, CJK, mixed-script, language-specific (`lang="ru"`)
 - **table_lookup** — per-character lookup latency for Latin extended, Cyrillic, CJK, Hangul, ASCII
-- **slugify** — default config, bounded with word boundary
 - **fold_case** — ASCII, Latin diacritics, German eszett, Greek, mixed-script
 - **whitespace** — messy input with control chars and zero-width, clean passthrough
 - **scripts** — script detection and mixed-script classification
 - **grapheme** — grapheme cluster length and splitting for ASCII and emoji
+- **confusables** — the TR39 fold on an ASCII document and on a homoglyph document
+- **confusable_detection** — `is_confusable` on ASCII, quoted-JSON and homoglyph documents; `find_confusables` on the ASCII and homoglyph ones
 
 ```bash
 # Run all Criterion benchmarks
@@ -80,12 +80,11 @@ To compare before/after an optimization, run the baseline first, make changes, t
 Benchmark groups:
 
 - **transliterate** — disarm vs Unidecode, text-unidecode, anyascii across Latin (short/long), Cyrillic (short/long), CJK (short/long), and mixed scripts
-- **slugify** — disarm vs python-slugify with default, long-text, and options-heavy configurations
 - **normalize** — disarm vs `unicodedata.normalize()` (CPython C extension)
 - **filename** — disarm vs pathvalidate for simple, Unicode, and adversarial inputs
 - **strip_accents** — disarm vs pure-Python NFD + category filter
 - **fold_case** — disarm vs `str.casefold()` (CPython C builtin)
-- **batch** — `transliterate(list)` and `slugify(list)` vs equivalent Python loops
+- **batch** — `transliterate(list)` vs a loop of single `transliterate` calls and a Unidecode loop
 
 ```bash
 # Full suite (~15 min, high confidence)

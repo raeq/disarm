@@ -160,7 +160,7 @@ Disambiguation requires word segmentation and sentence-level context, which is o
 
 **Coverage is the CJK Unified Ideographs main block only** (U+4E00–U+9FFF, ~20,924 characters). Characters in Extension A (U+3400–U+4DBF), Extension B (U+20000–U+2A6DF), and later extensions are not mapped and will produce `[?]` in replace mode. These extensions contain rare, archaic, or variant characters that appear infrequently in modern text.
 
-**Word boundaries are character-level.** Each character gets a space-separated pinyin syllable: `北京烤鸭` → `bei jing kao ya`. Chinese does not use spaces between words, and disarm does not perform word segmentation. The slugifier handles this well (`bei-jing-kao-ya`), but the raw transliteration output may look unusual to native speakers who would expect `Beijing kǎoyā`.
+**Word boundaries are character-level.** Each character gets a space-separated pinyin syllable: `北京烤鸭` → `bei jing kao ya`. Chinese does not use spaces between words, and disarm does not perform word segmentation. The output may look unusual to native speakers who would expect `Beijing kǎoyā`.
 
 ### Korean (Hangul → Revised Romanization)
 
@@ -809,7 +809,6 @@ stripped is then indistinguishable from a value that was never there.
 
 | surface | single characters → `""` | excluding PUA |
 |---|---|---|
-| `slugify` | 243,370 | 105,902 |
 | `strip_obfuscation` | 140,200 | 2,732 |
 | `search_key` | 139,870 | 2,402 |
 | `catalog_key` | 139,867 | 2,399 |
@@ -1154,22 +1153,6 @@ When `max_length` forces truncation, the stem is shortened to fit. Truncation re
 ### No round-trip guarantee
 
 `sanitize_filename()` is a one-way function. Given only the output, you cannot reconstruct the original input. Multiple distinct inputs can produce the same sanitized filename.
-
-## Slugification
-
-### Separator collapsing
-
-Consecutive non-alphanumeric characters are collapsed into a single separator. This means distinct punctuation sequences in the original text become indistinguishable:
-
-- `"hello...world"` and `"hello—world"` both → `"hello-world"`
-
-### Maximum length truncation
-
-When `max_length` is set, slugs are truncated to that byte length. With `word_boundary=True`, truncation will look for the last separator within the allowed length to avoid cutting mid-word. Without `word_boundary`, a word may be cut mid-syllable.
-
-### Regex pattern limitations
-
-The `regex_pattern` parameter uses Rust's `regex` crate syntax, which differs from Python's `re` module in some edge cases (notably: no lookbehind assertions of variable length, different Unicode property syntax).
 
 ## CLDR Emoji Annotations
 

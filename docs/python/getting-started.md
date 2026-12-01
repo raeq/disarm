@@ -29,7 +29,6 @@ from disarm import (
     normalize_confusables,
     strip_obfuscation,
     transliterate,
-    slugify,
     is_suspicious_hostname,
 )
 
@@ -40,7 +39,6 @@ assert strip_obfuscation("рroduсt") == "product"
 # Phonetic romanization — readable ASCII, NOT a security control.
 # A language profile sharpens the output: the uk profile gives Київ → Kyiv.
 assert transliterate("Київ", lang="uk") == "Kyiv"
-assert slugify("Héllo Wörld") == "hello-world"
 
 # Hostname / IDN spoof check (a False result is not a safety guarantee)
 suspicious, _analysis = is_suspicious_hostname("аpple.com")
@@ -59,5 +57,5 @@ catches everything disarm raises. See [Exceptions](../api/exceptions.md).
   guides under *Guide* in the sidebar.
 - **API reference** — the full Python surface is under
   [API Reference](../api/index.md).
-- **Migrating** from `unidecode`, `python-slugify`, `confusable_homoglyphs`,
-  `anyascii`, or `pathvalidate`? See [Migration](../migration/index.md).
+- **Migrating** from `unidecode`, `confusable_homoglyphs`, `anyascii`, or
+  `pathvalidate`? See [Migration](../migration/index.md).

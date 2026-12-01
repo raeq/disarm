@@ -1,10 +1,10 @@
 # Unidecode → disarm recipes
 
 A [survey of 58 real projects](https://github.com/raeq/disarm/issues/88)
-(beets, saleor, investpy, python-slugify, django-autoslug, …) found that
+(beets, saleor, investpy, headphones, alltheplaces, …) found that
 `unidecode` is almost never the last step. It sits inside a hand-rolled
-normalisation pipeline — lowercase, strip, collapse, re-encode — and **every one
-of those pipelines already has a single-call equivalent in disarm**. The gap
+normalisation pipeline — lowercase, strip, collapse, re-encode — and **most
+of those pipelines already have a single-call equivalent in disarm**. The gap
 is discoverability, not capability.
 
 This page maps each observed pattern to its one-liner. The "after" snippets are
@@ -14,7 +14,7 @@ hand-rolled code and are not executed.
 
 !!! tip "Why one call beats a pipeline"
     A hand-rolled pipeline bakes in an **ordering** decision — does `.lower()`
-    run before or after transliteration? Get it wrong and `№5` slugs to `No5`
+    run before or after transliteration? Get it wrong and `№5` becomes `No5`
     instead of `no5` (see [the ordering footgun](#the-ordering-footgun)). The
     disarm helper encapsulates the correct order so you never have to make
     that call.
@@ -28,36 +28,10 @@ hand-rolled code and are not executed.
 
 | Hand-rolled with `unidecode` | disarm one-liner |
 |---|---|
-| `re.sub(r"\W+", "-", unidecode(t).lower().strip())` | `slugify(t)` |
 | `unidecode(name).replace(os.sep, "_")` | `sanitize_filename(name, platform=...)` |
 | `unidecode(t).encode("ascii")` | `transliterate(t).encode("ascii")` |
 | `unidecode(t.lower().strip())` for dict / search keys | `search_key(t)` / `catalog_key(t)` (both fold accents like unidecode; `sort_key` keeps them) |
-| `quote(unidecode(t))` | `quote(transliterate(t))` (or `slugify` for URLs) |
-
-## URL slugs
-
-<!--- skip: next -->
-```python
-# Before — hand-rolled slug
-import re
-from unidecode import unidecode
-
-
-def slug(t):
-    return re.sub(r"\W+", "-", unidecode(t).lower().strip()).strip("-")
-```
-
-```python
-# After
-from disarm import slugify
-
-assert slugify("Café del Mar!!") == "cafe-del-mar"
-assert slugify("Хлеб с маслом") == "khleb-s-maslom"
-```
-
-`slugify()` lowercases, transliterates, replaces runs of non-word characters
-with a single `-`, and trims — in the right order — so you do not re-implement
-(and mis-order) the pipeline. See the [Slugification guide](../user-guide/slugification.md).
+| `quote(unidecode(t))` | `quote(transliterate(t))` |
 
 ## Safe filenames
 
@@ -168,11 +142,9 @@ q = quote(unidecode("Café del Mar"))
 ```python
 # After
 from urllib.parse import quote
-from disarm import transliterate, slugify
+from disarm import transliterate
 
 assert quote(transliterate("Café del Mar")) == "Cafe%20del%20Mar"
-# For a clean URL path segment, prefer a slug:
-assert slugify("Café del Mar") == "cafe-del-mar"
 ```
 
 ## The ordering footgun
@@ -194,13 +166,12 @@ assert search_key("№5") == "no5"
 ```
 
 This is exactly the class of bug the one-call helpers remove: the correct order
-is baked in. When in doubt, reach for `slugify` / `search_key` /
-`sanitize_filename` rather than re-assembling the steps.
+is baked in. When in doubt, reach for `search_key` / `sanitize_filename`
+rather than re-assembling the steps.
 
 ## See also
 
 - [Migrating from Unidecode](from-unidecode.md) — the drop-in alias and the
   security caveat (`unidecode` is not a confusable-defense tool).
-- [Slugification](../user-guide/slugification.md),
-  [Filename Sanitization](../user-guide/filenames.md),
+- [Filename Sanitization](../user-guide/filenames.md),
   [Normalization](../user-guide/normalization.md).

@@ -17,7 +17,7 @@ keywords = [
     "unicode-security", "homoglyph", "confusable", "tr39", "idn",
     "anti-spoofing", "text-sanitization", "adversarial", "canonicalization",
     "bidi", "zalgo", "normalization", "security",
-    "transliteration", "slug", "slugify", "unidecode", "romanization",
+    "transliteration", "unidecode", "romanization",
     "filename", "sanitize", "grapheme", "encoding", "CJK", "pinyin",
 ]
 classifiers = [

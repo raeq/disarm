@@ -125,8 +125,8 @@ this one had nothing.
 rather than the source text, and fails when any defaulted function exposes only its widest
 arity. Adding a parameter without `@JvmOverloads` turns it red.
 
-The cost is generated methods, not maintained ones: `slugify` has twelve defaults and so
-emits thirteen arities. That is the price of the guarantee, and it is paid by the compiler.
+The cost is generated methods, not maintained ones: `sanitizeFilename` has five defaults and
+so emits six arities. That is the price of the guarantee, and it is paid by the compiler.
 
 ## Per-language conventions
 

@@ -3,7 +3,7 @@
 disarm provides a drop-in replacement for both [Unidecode](https://pypi.org/project/Unidecode/) and [text-unidecode](https://pypi.org/project/text-unidecode/).
 
 > **Already wrapping `unidecode` in a pipeline?** Most hand-rolled
-> `unidecode(...)` pipelines (slugs, filenames, search keys, URL-encoding) have a
+> `unidecode(...)` pipelines (filenames, search keys, URL-encoding) have a
 > single-call disarm equivalent. See [Unidecode → disarm
 > recipes](unidecode-recipes.md) for the pattern-by-pattern mapping.
 

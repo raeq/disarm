@@ -166,9 +166,10 @@ gated elsewhere:
 
 `-n auto --dist loadfile` is in `addopts`, so bare `pytest` already uses every core.
 Pass `-n 0` to turn it off when you want a debugger, or a stable test order — or when
-you are running one small file. Worker startup is about 0.6s on four cores, which a
-whole suite repays many times over and a single file does not: `tests/test_slugify.py`
-is 1.1s under `-n auto` and 0.5s under `-n 0`. (An earlier version of this section
+you are running one small file. Worker startup is about 0.6s, which a whole suite
+repays many times over and a single file does not. On ten cores,
+`tests/test_transliterate.py` (439 tests) takes 0.89s under `-n auto` and 0.25s under
+`-n 0`. (An earlier version of this section
 said a single file was, if anything, faster in parallel; it was measured on a file
 heavy enough to hide the startup.)
 
@@ -315,7 +316,7 @@ The baselines are in `docs/architecture/testing-guarantees.md`.
 ### Fuzzing
 
 `fuzz/` is a cargo-fuzz crate outside the root package (its own `[workspace]`; the root
-`include` list keeps it out of `cargo package`). Ten targets, one per surface:
+`include` list keeps it out of `cargo package`). Nine targets, one per surface:
 `decode_bytes` takes raw bytes; the others take `TEXT [0xFF OPTIONS]`, lossy-decoded,
 with `0xFE` as a three-byte escape into ranges the library treats specially
 (`fuzz/src/lib.rs`). Every target asserts documented properties, not just the absence of

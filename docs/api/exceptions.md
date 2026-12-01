@@ -45,16 +45,13 @@ An argument had an invalid value, or a combination of arguments was contradictor
 - Mutually-exclusive arguments (e.g. `lang=` with `target=`, or `strict_iso9=True`
   with `gost7034=True`).
 - A negative `max_length` / `max_graphemes`, or an out-of-range `min_confidence`.
-- A `regex_pattern` that fails to compile, or `register_lang` keys that are not single
-  characters.
+- `register_lang` keys that are not single characters.
 
 ### `ResourceLimitError`
 A configured resource limit was exceeded.
 
 - A batch larger than the maximum batch size.
 - The registered-languages or replacements cap.
-- A `regex_pattern` over the byte limit, or the `check` of a `UniqueSlugifier` refusing
-  10,001 candidates in one call.
 - **Output** that grows past a limit — registered replacements expanding the input past
   10 MiB, or any step of a preset leaving the text more than 10 MiB **longer than the
   input** the preset was given. NFKC widens some code points by up to 18×, and
@@ -122,5 +119,4 @@ text has a single source:
 form must be 'NFC', 'NFD', 'NFKC', or 'NFKD', got 'INVALID'
 errors must be 'replace', 'ignore', or 'preserve', got 'unknown'
 platform must be 'universal', 'windows', or 'posix', got 'bsd'
-Invalid regex: <details from the regex engine>
 ```

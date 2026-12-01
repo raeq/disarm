@@ -60,17 +60,11 @@ functions declare.
 
 ## Options builders
 
-Four, all with the same shape: a static `builder()`, chained setters, and
+Three, all with the same shape: a static `builder()`, chained setters, and
 `build()`.
 
 ```java
 TransliterateOptions.builder().scheme(Scheme.STRICT_ISO9).lang("ru").build();
-
-SlugOptions.builder()
-    .separator("_").lowercase(true).maxLength(64)
-    .wordBoundary(true).saveOrder(true).stopwords(List.of("the"))
-    .allowUnicode(false).lang("de")
-    .build();
 
 SanitizeFilenameOptions.builder()
     .separator("_").maxLength(255).platform(Platform.WINDOWS)

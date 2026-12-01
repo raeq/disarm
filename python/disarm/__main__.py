@@ -279,8 +279,12 @@ def main() -> None:
     # scan was removed in 0.20.0 (#1253); it says what replaced it and exits 2
     # Every argument is taken as plain text (no "-" prefix), so `scan --fail .` reaches the
     # message rather than an argparse error about `--fail`.
+    # It is kept out of `--help`: a parser added without `help=` gets no line in the command
+    # list (`help=argparse.SUPPRESS` printed "==SUPPRESS==" there), and the metavar names
+    # the usage line's choices, which would otherwise list every parser.
+    sub.metavar = "{" + ",".join(sub.choices) + "}"
     for name in ("scan", "sc"):
-        p = sub.add_parser(name, help=argparse.SUPPRESS, add_help=False, prefix_chars="\0")
+        p = sub.add_parser(name, add_help=False, prefix_chars="\0")
         p.add_argument("rest", nargs="*")
         p.set_defaults(func=cmd_scan_removed)
 

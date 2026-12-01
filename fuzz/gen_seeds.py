@@ -98,8 +98,7 @@ COMMON_WITNESSES = [
     "\u1fee\u1ffd",
     "\uf900\u5317\u4eac",
     "\u0645\u0631\u062d\u0628\u0627 hello",
-    # Inputs the fuzz targets reported: the findings table under "Baselines" in
-    # "Fuzzing, coverage and mutation testing" of docs/architecture/testing-guarantees.md,
+    # Inputs the #1040 fuzz targets reported (the findings as CHANGELOG.md cites them),
     # some of them by a target #1268 removed. These are shared text seeds: every text
     # target reads them.
     "Q&#A session",

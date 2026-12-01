@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 from unittest import mock
@@ -477,6 +478,28 @@ class TestCheck:
         r = run_cli(name, "--fail", str(tmp_path))
         assert r.returncode == 2
         assert "disarm check" in r.stderr and "git ls-files" in r.stderr
+
+    def test_help_does_not_list_the_scan_tombstone(self):
+        # `scan` and `sc` were added with `help=argparse.SUPPRESS` (#1261), which argparse
+        # printed as "scan  ==SUPPRESS==" in the command list, and the usage line offered
+        # both as choices. They still answer (the test above); `--help` does not list them.
+        r = run_cli("--help")
+        assert r.returncode == 0
+        assert "==SUPPRESS==" not in r.stdout
+        assert not {"scan", "sc"} & set(re.findall(r"[A-Za-z_]+", r.stdout)), r.stdout
+        usage_choices = re.search(r"\{([^}]*)\}", r.stdout)
+        assert usage_choices is not None, r.stdout
+        assert usage_choices.group(1).split(",") == [
+            "transliterate",
+            "t",
+            "normalize",
+            "n",
+            "pipeline",
+            "p",
+            "demojize",
+            "d",
+            "check",
+        ]
 
     def test_a_malformed_baseline_is_refused_by_name(self, tmp_path):
         # Copilot on #947: `fingerprints` that is not a list of strings raised TypeError

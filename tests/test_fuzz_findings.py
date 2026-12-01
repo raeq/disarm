@@ -26,7 +26,7 @@ from disarm import (
     transliterate,
 )
 
-# -- 1. The locators report a character of the input, at its own offset --------------
+# -- 2. The locators report a character of the input, at its own offset --------------
 
 LOCATED = [
     "\u04aa\u0327",
@@ -56,7 +56,7 @@ def test_a_mark_is_at_its_own_offset_and_a_homoglyph_is_its_base() -> None:
     assert find_confusables("a\u0456\u0308") == [("\u0456", 1, "i")]
 
 
-# -- 2. find_untranslatable: a compatibility character recovered only in part ---------
+# -- 3. find_untranslatable: a compatibility character recovered only in part ---------
 
 
 def test_a_partial_compatibility_recovery_is_reported() -> None:
@@ -67,7 +67,7 @@ def test_a_partial_compatibility_recovery_is_reported() -> None:
     assert find_untranslatable("\ufb01\u337f") == []
 
 
-# -- 3. sanitize_filename: a fixed point, however many passes it takes -----------------
+# -- 4. sanitize_filename: a fixed point, however many passes it takes -----------------
 
 
 @pytest.mark.parametrize("n", [1, 8, 9, 64])
@@ -84,7 +84,7 @@ def test_nine_empty_extensions() -> None:
     assert sanitize_filename("a" + ".*" * 9, preserve_extension=False) == "a"
 
 
-# -- 5. The key builders end in NFC ------------------------------------------------------
+# -- 7. The key builders end in NFC ------------------------------------------------------
 
 
 @pytest.mark.parametrize("digit_policy", ["numeric", "tr39", "preserve"])
@@ -104,7 +104,7 @@ def test_a_key_is_its_own_key_across_a_stripped_control(text: str, digit_policy:
     assert catalog_key("\U00016d67\x00\U00016d67") == "\U00016d68"
 
 
-# -- 6. normalize_confusables: a fold cycle outlasted the pass cap ------------------------
+# -- 9. normalize_confusables: a fold cycle outlasted the pass cap ------------------------
 
 
 @pytest.mark.parametrize("digit_policy", ["numeric", "tr39", "preserve"])
@@ -141,7 +141,7 @@ def test_every_preset_takes_every_mark_of_a_fold_cycle(text: str, digit_policy: 
         assert preset(once, digit_policy=digit_policy) == once, preset.__name__
 
 
-# -- 7. canonicalize: the fold moves a mark past the cap ----------------------------------
+# -- 10. canonicalize: the fold moves a mark past the cap ---------------------------------
 
 
 @pytest.mark.parametrize("digit_policy", ["numeric", "tr39", "preserve"])
@@ -151,7 +151,7 @@ def test_canonicalize_caps_a_mark_the_fold_moved(digit_policy: str) -> None:
     assert canonicalize(once, digit_policy=digit_policy) == once
 
 
-# -- 8. transliterate: an unassigned code point opened a consonant's context --------------
+# -- 12. transliterate: an unassigned code point opened a consonant's context -------------
 
 
 @pytest.mark.parametrize("digit_policy", ["numeric", "tr39", "preserve"])

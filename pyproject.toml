@@ -91,8 +91,7 @@ bench = [
     # name: RootVandal/palisade has no PyPI release, and its data is fetched by commit.
     "unicode-smuggling-guard==1.4.0",
     "glyphguard==0.3.0",
-    # ── slugify / filename axis comparators ──
-    "python-slugify==9.2.0",
+    # ── filename axis comparator ──
     "pathvalidate==3.3.1",
 ]
 docs = [

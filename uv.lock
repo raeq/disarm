@@ -259,7 +259,6 @@ bench = [
     { name = "glyphguard" },
     { name = "pathvalidate" },
     { name = "pyperf" },
-    { name = "python-slugify" },
     { name = "text-unidecode" },
     { name = "unicode-smuggling-guard" },
     { name = "unidecode" },
@@ -314,7 +313,6 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.1.0" },
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=5.0" },
     { name = "pytest-xdist", marker = "extra == 'test'", specifier = ">=3.6" },
-    { name = "python-slugify", marker = "extra == 'bench'", specifier = "==9.2.0" },
     { name = "pyyaml", marker = "extra == 'test'", specifier = ">=6" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
     { name = "sybil", marker = "extra == 'test'", specifier = ">=6" },
@@ -1141,18 +1139,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/0c/57/250bd238b966cece44328235eb85290045d059265fdaf7527a3a958123db/python_discovery-1.6.1.tar.gz", hash = "sha256:cf87d3627dfb4412437fdd5b13eae402607722998d21567993aedbc59b23c15e", size = 84338, upload-time = "2026-09-18T01:31:53.971Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/16/7d/e9ffbadfbf89c93848412d04594135c4ae8c1d37d9e053b9c3ed718fabc4/python_discovery-1.6.1-py3-none-any.whl", hash = "sha256:d43fcdef879fe795352bd13ccf8d185ba5a9f86f36cfcd00529f596e737442b3", size = 38664, upload-time = "2026-09-18T01:31:52.448Z" },
-]
-
-[[package]]
-name = "python-slugify"
-version = "9.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "text-unidecode" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/e6/8527e71118340258eb7e81def3f4377924528eda1e1be70fad008a31b70f/python_slugify-9.2.0.tar.gz", hash = "sha256:cee32948083476013804de1667724fb1362dacb71e47b1d5d92adf8db6ee3298", size = 69018, upload-time = "2026-11-16T19:48:49.12Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/ef/ba954e68262a1f658d0e127ecb0282c737ad18b215baf686e6a0e60a9bf8/python_slugify-9.2.0-py3-none-any.whl", hash = "sha256:7298dcfc65e9ccdf834b3c398f163af0d09a9a8fc1ee6a7b2dffd8d38bfb756e", size = 17169, upload-time = "2026-11-16T19:48:48.009Z" },
 ]
 
 [[package]]

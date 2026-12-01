@@ -22,7 +22,7 @@ buffered per page and printed in allowlist order, so a concurrent run reads the
 same as a serial one.
 
 Usage:
-    python3 scripts/run_doc_tests.py            # all allowlisted pages
+    python3 scripts/run_doc_tests.py                     # all allowlisted pages
     python3 scripts/run_doc_tests.py -k transliteration  # extra args forwarded to pytest
 
 Set ``DISARM_DOC_TEST_JOBS=1`` to run serially, which is worth doing when a page

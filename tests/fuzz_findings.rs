@@ -6,8 +6,9 @@
 //! fuzzers reported, or the smallest reproduction of them; see
 //! `docs/architecture/testing-guarantees.md` under *Fuzzing* for the list.
 //!
-//! Sections 1, 5, 8 and 11 tested the slug builder, removed in #1268; the others keep
-//! their numbers.
+//! The numbers are the rows of the findings table under *Fuzzing* in
+//! `docs/architecture/testing-guarantees.md`. Sections 1, 5, 8 and 11 tested the slug
+//! builder, removed in #1268. Finding 6 has no section here.
 
 use disarm::api::{
     catalog_key, catalog_key_with, find_confusables, find_unmapped_confusables, is_confusable,

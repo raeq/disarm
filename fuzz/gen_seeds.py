@@ -98,7 +98,9 @@ COMMON_WITNESSES = [
     "\u1fee\u1ffd",
     "\uf900\u5317\u4eac",
     "\u0645\u0631\u062d\u0628\u0627 hello",
-    # Found by these targets (docs/architecture/testing-guarantees.md, "Baselines").
+    # Inputs the fuzz targets reported (docs/architecture/testing-guarantees.md,
+    # "Baselines"), some of them by the slugify target #1268 removed. These are shared
+    # text seeds: every text target reads them.
     "Q&#A session",
     "&#a" + chr(0x301),
     chr(0x4AA) + chr(0x327),

@@ -60,6 +60,14 @@ fn b2_unknown_lang_is_invalid_argument() {
         Transliterate::new().lang("uk").try_run(kyiv).unwrap(),
         "Kyiv"
     );
+    // A second accepted lang, with a table of its own: `de` writes the umlaut out, and
+    // with no lang the accent is only stripped.
+    let munich = "M\u{fc}nchen";
+    assert_eq!(
+        Transliterate::new().lang("de").try_run(munich).unwrap(),
+        "Muenchen"
+    );
+    assert_eq!(Transliterate::new().try_run(munich).unwrap(), "Munchen");
     for good in ["auto", "nb", "nn", "da", "de", "uk"] {
         assert!(api::validate_lang(good).is_ok(), "{good}");
     }

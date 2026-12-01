@@ -1,6 +1,4 @@
 import Sanitizers.Filename
-import Sanitizers.Slug
-import Sanitizers.Unique
 import Sanitizers.LogInjection
 import Sanitizers.Encoders
 import Sanitizers.EditDistance
@@ -10,9 +8,8 @@ import Sanitizers.EditDistance
 
 Every ASCII example with an exact expected value in the docs, docstrings and unit tests
 of the functions modelled here, checked by the kernel (`decide`). Sources:
-`docs/user-guide/filenames.md`, `docs/user-guide/slugification.md`, `docs/limitations.md`,
-the `_api.py` docstrings, and the `src/filename.rs`, `src/log_injection.rs`,
-`src/encoders.rs` and `src/utils.rs` tests.
+`docs/user-guide/filenames.md`, `docs/limitations.md`, the `_api.py` docstrings, and the
+`src/filename.rs`, `src/log_injection.rs`, `src/encoders.rs` and `src/utils.rs` tests.
 -/
 
 namespace Sanitizers.Vectors
@@ -47,23 +44,6 @@ example : sf "" = "_".toList := by decide
 example : sf "     " = "_".toList := by decide
 example : sf "/////" = "_".toList := by decide
 example : sf "a:b" (p := .posix) = "a:b".toList := by decide
-
-open Slug in
-def sl (s : String) (sep := "-") (ml := 0) (wb := false) (stop : List String := []) : List Char :=
-  slugify { sep := sep.toList, lowercase := true, maxLen := ml, wordBoundary := wb,
-            saveOrder := false, stopwords := stop.map String.toList } s.toList
-
-example : sl "Hello World!" = "hello-world".toList := by decide
-example : sl "My Title" (sep := "_") = "my_title".toList := by decide
-example : sl "The Big Fox" (stop := ["the"]) = "big-fox".toList := by decide
-example : sl "Very Long Title Here" (ml := 10) (wb := true) = "very-long".toList := by decide
-example : sl "Hello World" (sep := "_") = "hello_world".toList := by decide
-
-open Unique in
-example :
-    run { sep := ['-'], lowercase := true, maxLen := 0, wordBoundary := false, saveOrder := false,
-          stopwords := [] } 10000 ["My Post".toList, "My Post".toList, "My Post".toList] =
-      [.ok "my-post".toList, .ok "my-post-1".toList, .ok "my-post-2".toList] := by decide
 
 open Log in
 example : strip [Char.ofNat 0xFFFD] false ['a', '\r', '\n', 'b', Char.ofNat 0, 'c'] =

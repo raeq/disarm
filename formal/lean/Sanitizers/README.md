@@ -1,7 +1,6 @@
 # Formal model of the output sanitizers and encoders (Lean 4)
 
-Lean 4 models of `sanitize_filename` (`src/filename.rs`), `slugify` on the ASCII path
-(`src/slugify.rs`), `UniqueSlugifier` (`src/py/slugify.rs`), `strip_log_injection`
+Lean 4 models of `sanitize_filename` (`src/filename.rs`), `strip_log_injection`
 (`src/log_injection.rs`), `escape_html` and `percent_encode` (`src/encoders.rs`), and
 `edit_distance` / `nearest_match` (`src/utils.rs`, `src/api/safety.rs`). The models are
 validated against the built library by differential testing; the postconditions the code
@@ -9,10 +8,9 @@ and docs claim are then proved about them, generally where possible and bounded
 exhaustively otherwise. Every failed property was cut down to a minimal input and
 reproduced on the library, through Python and through the Rust core.
 
-The parts that rest on Unicode tables (`slugify(allow_unicode=True)`,
-`is_suspicious_hostname`, `decode_to_utf8`, reverse transliteration) are not modelled.
-They were swept directly against the library instead: every Unicode scalar alone and
-embedded, plus the targeted grids below.
+The parts that rest on Unicode tables (`is_suspicious_hostname`, `decode_to_utf8`,
+reverse transliteration) are not modelled. They were swept directly against the library
+instead: every Unicode scalar alone and embedded, plus the targeted grids below.
 
 Written against `main` at `595fbda`. Line numbers (`L326`) refer to that commit. The
 toolchain is core Lean 4.36.0 only, with no Mathlib.
@@ -22,18 +20,16 @@ toolchain is core Lean 4.36.0 only, with no Mathlib.
 | File | Contents |
 |---|---|
 | `Sanitizers/Filename.lean` | `sanitize_filename`, branch by branch (`sanitize`), and the proposed fix (`sanitizeFixed`). |
-| `Sanitizers/Slug.lean` | `slugify_impl_with_stopset` on the ASCII path (`slugify`), and the fix (`slugifyFixed`). |
-| `Sanitizers/Unique.lean` | `_UniqueSlugifier::slugify` without `check`: with the per-base hint (`run`), without it (`runNoHint`), and the fix (`runFixed`). |
 | `Sanitizers/LogInjection.lean`, `Sanitizers/Encoders.lean`, `Sanitizers/EditDistance.lean` | The other three, and the decoders the encoders are checked against. |
 | `Sanitizers/Lists.lean` | List lemmas. |
-| `Sanitizers/FilenameProofs.lean`, `SlugProofs.lean`, `UniqueProofs.lean`, `EncoderProofs.lean` | General theorems (induction). |
+| `Sanitizers/FilenameProofs.lean`, `EncoderProofs.lean` | General theorems (induction). |
 | `Sanitizers/Enumerate.lean`, `Sanitizers/Bounded.lean` | Grids and predicates; the bounded exhaustive theorems (`native_decide`). |
 | `Sanitizers/Findings.lean` | The failed properties as minimal counterexamples, checked by the kernel (`decide`), with the fixed model's answer beside each. |
-| `Sanitizers/Vectors.lean` | 54 documented examples (docs, docstrings, unit tests) replayed on the models (`decide`). |
+| `Sanitizers/Vectors.lean` | 48 documented examples (docs, docstrings, unit tests) replayed on the models (`decide`). |
 | `Sanitizers/Axioms.lean` | `#print axioms` for the headline theorems (not in the default build). |
 | `Main.lean`, `scripts/difftest.py` | The differential test. |
 | `Explore.lean` | `lake exe explore 5`: per grid, how many cases fail each property, and the first. |
-| `scripts/sweep_filename.py`, `sweep_slug.py`, `sweep_misc.py` | Direct sweeps of the library, no model. |
+| `scripts/sweep_filename.py`, `sweep_misc.py` | Direct sweeps of the library, no model. |
 | `scripts/repro.py`, `scripts/repro.rs` | Every finding, on the Python binding and on the Rust core. |
 | `scripts/escape_nonascii.py` | Rewrites non-ASCII in a script as escapes (the repository rejects literal invisibles). |
 
@@ -52,24 +48,17 @@ Collected from the docstrings, `docs/` (including `docs/security/` and
 | P7 | ... at most `max_length` bytes | docstring |
 | P8 | universal/windows: the name is not a reserved device name, in any case, with any extension, after Windows' trailing dot/space strip | docstring, `docs/architecture/security.md`, `docs/limitations.md` |
 | P9 | a sanitized name is a fixed point | #487 criterion 2, #570, `is_idempotent_over_the_battery` |
-| S1 | `slugify` words are `[a-z0-9]` (ASCII path); `allow_unicode` keeps only L/N/M and inner ZWJ/ZWNJ | docstrings, #712 |
-| S2 | no leading, trailing, doubled or partial separator | `slugify_output_charset`, review M-C1 |
-| S3 | at most `max_length` bytes; `allow_unicode` cuts on a grapheme boundary, never ending in a joiner | docstring, #711 |
-| S5 | `lowercase=True` output has no upper case | docstring |
-| S6 | stopwords removed, case-insensitively (`save_order`: only at the ends) | `SlugConfig` docs, python-slugify parity |
-| S7 | at most two combining marks per base (`allow_unicode`) | docstrings, #712 |
-| U | `UniqueSlugifier` returns pairwise distinct slugs, each a slug (S2, S3) | class docstring |
 | L1-L4 | `strip_log_injection`: no CR/LF/NEL/LS/PS/C0/C1/DEL (TAB unless `keep_tab`); idempotent; nothing else changed; a bad replacement rejected | docstring, `THREAT_MODEL.md` |
 | E1, E2 | `escape_html` / `percent_encode` round-trip with their decoders; output inside the safe set | docstrings |
 | H1, H2 | `is_suspicious_hostname`: `canonical` carries no bidi control or invisible; a hostname the mapping silently rewrites is flagged | docstring (#603, #605, #709) |
 
 ## The models
 
-**Domain.** The filename and slug models take the text *after* NFC and transliteration,
-and are run on ASCII input, where both are the identity (the differential test includes
-TAB, NUL, the C0 controls and DEL, so this is checked, not assumed). On ASCII,
+**Domain.** The filename model takes the text *after* NFC and transliteration, and is
+run on ASCII input, where both are the identity (the differential test includes TAB, NUL,
+the C0 controls and DEL, so this is checked, not assumed). On ASCII,
 `neutralize_introduced_percent` never fires and `floor_char_boundary` is the identity, so
-byte lengths are character counts. The models otherwise follow the code line by line:
+byte lengths are character counts. The model otherwise follows the code line by line:
 
 | Rust (`src/filename.rs`) | Lean (`Filename.lean`) |
 |---|---|
@@ -84,22 +73,9 @@ byte lengths are character counts. The models otherwise follow the code line by 
 | L326-338 reserved branch; L354-370 post-truncation check on the first-dot stem | the two `isReserved` tests in `sanitize` |
 | L169-178 `finalize_name` | `finalize` |
 
-| Rust (`src/slugify.rs`, ASCII path) | Lean (`Slug.lean`) |
-|---|---|
-| L648-666 lowercase | `lower` |
-| L707-759 separator loop | `build` |
-| L761-764 strip ONE trailing separator | `stripOnce` |
-| L813-852 `filter_stopwords`, on `str::split` (including `split("")`) | `split`, `filterStop`, `join` |
-| L786-802 truncation; L859-883 `truncate_at_boundary`; L891-903 partial-separator strip | `truncate`, `truncWord`, `stripPartial` |
-
-`Unique.lean` models `build_unique_candidate` (`src/py/slugify.rs` L295-327) and the loop
-at L416-479, including the `MAX_UNIQUE_ATTEMPTS` bound, the `min_unique_len` check and the
-`lossy` flag, with `seen` and `next_counter` as association lists. `walkFixed`, which the
-code follows, has no such bound: since #1102 it counts what `check` is asked, and the model
-has no `check`. `LogInjection.lean`
-and `Encoders.lean` are the code (`is_log_injection_char`, `escape_html_str`,
-`percent_encode_into` over UTF-8 bytes); `EditDistance.lean` is the row DP of
-`utils::edit_distance` beside the recursive Levenshtein specification.
+`LogInjection.lean` and `Encoders.lean` are the code (`is_log_injection_char`,
+`escape_html_str`, `percent_encode_into` over UTF-8 bytes); `EditDistance.lean` is the row
+DP of `utils::edit_distance` beside the recursive Levenshtein specification.
 
 ## Validation
 
@@ -113,18 +89,24 @@ python3 scripts/difftest.py --exhaustive 5 --random 300000 --seed 1016
 | Model | Cases | Inputs |
 |---|---|---|
 | `sanitize_filename` | 8,803,040 | every word of length <= 5 over `. space / * _ c o n x` x separators `_`, empty, `-`, space x `max_length` 0-6, 8 x universal, POSIX x both `preserve_extension` (8,503,040), plus 300,000 random words <= 16 over 38 characters (controls, all Windows-illegal characters, `%`, `$`), random separators including `--`, `.` and `ab`, and `platform="windows"` |
-| `slugify` | 2,539,440 | every word <= 5 over `a B 1 space - !` x separators `-`, empty, `--`, `-_`, `.` x `max_length` 0-5 x `word_boundary` x four stopword lists (2,239,440), plus 300,000 random |
-| `UniqueSlugifier` | 30,005 | 30,000 random call sequences (1-12 calls, 9 texts, 4 separators, `max_length` 0-9, all flags) and five runs of 120 calls across the digit boundaries |
 | `strip_log_injection` | 330,968 | every word <= 4 over 14 characters (CR, LF, TAB, NUL, ESC, DEL, NEL, CSI, LS, PS, RLO, ZWSP, `a`, `e`-acute) x 4 replacements x `keep_tab` |
 | `escape_html`, `percent_encode` | 356,855 | every word <= 4 over 14 characters (the five metacharacters, space, `+`, `%`, `/`, `~`, a 2-byte and a 4-byte character, NUL) through all five encoders, plus 150,000 random |
 | `edit_distance` | 23,529 | words <= 4 over `a`, `b`, `e`-acute, U+0301 |
 
-**Result: 12,083,837 of 12,083,837 comparisons agree.** The driver also reports the
-specification's value for `edit_distance` (`lev`): it equals the DP on every case.
+**Result: 9,213,604 of 9,514,392 comparisons agree.** `strip_log_injection`,
+`escape_html`, `percent_encode` and `edit_distance` agree on every case. The driver also
+reports the specification's value for `edit_distance` (`lev`): it equals the DP on every
+case.
 
-The filename and slug exhaustive grids are exactly the grids `Bounded.lean` quantifies
-over, so each bounded theorem about the *current* model is also a result about the built
-library on those inputs.
+`sanitize_filename` agrees on 8,502,252 of 8,803,040. `Filename.lean` still models the
+code at `595fbda`, and #1026, #1048 and #1080 have changed `src/filename.rs` since. The
+first case that differs is `"* *"` with `max_length=2` on POSIX: the model returns `"*_"`
+and the library `"*"`. The same command at `410438d2`, on the released 0.20.0 wheel, prints
+the same `sanitize_filename` line, so this gap is older than #1268.
+
+The filename exhaustive grid is exactly the grid `Bounded.lean` quantifies over, so each
+bounded theorem about the *current* model is also a result about the library at
+`595fbda` on those inputs.
 
 ### Direct sweeps (library only, no model)
 
@@ -133,20 +115,16 @@ library on those inputs.
 | `sanitize_filename`, every scalar `c` in `c`, `a{c}b.txt`, `{c}.con`, `CON{c}`, `x{c}{c}y`, three platforms, P1-P9 each | 16,680,960 (x2 for P9) | POSIX: all hold. Universal and Windows: 185 each fail P8 and P9, all `{c}.con` (Finding 1) |
 | `sanitize_filename`, 27 reserved names + `COM`/`LPT` with superscript 1-3 + `CONIN$`/`CONOUT$`, three casings x 5 extensions x 6 trailing strings x 8 prefixes x 4 separators x 12 `max_length` x both `preserve_extension` x 2 platforms | 9,676,800 | P8 fails through Findings 1 and 2 only (classified by mechanism); nothing else |
 | `sanitize_filename`, every `max_length` boundary of 35 names | 5,700 | P9 fails (Finding 3) |
-| `slugify`, every scalar alone and embedded, default path | 5,560,320 | all hold (ASCII charset, S2, S4) |
-| `slugify(allow_unicode=True)`, the same, two separators | 11,120,640 | Findings 4, 10, 11 |
-| `slugify`, 300,000 random inputs x random separators, `max_length`, flags; `UniqueSlugifier` sequences | 300,594 | Findings 5, 7, 9, 13 |
 | `strip_log_injection`, every scalar alone, embedded and doubled x 3 replacements x `keep_tab`; every neutralized replacement | 20,017,219 | all hold (L1-L4) |
 | `escape_html` / `percent_encode` (4 components), every scalar in 4 contexts, against `html.unescape` / `urllib.parse.unquote(_plus)` | 4,448,256 | all hold: round trip, ASCII, safe set, well-formed `%XX` |
 | `is_suspicious_hostname`, every scalar inside a label | 1,112,064 | no bidi control and no documented invisible in `canonical`; 28 characters silently deleted (Finding 12) |
 | `detect_encoding` vs `decode_to_utf8(None)` vs `decode_to_utf8(label)`, random bytes | 200,000 | agree (the #710 claim holds) |
 | `edit_distance`, `nearest_match` vs a reference Levenshtein | 200,000 | all hold |
 
-The Rust core was checked separately: `scripts/repro.rs` reproduces every finding except
-Finding 9 (`UniqueSlugifier` is a binding-layer type) through the Layer-2 API at
-`595fbda`, independent of the installed wheel. `cargo test --no-default-features --lib`
-over the filename, slugify, log-injection, encoder, hostname and reverse modules passes at
-that commit (142 passed, 2 ignored): no existing unit test there catches a finding.
+The Rust core was checked separately: `scripts/repro.rs` reproduces every finding through
+the Layer-2 API at `595fbda`, independent of the installed wheel. `cargo test
+--no-default-features --lib` over the filename, log-injection, encoder, hostname and
+reverse modules passed at that commit: no existing unit test there caught a finding.
 
 ## What is proved
 
@@ -163,10 +141,6 @@ None of these use `sorry` or `native_decide`. `Axioms.lean` shows at most `prope
 | `sanitize_chars` | every output character is a separator character or passes the platform filter (not illegal, not a control, not whitespace) |
 | `sanitize_legal` | P3/P4: with a separator that passes the filter, no illegal, control or whitespace character, on every platform |
 | `sanitize_length` | P7: at most `max_length` when `max_length > 0` |
-| `Slug.slugify_chars` | S1: every character is a separator character or an ASCII alphanumeric of the lowercased input |
-| `Slug.slugify_length` | S3 |
-| `Unique.run_nodup`, `runNoHint_nodup` | **Uniqueness**: the slugs one `UniqueSlugifier` returns are pairwise distinct, for every configuration and call sequence, with or without the hint |
-| `Unique.runFixed_nodup` | the same for the fixed model (non-empty slugs) |
 | `Enc.unescape_escape` | `escape_html` is inverted by the five-entity decoder |
 | `Enc.escape_no_raw_meta` | no raw `<` `>` `"` `'` in its output |
 | `Enc.pctDecode_pctEncode` | `percent_encode` is inverted by `unquote` (`unquote_plus` for `form`) on bytes |
@@ -182,35 +156,19 @@ None of these use `sorry` or `native_decide`. `Axioms.lean` shows at most `prope
 | `current_filename_default_sep` | the filename grid above (8,503,040) | with separator `_` and no truncation, P1-P8 fail **only** where the stem sanitized to nothing: Finding 1 is the only way in |
 | `fixed_filename_safe` | the same | the fixed model meets P1-P8 everywhere |
 | `fixed_filename_idem` | the same | without truncation, the fixed model is idempotent; the current model fails P9 on 3,872 of those cases and on 278,931 of all 8,503,040 |
-| `current_slug_shape_single_char` | the slug grid, separators `-` `.` (2,090,144) | S2 (no leading, trailing or doubled separator) and S5 hold for one-character separators |
-| `fixed_slug_shape` | separators `-` `.` `--` `-_` (4,180,288) | the fixed model meets S2 for multi-character separators too (the current model fails 57,060) |
-| `fixed_slug_stopwords` | the same | the fixed model leaves no stopword, case-insensitively |
-| `unique_hint_is_sound` | every call sequence <= 4 over five texts x 2 separators x `max_length` 0-6 (10,934) | the per-base hint (#242) changes no output |
-| `fixed_unique_shape` | the same | every non-empty slug of the fixed model meets S2 and S3 (the current model fails 2,902) |
 | `dp_eq_lev` | all pairs of words <= 4 over `a b c` (14,641) | the DP is the Levenshtein distance |
 
-`Vectors.lean` replays 54 documented examples on the models (all ASCII examples with an
+`Vectors.lean` replays 48 documented examples on the models (all ASCII examples with an
 exact expected value in `docs/user-guide/filenames.md`, `docs/limitations.md`, the
 docstrings, and the Rust unit tests of these modules). All pass.
 
 ## Findings
 
-**Status of the slug findings.** 4, 5, 6, 7, 8, 9, 10, 11 and 13 are fixed by #1028, with
-regression tests in `tests/slugify_formal_findings.rs`, `src/slugify.rs` and
-`tests/test_slugify_formal_findings.py`. `Slug.lean` and `Unique.lean` still model the
-code at `595fbda`, so the differential test now disagrees with the library on those
-inputs. `build_unique_candidate` moved from `src/py/slugify.rs` into the core, as
-`unique_slug_candidate` in `src/slugify.rs`. The shipped fixes follow `slugifyFixed` and `runFixed`, except: stopwords match
-case-insensitively with `lowercase=False` too (the model lowercases them only under
-`lowercase`); the `UniqueSlugifier` head is cut on a cluster boundary and cleaned of
-joiners under `allow_unicode`, as well as of a partial separator; an empty slug is
-returned without consulting `check`; and Finding 11 is fixed in the documentation, which
-now says a precomposed base's own marks count toward the cap.
-
-Numbered as in `scripts/repro.py`, listed by severity. Each has a reproduction in
-`scripts/repro.py` (Python) and, except Finding 9, `scripts/repro.rs` (Rust core); the
-model-level ones (1, 2, 3, 5-9) are also kernel-checked in `Findings.lean`. Outputs below
-are copied from `repro.py`. Classes: (a) code bug, (b) doc overclaim, (c) inconsistency.
+Numbered as in `scripts/repro.py`, listed by severity. Findings 4 to 11 and 13 covered
+code that #1268 removed; the others keep their numbers. Each has a reproduction in
+`scripts/repro.py` (Python) and `scripts/repro.rs` (Rust core); the model-level ones (1, 2,
+3) are also kernel-checked in `Findings.lean`. Outputs below are copied from `repro.py`.
+Classes: (a) code bug, (b) doc overclaim, (c) inconsistency.
 
 ### Finding 1 (a): a stem that sanitizes to nothing leaves a reserved device name as the whole filename
 
@@ -369,149 +327,6 @@ sniffing and lets a BOM override the encoding, on the explicit path too.
 given encoding) or `decode_without_bom_handling`; keep `decode` for auto-detection, where
 #710 relies on it.
 
-### Finding 4 (b): `allow_unicode` keeps 130 symbols
-
-**Severity: low.** Both docstrings (Python and `SlugConfig::allow_unicode`) and the #712
-comment at `src/slugify.rs` L103-115 say `allow_unicode` keeps `L* | N* | M*` and that
-symbols become separators. 130 `So` characters are kept: the circled Latin letters
-U+24B6-U+24E9 and the squared / negative circled / negative squared Latin capitals
-U+1F130-U+1F189.
-
-```python
->>> disarm.slugify("\u24b6dmin", allow_unicode=True)
-'\u24d0dmin'
-```
-
-A slug is an identifier; `\u24d0dmin` is not `admin` but renders close to it.
-
-**Root cause.** `char::is_alphanumeric` (L117, and the first disjunct at L708) is the
-`Alphabetic` property, which includes these through `Other_Alphabetic`.
-
-**Fix.** Test the general category (L/N/M), not `Alphabetic`, or document the exception.
-
-### Finding 13 (a): a truncated `allow_unicode` slug can end in ZWJ or ZWNJ
-
-**Severity: low.** #711's purpose was that truncation never leaves "a slug ending in a bare
-zero-width joiner"; #712 says joiners are "never emitted at the start or end of a token".
-
-```python
->>> disarm.slugify("a\u200db", allow_unicode=True, max_length=4)
-'a\u200d'
->>> disarm.slugify("a\u200cb", allow_unicode=True, max_length=4, word_boundary=True)
-'a\u200c'
-```
-
-**Root cause.** Grapheme rule GB9 attaches a joiner to the character before it, so
-`floor_grapheme_boundary` (`src/slugify.rs` L149-162) keeps `a` + ZWJ as one cluster, and
-nothing after the cut (L786-802, L859-883) removes a trailing joiner.
-
-**Fix.** After truncation, trim trailing `SLUG_JOINERS`, then a trailing separator.
-
-### Finding 9 (a): `UniqueSlugifier` suffixes break the slug's own shape
-
-**Severity: low.** Uniqueness itself holds (`run_nodup`), but the suffixed candidates do
-not keep the invariants every plain slug keeps:
-
-```python
->>> u = disarm.UniqueSlugifier(max_length=5); [u("ab cd") for _ in range(3)]
-['ab-cd', 'ab--1', 'ab--2']
->>> u = disarm.UniqueSlugifier(max_length=2); [u("ab") for _ in range(3)]
-['ab', '-1', '-2']
->>> u = disarm.UniqueSlugifier(); [u("!!!") for _ in range(3)]
-['', '-1', '-2']
->>> u = disarm.UniqueSlugifier(max_length=13, allow_unicode=True); [u("a\u0915\u094d\u200d\u0937") for _ in range(2)]
-['a\u0915\u094d\u200d\u0937', 'a\u0915\u094d\u200d-1']
-```
-
-A doubled separator, a leading separator with the base gone (every base shares the `-1`,
-`-2`, ... namespace), and a token ending in ZWJ with its cluster split, which is Finding
-13's defect again and what #711 set out to prevent.
-
-**Root cause.** `src/py/slugify.rs` L316-324 cut the base with `floor_char_boundary` and
-append the suffix, with no trailing-separator or joiner strip and no cluster boundary;
-L307-313 return the suffix alone when it does not fit.
-
-**Fix.** Cut the head with the slug's own truncation (cluster boundary under
-`allow_unicode`, then strip a trailing partial separator and joiners); require at least
-one base character (`min_unique_len = sep.len() + 2`); do not suffix an empty base
-(`Unique.runFixed`; `fixed_unique_shape`, `runFixed_nodup`).
-
-### Finding 10 (a): `allow_unicode` slugs are not NFC when lowercasing makes a composable pair
-
-**Severity: low.** #477 composes on the `allow_unicode` path so that decomposed and
-precomposed spellings give one slug. Composition runs before lowercasing, and lowercasing
-can create a pair that composes:
-
-```python
->>> disarm.slugify("T\u0308", allow_unicode=True), disarm.slugify("\u1e97", allow_unicode=True)
-('t\u0308', '\u1e97')
->>> disarm.slugify("t\u0308", allow_unicode=True)
-'\u1e97'
-```
-
-Two slugs that render identically for one text, and an output that is not a fixed point.
-With six common marks, 33 upper-case letters do this (`T`, Greek capitals with
-perispomeni, psili, ypogegrammeni, ...).
-
-**Root cause.** `src/slugify.rs` L616-629 (compose) precede L648-666 (lowercase).
-
-**Fix.** Compose after lowercasing on the `allow_unicode` path.
-
-### Finding 5 (c): plain truncation leaves a partial multi-character separator
-
-**Severity: low.** `truncate_at_boundary` strips a trailing partial separator (review M-C1,
-L881); the plain branch does not.
-
-```python
->>> disarm.slugify("a b", separator="-_", max_length=2), disarm.slugify("a b", separator="-_", max_length=2, word_boundary=True)
-('a-', 'a')
-```
-
-python-slugify strips it (`string[:max_length].strip(separator)`).
-**Root cause:** `src/slugify.rs` L797-800 remove only a whole separator. **Fix:** call
-`strip_trailing_separator_prefix` there (`slugifyFixed`; `fixed_slug_shape`).
-
-### Finding 6 (c): `word_boundary` drops a whole word it had room for
-
-**Severity: low.**
-
-```python
->>> disarm.slugify("very long title here", max_length=9, word_boundary=True)
-'very'
-```
-
-`very-long` is 9 bytes and ends on a word; python-slugify, whose parameters the docstring
-says "port directly", returns it. **Root cause:** L873-876 search for a separator inside
-the cut even when the cut lands exactly on one. **Fix:** keep the cut when
-`slug[boundary..]` starts with the separator (`truncWordFixed`).
-
-### Finding 7 (b): stopwords are not case-insensitive
-
-**Severity: low.** `SlugConfig::stopwords` and `with_stopwords` say "case-insensitive"
-(`src/slugify.rs` L293, L446); python-slugify lowercases stopwords when `lowercase=True`.
-
-```python
->>> disarm.slugify("The Fox", stopwords=["The"])
-'the-fox'
-```
-
-**Root cause:** the stop set is built verbatim (L777; `_slugify_batch` L146 and `_Slugifier` L247 in
-`src/py/slugify.rs`) and compared with the lowercased slug. **Fix:** lowercase the
-stopwords when `lowercase` is set.
-
-### Finding 8 (a): with an empty separator, stopwords are removed character by character
-
-**Severity: low.**
-
-```python
->>> disarm.slugify("abc", separator="", stopwords=["b"])
-'ac'
-```
-
-**Root cause:** `slug.split("")` (L821, L841) yields single characters. **Fix:** skip
-stopword filtering when the separator is empty (there are no words), or filter the tokens
-before they are joined.
-
 ### Finding 15 (b): "the sanitizer will not manufacture a `%`" holds only while the input has none
 
 **Severity: informational.** The `sanitize_filename` docstring says the rule "is now exact:
@@ -529,22 +344,6 @@ A caller who can type `%` can also type `%2E%2E%2F`, so this adds no capability.
 string. **Fix:** reword the docstring, or neutralize `%` characters in excess of the
 input's count.
 
-### Finding 11 (b): the combining-mark cap is not "two per base" for precomposed bases
-
-**Severity: informational.** The `allow_unicode` docs say marks are "capped at two per base
-character", and the comment at L731-735 says 30 stacked marks "must not come back as
-three". A precomposed base that already carries three (243 characters, e.g. U+1F82) is
-kept whole:
-
-```python
->>> import unicodedata
->>> sum(unicodedata.combining(c) > 0 for c in unicodedata.normalize("NFD", disarm.slugify("\u1f82", allow_unicode=True)))
-3
-```
-
-This is the right behaviour for polytonic Greek; the docs should say "at most two
-*added* marks, or the base's own if it has more".
-
 ## Not confirmed, and checked-not-a-bug
 
 * **Windows reads `"AUX .txt"` as `AUX`.** Finding 2's second example relies on
@@ -560,14 +359,6 @@ This is the right behaviour for polytonic Greek; the docs should say "at most tw
   apply as written; WHATWG URL parsing rejects that host, so no live bypass was found.
 * **`strip_log_injection` passes bidi controls, zero-width characters, U+FEFF and U+00AD.**
   Nothing in its docs or `THREAT_MODEL.md` claims otherwise; recorded as a scope note.
-* **`slugify` is not idempotent in general** (truncation can cut a word down to a stopword;
-  python-slugify does the same). Only "a valid slug is unchanged" is claimed, and holds.
-* **The per-base hint** (#242) changes no output on the bounded grid
-  (`unique_hint_is_sound`), with a small `MAX_UNIQUE_ATTEMPTS`. Beyond it, the only way
-  the two walks could differ is the error *kind* once the hint passes 10,000, which needs
-  a `lossy` candidate to be consumed; a lossy candidate is the suffix of an earlier
-  counter, already in `seen`, so this should not arise. Argued, not proved. This is about
-  `run`; the code follows `runFixed`, where #1102 removed the limit on this path.
 * **25 visible format characters** (U+0600-U+0605, U+06DD, ...) survive into a hostname's
   `canonical`, but every such hostname is flagged suspicious, and they are outside the
   documented classes.
@@ -577,12 +368,11 @@ This is the right behaviour for polytonic Greek; the docs should say "at most tw
 ```bash
 export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Sanitizers
-lake build                               # every proof; about 2 minutes from clean, 1.5 of them Bounded.lean
+lake build                               # every proof; about 40 seconds from clean, most of it Bounded.lean
 lake env lean Sanitizers/Axioms.lean     # the axiom audit
-lake exe explore 5                       # grid failure counts and first counterexamples (about 6 minutes)
+lake exe explore 5                       # grid failure counts and first counterexamples (about 2 minutes)
 python3 scripts/difftest.py              # needs an importable `disarm`
 python3 scripts/repro.py                 # every finding; exit status = number not reproduced
 python3 scripts/sweep_filename.py        # the direct sweeps (minutes each)
-python3 scripts/sweep_slug.py
 python3 scripts/sweep_misc.py
 ```

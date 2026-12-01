@@ -142,7 +142,6 @@ CASES = {
   "rv_ru" => ->(t) { D.reverse_transliterate(t, lang: :ru) },
   "rv_el" => ->(t) { D.reverse_transliterate(t, lang: :el) },
   "rv_uk" => ->(t) { D.reverse_transliterate(t, lang: :uk) },
-  "slug" => ->(t) { D.slugify(t) },
   "zs" => ->(t) { D.strip_zalgo(t, max_marks: 3) },
   "zi" => ->(t) { D.zalgo?(t, threshold: 3) },
   "zs_def" => ->(t) { D.strip_zalgo(t) },

@@ -1,6 +1,4 @@
 import Sanitizers.Filename
-import Sanitizers.Slug
-import Sanitizers.Unique
 
 /-!
 # The failed properties, as minimal counterexamples checked by the kernel
@@ -90,77 +88,5 @@ theorem f3_fixed :
       sanitizeFixed ['a', 'b', '_', 'c', 'd'] ['_'] 3 .universal false = ['a', 'b'] ∧
       sanitizeFixed ['a', '.', 'b', 'c', 'd', '.', 't', 'x', 't'] ['_'] 6 .universal true =
         ['a', '.', 't', 'x', 't'] := by decide
-
-/-! ## Slugs -/
-
-open Slug
-
-def cfg (sep : List Char) (ml : Nat) (wb : Bool) (stop : List (List Char)) : Config :=
-  { sep, lowercase := true, maxLen := ml, wordBoundary := wb, saveOrder := false, stopwords := stop }
-
-/-- Finding 5: `slugify("a b", separator="-_", max_length=2)` is `"a-"`; with
-`word_boundary=True` it is `"a"`. -/
-theorem f5_partial_separator :
-    slugify (cfg ['-', '_'] 2 false []) ['a', ' ', 'b'] = ['a', '-'] ∧
-      slugify (cfg ['-', '_'] 2 true []) ['a', ' ', 'b'] = ['a'] ∧
-      slugifyFixed (cfg ['-', '_'] 2 false []) ['a', ' ', 'b'] = ['a'] := by decide
-
-/-- Finding 6: `slugify("ab cd ef", max_length=5, word_boundary=True)` is `"ab"`, although
-`"ab-cd"` is five bytes and ends on a word (python-slugify returns `"ab-cd"`). -/
-theorem f6_word_boundary_not_maximal :
-    slugify (cfg ['-'] 5 true []) ['a', 'b', ' ', 'c', 'd', ' ', 'e', 'f'] = ['a', 'b'] ∧
-      slugifyFixed (cfg ['-'] 5 true []) ['a', 'b', ' ', 'c', 'd', ' ', 'e', 'f'] =
-        ['a', 'b', '-', 'c', 'd'] := by decide
-
-/-- Finding 7: `slugify("The Fox", stopwords=["The"])` is `"the-fox"`. -/
-theorem f7_stopwords_case_sensitive :
-    slugify (cfg ['-'] 0 false [['T', 'h', 'e']]) ['T', 'h', 'e', ' ', 'F', 'o', 'x'] =
-        ['t', 'h', 'e', '-', 'f', 'o', 'x'] ∧
-      slugifyFixed (cfg ['-'] 0 false [['T', 'h', 'e']]) ['T', 'h', 'e', ' ', 'F', 'o', 'x'] =
-        ['f', 'o', 'x'] := by decide
-
-/-- Finding 8: `slugify("abc", separator="", stopwords=["b"])` is `"ac"`: with an empty
-separator, `str::split("")` yields single characters, and each is tested as a word. -/
-theorem f8_empty_separator_stopwords :
-    slugify (cfg [] 0 false [['b']]) ['a', 'b', 'c'] = ['a', 'c'] ∧
-      slugifyFixed (cfg [] 0 false [['b']]) ['a', 'b', 'c'] = ['a', 'b', 'c'] := by decide
-
-/-! ## Finding 9: `UniqueSlugifier` suffixes that break the slug's own shape -/
-
-open Unique
-
-/-- `UniqueSlugifier(max_length=5)` on `"ab cd"` three times: `ab-cd`, `ab--1`, `ab--2`. -/
-theorem f9_doubled_separator :
-    run (cfg ['-'] 5 false []) 10000 [['a', 'b', ' ', 'c', 'd'], ['a', 'b', ' ', 'c', 'd'],
-        ['a', 'b', ' ', 'c', 'd']] =
-      [.ok ['a', 'b', '-', 'c', 'd'], .ok ['a', 'b', '-', '-', '1'], .ok ['a', 'b', '-', '-', '2']] := by
-  decide
-
-/-- `UniqueSlugifier(max_length=2)` on `"ab"` twice: `ab`, then `-1`, the suffix alone. -/
-theorem f9_suffix_alone :
-    run (cfg ['-'] 2 false []) 10000 [['a', 'b'], ['a', 'b']] = [.ok ['a', 'b'], .ok ['-', '1']] := by
-  decide
-
-/-- `UniqueSlugifier()` on `"!!!"` twice: the empty slug, then `-1`. -/
-theorem f9_empty_base :
-    run (cfg ['-'] 0 false []) 10000 [['!'], ['!']] = [.ok [], .ok ['-', '1']] := by decide
-
-theorem f9_fixed :
-    runFixed (cfg ['-'] 5 false []) [['a', 'b', ' ', 'c', 'd'], ['a', 'b', ' ', 'c', 'd']] =
-        [.ok ['a', 'b', '-', 'c', 'd'], .ok ['a', 'b', '-', '1']] ∧
-      runFixed (cfg ['-'] 2 false []) [['a', 'b'], ['a', 'b']] =
-        [.ok ['a', 'b'], .error .maxLengthTooSmall] ∧
-      runFixed (cfg ['-'] 0 false []) [['!'], ['!']] = [.ok [], .ok []] := by decide
-
-/-- #1102: a base has no capacity. `run` with its limit at 12 gives this base 13 slugs and
-then fails; the fixed walk has no limit to reach, and every slug is distinct. -/
-theorem fixed_base_has_no_capacity :
-    (run (cfg ['-'] 0 false []) 12 (List.replicate 14 ['a'])).getLast? =
-        some (.error .attemptsExceeded) ∧
-      ((runFixed (cfg ['-'] 0 false []) (List.replicate 64 ['a'])).all fun r =>
-        match r with
-        | .ok _ => true
-        | .error _ => false) = true := by
-  native_decide
 
 end Sanitizers.Findings

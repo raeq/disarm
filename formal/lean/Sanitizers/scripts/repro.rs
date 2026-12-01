@@ -3,7 +3,7 @@
 // `disarm = { path = "<repository root>" }` and an empty `[workspace]`, copy this file to
 // its `src/main.rs`, and `cargo run`. Labels match `repro.py`.
 
-use disarm::api::{self, Platform, SlugConfig};
+use disarm::api::{self, Platform};
 
 fn sf(t: &str, sep: &str, ml: usize, pe: bool) -> String {
     api::sanitize_filename(t, sep, ml, Platform::Universal, None, pe).unwrap()
@@ -28,21 +28,7 @@ fn main() {
         let o = sf(t, sep, ml, pe);
         println!("F3 {:?} -> {:?} -> {:?}", t, o, sf(&o, sep, ml, pe));
     }
-    // Slug findings
-    let c = SlugConfig::new().with_separator("-_").with_max_length(2);
-    println!("F5 {:?}", api::try_slugify("a b", &c).unwrap());
-    let c = SlugConfig::new().with_max_length(9).with_word_boundary(true);
-    println!("F6 {:?}", api::try_slugify("very long title here", &c).unwrap());
-    let c = SlugConfig::new().with_stopwords(["The"]);
-    println!("F7 {:?}", api::try_slugify("The Fox", &c).unwrap());
-    let c = SlugConfig::new().with_separator("").with_stopwords(["b"]);
-    println!("F8 {:?}", api::try_slugify("abc", &c).unwrap());
-    let c = SlugConfig::new().with_allow_unicode(true);
-    println!("F4 {:?}", api::try_slugify("\u{24b6}dmin", &c).unwrap());
-    println!("F10 {:?} {:?}", api::try_slugify("T\u{308}", &c).unwrap(), api::try_slugify("\u{1e97}", &c).unwrap());
-    println!("F11 {:?}", api::try_slugify("\u{1f82}", &c).unwrap());
-    let c = SlugConfig::new().with_allow_unicode(true).with_max_length(4);
-    println!("F13 {:?}", api::try_slugify("a\u{200d}b", &c).unwrap());
+    // Findings 14 and 15
     let d = api::decode_to_utf8(&[0xFE, 0xFF, 0, b'A'], Some("utf-8"), 0.0, true).unwrap();
     println!("F14 {:?} {}", d.text, d.had_errors);
     println!("F15 {:?}", sf("%\u{ff05}\u{ff12}\u{ff25}\u{ff05}\u{ff12}\u{ff25}\u{ff05}\u{ff12}\u{ff26}etc.txt", "_", 255, true));

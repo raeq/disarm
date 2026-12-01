@@ -42,7 +42,6 @@ fn main() {
     println!("  after register_replacements({{\"foo\": \"bar\"}}):");
     println!("  api::transliterate(\"foo\")                 = {:?}", api::transliterate("foo"));
     println!("  Transliterate::new().lang(\"de\").run(\"foo\") = {:?}", api::Transliterate::new().lang("de").run("foo"));
-    println!("  api::slugify(\"foo\", default)              = {:?}", api::slugify("foo", &api::SlugConfig::default()));
     println!("  api::search_key(\"foo\", None)              = {:?}", api::search_key("foo", None).map_err(|e| e.to_string()));
 
     // E2: the documented kind of a sealed-registration error.

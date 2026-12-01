@@ -150,7 +150,6 @@ const CASES = {
   rv_ru: (t) => d.reverseTransliterate(t, { lang: 'ru' }),
   rv_el: (t) => d.reverseTransliterate(t, { lang: 'el' }),
   rv_uk: (t) => d.reverseTransliterate(t, { lang: 'uk' }),
-  slug: (t) => d.slugify(t),
   zs: (t) => d.stripZalgo(t, { maxMarks: 3 }),
   zi: (t) => d.isZalgo(t, { threshold: 3 }),
   zs_def: (t) => d.stripZalgo(t),

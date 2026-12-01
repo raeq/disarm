@@ -15,15 +15,10 @@ The general theorems and the findings should show at most `propext`, `Quot.sound
 #print axioms Sanitizers.Filename.sanitize_no_trailing_dot_space
 #print axioms Sanitizers.Filename.sanitize_legal
 #print axioms Sanitizers.Filename.sanitize_length
-#print axioms Sanitizers.Slug.slugify_chars
-#print axioms Sanitizers.Slug.slugify_length
-#print axioms Sanitizers.Unique.run_nodup
-#print axioms Sanitizers.Unique.runFixed_nodup
 #print axioms Sanitizers.Enc.unescape_escape
 #print axioms Sanitizers.Enc.pctDecode_pctEncode
 #print axioms Sanitizers.Enc.pctEncode_safe
 #print axioms Sanitizers.Log.strip_clean
 #print axioms Sanitizers.Log.strip_idem
 #print axioms Sanitizers.Findings.f1_reserved_universal
-#print axioms Sanitizers.Findings.f9_doubled_separator
 #print axioms Sanitizers.fixed_filename_safe

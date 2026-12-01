@@ -185,7 +185,6 @@ public final class JavaRunner {
         C.put("rv_ru", t -> Disarm.reverseTransliterate(t, "ru"));
         C.put("rv_el", t -> Disarm.reverseTransliterate(t, "el"));
         C.put("rv_uk", t -> Disarm.reverseTransliterate(t, "uk"));
-        C.put("slug", t -> Disarm.slugify(t));
         C.put("zs", t -> Disarm.stripZalgo(t, 3));
         C.put("zi", t -> Disarm.isZalgo(t, 3));
         C.put("isconf", t -> Disarm.isConfusable(t, TargetScript.LATIN));

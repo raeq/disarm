@@ -12,7 +12,6 @@ const cases = [
   ['graphemeLen(42)', () => d.graphemeLen(42)],
   ['hasBidiControl({})', () => d.hasBidiControl({})],
   ['normalize(1)', () => d.normalize(1)],
-  ["slugify('x', { maxLength: 2 ** 64 })", () => d.slugify('x', { maxLength: 2 ** 64 })],
 ]
 for (const [label, f] of cases) {
   try {

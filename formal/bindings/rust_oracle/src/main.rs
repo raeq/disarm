@@ -253,7 +253,6 @@ fn run_case(case: &str, t: &str) -> Option<R> {
             let l: api::ReverseLang = case[3..].parse().unwrap();
             Ok(s(api::reverse_transliterate(t, l)))
         }
-        "slug" => api::try_slugify(t, &api::SlugConfig::default()).map(s),
         "zs" => Ok(s(api::strip_zalgo(t, 3))),
         "zi" => Ok(Val::B(api::is_zalgo(t, 3))),
         // B1: each binding's own default, against the core's.

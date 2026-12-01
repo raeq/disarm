@@ -191,7 +191,6 @@ ALL_CASES = [
     "rv_ru",
     "rv_el",
     "rv_uk",
-    "slug",
     "zs",
     "zi",
     "zs_def",

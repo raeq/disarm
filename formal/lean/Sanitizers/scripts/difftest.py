@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Differential test: the Lean models against the real library.
 
-    python3 scripts/difftest.py [--only F|S|U|L|E|D] [--exhaustive N] [--random N] [--seed S]
+    python3 scripts/difftest.py [--only F|L|E|D] [--exhaustive N] [--random N] [--seed S]
 
 Needs the model's driver built (`lake build difftest` in `formal/lean/Sanitizers`) and an
 importable `disarm`. Each model is fed the same cases as the library, through the public
@@ -10,13 +10,12 @@ comparison agrees.
 
 Model tags (one per line of the driver protocol, see `Main.lean`):
 
-  F  sanitize_filename            S  slugify (ASCII path)
-  U  UniqueSlugifier sequences    L  strip_log_injection
+  F  sanitize_filename            L  strip_log_injection
   E  escape_html / percent_encode D  edit_distance
 
 The exhaustive alphabets are the ones `Sanitizers/Bounded.lean` quantifies over, so a
-bounded theorem about the *current* model is also a statement about the library on those
-words. Non-ASCII test data is written as escapes only.
+bounded theorem about the *current* model is also a statement about the library at
+`595fbda` on those words. Non-ASCII test data is written as escapes only.
 """
 
 from __future__ import annotations
@@ -82,13 +81,7 @@ class Runner:
                 self.agree += 1
             else:
                 if len(self.mismatches) < 20:
-                    self.mismatches.append(
-                        (
-                            label,
-                            ascii(dec(cur)) if not cur.startswith("#") else cur,
-                            ascii(dec(expected)) if not expected.startswith("#") else expected,
-                        )
-                    )
+                    self.mismatches.append((label, ascii(dec(cur)), ascii(dec(expected))))
             if fixed != cur:
                 self.fix_changed += 1
         self.batch = []
@@ -133,123 +126,6 @@ def run_f(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
             rng.choice("uwp"),
             rng.random() < 0.5,
         )
-
-
-# ---------------------------------------------------------------- S: slugify (ASCII path)
-
-S_ALPHA = ["a", "B", "1", " ", "-", "!"]
-S_SEPS = ["-", "", "--", "-_", "."]
-S_STOPS = [(), ("a",), ("A", "b1"), ("b",)]
-S_RAND_ALPHA = list("abcABC019 -_.!?/#'\"()[]") + ["\t", "\x7f"]
-
-
-def s_line(text, sep, ml, wb, so, lc, stops) -> str:
-    return "\t".join(
-        [
-            "S",
-            enc(text),
-            enc(sep),
-            str(ml),
-            "1" if wb else "0",
-            "1" if so else "0",
-            "1" if lc else "0",
-            ",".join(enc(w) for w in stops),
-        ]
-    )
-
-
-def s_case(r: Runner, text, sep, ml, wb, so, lc, stops) -> None:
-    expected = disarm.slugify(
-        text,
-        separator=sep,
-        max_length=ml,
-        word_boundary=wb,
-        save_order=so,
-        lowercase=lc,
-        stopwords=list(stops),
-    )
-    r.add(
-        s_line(text, sep, ml, wb, so, lc, stops),
-        enc(expected),
-        ("S", text, sep, ml, wb, so, lc, stops),
-    )
-
-
-def run_s(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
-    for w in words(S_ALPHA, n_exh):
-        for sep, ml, wb, stops in itertools.product(
-            S_SEPS, (0, 1, 2, 3, 4, 5), (False, True), S_STOPS
-        ):
-            s_case(r, w, sep, ml, wb, rng.random() < 0.5, rng.random() < 0.8, stops)
-    for _ in range(n_rand):
-        w = "".join(rng.choice(S_RAND_ALPHA) for _ in range(rng.randint(0, 20)))
-        stops = rng.choice(S_STOPS + [("the", "of"), ("ab", "C")])
-        s_case(
-            r,
-            w,
-            rng.choice(S_SEPS + ["_", "ab", "--_"]),
-            rng.choice([0, 1, 2, 3, 4, 5, 6, 8, 10, 15]),
-            rng.random() < 0.5,
-            rng.random() < 0.5,
-            rng.random() < 0.8,
-            stops,
-        )
-
-
-# ---------------------------------------------------------------- U: UniqueSlugifier
-
-U_TEXTS = ["ab cd", "ab", "ab-1", "!!!", "x", "a b c", "AB CD", "ab c", "abcdef"]
-
-
-def u_case(r: Runner, texts, sep, ml, wb, so, lc, stops) -> None:
-    u = disarm.UniqueSlugifier(
-        separator=sep,
-        max_length=ml,
-        word_boundary=wb,
-        save_order=so,
-        lowercase=lc,
-        stopwords=list(stops),
-    )
-    out = []
-    for t in texts:
-        try:
-            out.append(enc(u(t)))
-        except disarm.DisarmError as e:
-            msg = str(e)
-            out.append(
-                "#M" if "too small" in msg else "#A" if "attempt" in msg.lower() else "#?" + msg
-            )
-    line = "\t".join(
-        [
-            "U",
-            enc(sep),
-            str(ml),
-            "1" if wb else "0",
-            "1" if so else "0",
-            "1" if lc else "0",
-            ",".join(enc(w) for w in stops),
-            ",".join(enc(t) for t in texts),
-        ]
-    )
-    r.add(line, ",".join(out), ("U", texts, sep, ml, wb, so, lc, stops))
-
-
-def run_u(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
-    for _ in range(max(n_rand // 10, 1000)):
-        texts = [rng.choice(U_TEXTS) for _ in range(rng.randint(1, 12))]
-        u_case(
-            r,
-            texts,
-            rng.choice(["-", "--", "_", "-_"]),
-            rng.choice(range(0, 10)),
-            rng.random() < 0.5,
-            rng.random() < 0.5,
-            rng.random() < 0.8,
-            rng.choice([(), ("ab",), ("x",)]),
-        )
-    # one long run of a single base, across the counter's digit boundaries
-    for ml in (0, 2, 3, 4, 5):
-        u_case(r, ["ab"] * 120, "-", ml, False, False, True, ())
 
 
 # ---------------------------------------------------------------- L, H, P, D
@@ -322,12 +198,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1016)
     a = ap.parse_args()
     rng = random.Random(a.seed)
-    tags = a.only or "FSULED"
+    tags = a.only or "FLED"
     ok = True
     for tag, fn in (
         ("F", run_f),
-        ("S", run_s),
-        ("U", run_u),
         ("L", run_l),
         ("E", run_e),
         ("D", run_d),

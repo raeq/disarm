@@ -11,12 +11,10 @@ Non-ASCII test data is written as escapes only.
 from __future__ import annotations
 
 import sys
-import unicodedata
 
 import disarm
 
 f = disarm.sanitize_filename
-s = disarm.slugify
 failed = 0
 
 
@@ -71,71 +69,6 @@ for t, kw in [
     o2 = f(o, **kw)
     check("F3", (t, kw, o, o2), o2 != o, "not a fixed point")
 
-# Finding 4: allow_unicode keeps 130 So symbols
-o = s("\u24b6dmin", allow_unicode=True)
-check("F4", o, o == "\u24d0dmin", "circled letter (So) kept; docs say symbols become separators")
-n = sum(
-    1
-    for cp in range(0x110000)
-    if not 0xD800 <= cp <= 0xDFFF
-    and unicodedata.category(chr(cp)) == "So"
-    and s(chr(cp), allow_unicode=True)
-)
-check("F4", n, n > 0, "count of So characters slugify(allow_unicode=True) keeps")
-
-# Finding 5
-o = s("a b", separator="-_", max_length=2)
-check(
-    "F5",
-    (o, s("a b", separator="-_", max_length=2, word_boundary=True)),
-    o == "a-",
-    "partial separator left by plain truncation; word_boundary=True strips it",
-)
-
-# Finding 6
-o = s("very long title here", max_length=9, word_boundary=True)
-check("F6", o, o == "very", "'very-long' is 9 bytes and ends on a word (python-slugify returns it)")
-
-# Finding 7
-o = s("The Fox", stopwords=["The"])
-check("F7", o, o == "the-fox", "Rust docs: stopwords are case-insensitive")
-
-# Finding 8
-o = s("abc", separator="", stopwords=["b"])
-check("F8", o, o == "ac", "with separator='' each character is tested as a word")
-
-# Finding 9
-u = disarm.UniqueSlugifier(max_length=5)
-o = [u("ab cd") for _ in range(3)]
-check("F9", o, o[1] == "ab--1", "doubled separator")
-u = disarm.UniqueSlugifier(max_length=2)
-o = [u("ab") for _ in range(3)]
-check("F9", o, o[1] == "-1", "leading separator, base dropped")
-u = disarm.UniqueSlugifier()
-o = [u("!!!") for _ in range(3)]
-check("F9", o, o[1] == "-1", "empty slug suffixed to a leading-separator slug")
-u = disarm.UniqueSlugifier(max_length=13, allow_unicode=True)
-o = [u("a\u0915\u094d\u200d\u0937") for _ in range(2)]
-check("F9", o, o[1] == "a\u0915\u094d\u200d-1", "ZWJ at the end of a token; cluster split")
-
-# Finding 10
-a = s("T\u0308", allow_unicode=True)
-b = s("\u1e97", allow_unicode=True)
-check(
-    "F10",
-    (a, b),
-    a != b and not unicodedata.is_normalized("NFC", a),
-    "same text after lowercasing, two slugs; the first is not NFC and not a fixed point",
-)
-check("F10", s(a, allow_unicode=True), s(a, allow_unicode=True) != a, "second call recomposes")
-
-# Finding 11
-o = s("\u1f82", allow_unicode=True)
-nfd = unicodedata.normalize("NFD", o)
-check(
-    "F11", o, sum(1 for c in nfd if unicodedata.combining(c)) == 3, "three marks on one base kept"
-)
-
 # Finding 12
 for h in [
     "e\u00advil.com",
@@ -151,18 +84,6 @@ for h in [
         not sus and an.canonical == "evil.com",
         "UTS #46 deletes it; screens clean",
     )
-
-# Finding 13
-for t, ml in [("a\u200db", 4), ("a\u200cb", 4), ("ab\u200dc", 5)]:
-    o = s(t, allow_unicode=True, max_length=ml)
-    check(
-        "F13",
-        (t, ml, o),
-        o[-1:] in ("\u200c", "\u200d"),
-        "the grapheme-boundary cut keeps a joiner attached to the character before it",
-    )
-o = s("a\u200db", allow_unicode=True, max_length=4, word_boundary=True)
-check("F13", o, o == "a\u200d", "word_boundary=True too")
 
 # Finding 14
 o = disarm.decode_to_utf8(b"\xfe\xff\x00A", "utf-8", strict=True)

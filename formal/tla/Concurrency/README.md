@@ -303,7 +303,8 @@ contains the guard, then calls `Python::attach` → `warnings.warn`.
 *Consequences:*
 
 * Inside `py.detach` (`apply_replacements` at `tables/mod.rs:690`, `lookup_registered`
-  at `:423`), this is a lock-then-GIL order. It deadlocks against any GIL-holding writer (`ReplacementTables_poison.cfg`).
+  at `:423`), this is a lock-then-GIL order. It deadlocks against any GIL-holding writer
+  (`ReplacementTables_poison.cfg`).
 * On the attached writer paths it runs arbitrary Python code (the
   `warnings.showwarning` hook or filters) under a write guard, which is the F1 shape.
 

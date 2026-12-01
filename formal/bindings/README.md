@@ -18,12 +18,12 @@ finding is about.
 > findings touch (`tr`, `tr_de`, `tr_uk`, `tr_auto`, `tr_bad`, `sa`, `dj`, `dj_sm`, `fu`,
 > `zs`, `zs_def`, `zi_def`, `nc_ara`, `nc_heb`, `fc`, `re_empty`, and one case #1268 has
 > since removed; `zs_def` and `zi_def` are new and call each binding's own default):
-> 89,860,992 comparisons, no
-> difference in any binding, Java now expressing `nc_ara` and `nc_heb`. The C runner's
-> `tr_bad` blocks differ by CRC only, because C errors carry no kind and are compared by
-> message. The `surr 3000 7` relational check passes in Python, Node and Ruby on all 79
-> cases; Java has no such mode yet, and J1 is pinned by `FormalFindingsTest` and the
-> shim's unit tests instead. The sections below describe the baseline.
+> 89,860,992 comparisons, no difference in any binding, Java now expressing `nc_ara` and
+> `nc_heb`. The C runner's `tr_bad` blocks differ by CRC only, because C errors carry no
+> kind and are compared by message. The `surr 3000 7` relational check passes in Python,
+> Node and Ruby on all 79 cases; Java has no such mode yet, and J1 is pinned by
+> `FormalFindingsTest` and the shim's unit tests instead. The sections below describe the
+> baseline.
 
 Baseline: worktree at `595fbda` (main before #1016). Bindings built against the
 **in-repo** core with the `[patch.crates-io]` redirect from AGENTS.md ("Binding gates"),
@@ -66,8 +66,8 @@ functions, no difference); every option default of Java, Kotlin, Node, Ruby and 
 
 A **case** is one function with one fixed set of options (`tr_de` is `transliterate` with
 the `de` profile; `nc_lat_tr39` is `normalize_confusables` to Latin under the `tr39` digit
-policy). There are 78, listed in `difftest.py`'s `ALL_CASES`. Every runner implements the
-same protocol:
+policy). There are 78 (79 before #1268), listed in `difftest.py`'s `ALL_CASES`. Every
+runner implements the same protocol:
 
 * **Inputs.** Index `i < 1,112,064` is the `i`-th Unicode scalar value (surrogates
   skipped); the next 40,000 are the lines of `corpus.hex` (hex of UTF-8, so no runner

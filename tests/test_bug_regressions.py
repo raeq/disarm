@@ -2,7 +2,7 @@
 
 Sources reviewed:
 - carpedm20/emoji: ZWJ IndexError, regex removal, API breaks
-- un33k/python-slugify: typographic punctuation, language mappings
+- un33k's Python slug library: typographic punctuation, language mappings
 - avian2/unidecode: vulgar fractions trailing whitespace, missing chars
 
 Each test class documents which upstream bug inspired it.
@@ -139,12 +139,12 @@ class TestVulgarFractions:
 
 
 # ---------------------------------------------------------------------------
-# Typographic punctuation (python-slugify #30: curly quotes)
+# Typographic punctuation (un33k's slug library, issue #30: curly quotes)
 # ---------------------------------------------------------------------------
 
 
 class TestTypographicPunctuation:
-    """Upstream: python-slugify #30 — right single quotation mark not handled.
+    """Upstream: un33k's slug library, issue #30 — right single quotation mark not handled.
 
     All common typographic punctuation variants must transliterate to their
     ASCII equivalents.
@@ -172,7 +172,7 @@ class TestTypographicPunctuation:
 
 
 # ---------------------------------------------------------------------------
-# Whitespace variants (python-slugify: various Unicode spaces)
+# Whitespace variants (un33k's slug library: various Unicode spaces)
 # ---------------------------------------------------------------------------
 
 

@@ -169,9 +169,8 @@ Pass `-n 0` to turn it off when you want a debugger, or a stable test order — 
 you are running one small file. Worker startup is about 0.6s, which a whole suite
 repays many times over and a single file does not. On ten cores,
 `tests/test_transliterate.py` (439 tests) takes 0.89s under `-n auto` and 0.25s under
-`-n 0`. (An earlier version of this section
-said a single file was, if anything, faster in parallel; it was measured on a file
-heavy enough to hide the startup.)
+`-n 0`. (An earlier version of this section said a single file was, if anything,
+faster in parallel; it was measured on a file heavy enough to hide the startup.)
 
 **`--dist loadfile` is not optional.** `register_lang` mutates process-global state
 that cannot be undone, so tests must stay grouped by file; per-file distribution

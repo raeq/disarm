@@ -4,8 +4,9 @@ A [survey of 58 real projects](https://github.com/raeq/disarm/issues/88)
 (beets, saleor, investpy, headphones, alltheplaces, …) found that
 `unidecode` is almost never the last step. It sits inside a hand-rolled
 normalisation pipeline — lowercase, strip, collapse, re-encode — and **most
-of those pipelines already have a single-call equivalent in disarm**. The gap
-is discoverability, not capability.
+of those pipelines already have a single-call equivalent in disarm**. A slug
+pipeline is the exception: it keeps its slug library and passes it
+`transliterate(t)` instead of `unidecode(t)`.
 
 This page maps each observed pattern to its one-liner. The "after" snippets are
 [executed and asserted in CI](../contributing/documentation.md#doc-test-recipes), so the

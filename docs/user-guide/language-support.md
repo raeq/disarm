@@ -412,9 +412,10 @@ For scripts that remain ambiguous after discrimination (Devanagari, Han), pass a
 ### With classes
 
 ```python
-from disarm import TextPipeline
+from disarm import Text, TextPipeline
 
 pipe = TextPipeline(transliterate=True, lang="fr")
+assert Text("Ürümqi").transliterate(lang="de").value == "Ueruemqi"
 ```
 
 ### Language constants

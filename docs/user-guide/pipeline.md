@@ -98,7 +98,7 @@ Because each step returns a new `Text`, you can branch from a common base:
 
 ### Available transforms
 
-All 7 standalone transform functions are available as chainable methods:
+These standalone transforms are also chainable methods ([Classes](../api/classes.md#chainable-transforms) lists all of them):
 
 | Method | Description |
 |---|---|

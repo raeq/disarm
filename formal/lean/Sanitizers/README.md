@@ -2,9 +2,9 @@
 
 Lean 4 models of `sanitize_filename` (`src/filename.rs`), `strip_log_injection`
 (`src/log_injection.rs`), `escape_html` and `percent_encode` (`src/encoders.rs`), and
-`edit_distance` / `nearest_match` (`src/utils.rs`, `src/api/safety.rs`). The models are
-validated against the built library by differential testing; the postconditions the code
-and docs claim are then proved about them, generally where possible and bounded
+`edit_distance` / `nearest_match` (`src/utils.rs`, `src/api/safety.rs`). The models were
+validated against the library at `595fbda` by differential testing; the postconditions
+the code and docs claim are then proved about them, generally where possible and bounded
 exhaustively otherwise. Every failed property was cut down to a minimal input and
 reproduced on the library, through Python and through the Rust core.
 

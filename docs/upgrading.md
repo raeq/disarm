@@ -5,7 +5,7 @@ newer disarm version. It is distinct from [Migration](migration/index.md), which
 switching *to* disarm from a different library (unidecode, confusable_homoglyphs,
 pathvalidate, anyascii).
 
-Renames are cumulative below. The **semantic delta** column is the load-bearing one: a
+Renames and removals are cumulative below. The **semantic delta** column is the load-bearing one: a
 rename that only changes the spelling is a mechanical fix, but a rename that also changes
 *meaning* — like the hostname polarity inversion below — will compile and run while doing
 the opposite of what you intend.

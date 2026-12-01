@@ -23,7 +23,7 @@ python -m disarm t "café"
 
 ## Commands
 
-Every command has a short alias for faster typing in pipelines.
+Every command except `check` has a short alias for faster typing in pipelines.
 
 | Command | Alias | Description |
 |---|---|---|

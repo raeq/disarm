@@ -51,14 +51,16 @@ An argument had an invalid value, or a combination of arguments was contradictor
 A configured resource limit was exceeded.
 
 - A batch larger than the maximum batch size.
+- A `grapheme_split` input longer than 10,485,760 characters (code points).
 - The registered-languages or replacements cap.
 - **Output** that grows past a limit — registered replacements expanding the input past
   10 MiB, or any step of a preset leaving the text more than 10 MiB **longer than the
   input** the preset was given. NFKC widens some code points by up to 18×, and
   `ml_normalize`'s emoji naming by up to 10× after it; the limit applies to whichever
-  step does the growing. disarm does not cap input size (that is the caller's to bound):
-  an input of any size that no step grows is accepted, and these two limits are the
-  exceptions because both amplify by an amount an input-size check cannot foresee.
+  step does the growing. Apart from `grapheme_split`, disarm does not cap input size
+  (that is the caller's to bound): an input of any size that no step grows is accepted,
+  and these two limits are the exceptions because both amplify by an amount an
+  input-size check cannot foresee.
   `normalize(form="NFKC")` is deliberately not capped, because there the caller named
   the expansion.
 

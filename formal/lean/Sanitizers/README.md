@@ -8,29 +8,38 @@ the code and docs claim are then proved about them, generally where possible and
 exhaustively otherwise. Every failed property was cut down to a minimal input and
 reproduced on the library, through Python and through the Rust core.
 
+#1026, #1048 and #1080 have since changed `sanitize_filename`, so `Filename.lean` carries
+a second model beside the one written at `595fbda`: `sanitizeNow`, the code as it is now.
+The differential test compares the library with it, and the filename properties are
+proved about it again. The model as found (`sanitize`) stays as it was, because the
+findings are stated on it. The other three models still agree with the library as they
+are.
+
 The parts that rest on Unicode tables (`is_suspicious_hostname`, `decode_to_utf8`,
 reverse transliteration) are not modelled. They were swept directly against the library
 instead: every Unicode scalar alone and embedded, plus the targeted grids below.
 
-Written against `main` at `595fbda`. Line numbers (`L326`) refer to that commit. The
+Written against `main` at `595fbda`. Line numbers (`L326`) refer to that commit, except in
+the `sanitizeNow` section of `Filename.lean` and the table of its changes below, which cite
+`src/filename.rs` as #1080 (`4d86f839`) left it; nothing has changed that file since. The
 toolchain is core Lean 4.36.0 only, with no Mathlib.
 
 ## Layout
 
 | File | Contents |
 |---|---|
-| `Sanitizers/Filename.lean` | `sanitize_filename`, branch by branch (`sanitize`), and the proposed fix (`sanitizeFixed`). |
+| `Sanitizers/Filename.lean` | `sanitize_filename`, branch by branch: the code as found at `595fbda` (`sanitize`), the proposed fix (`sanitizeFixed`), and the code as it is now (`sanitizeNow`). |
 | `Sanitizers/LogInjection.lean`, `Sanitizers/Encoders.lean`, `Sanitizers/EditDistance.lean` | The other three, and the decoders the encoders are checked against. |
 | `Sanitizers/Lists.lean` | List lemmas. |
 | `Sanitizers/FilenameProofs.lean`, `EncoderProofs.lean` | General theorems (induction). |
 | `Sanitizers/Enumerate.lean`, `Sanitizers/Bounded.lean` | Grids and predicates; the bounded exhaustive theorems (`native_decide`). |
-| `Sanitizers/Findings.lean` | The failed properties as minimal counterexamples, checked by the kernel (`decide`), with the fixed model's answer beside each. |
-| `Sanitizers/Vectors.lean` | 48 documented examples (docs, docstrings, unit tests) replayed on the models (`decide`). |
+| `Sanitizers/Findings.lean` | The failed properties as minimal counterexamples, checked by the kernel (`decide`), with the fixed model's answer beside each, and what the library returns for the same inputs now. |
+| `Sanitizers/Vectors.lean` | 102 documented examples (docs, docstrings, unit tests) replayed on the models (`decide`). |
 | `Sanitizers/Axioms.lean` | `#print axioms` for the headline theorems (not in the default build). |
 | `Main.lean`, `scripts/difftest.py` | The differential test. |
-| `Explore.lean` | `lake exe explore 5`: per grid, how many cases fail each property, and the first. |
+| `Explore.lean` | `lake exe explore 5`: per grid, how many cases fail each property, and the first; and how many passes the code as it is now runs per case. |
 | `scripts/sweep_filename.py`, `sweep_misc.py` | Direct sweeps of the library, no model. |
-| `scripts/repro.py`, `scripts/repro.rs` | Every finding, on the Python binding and on the Rust core. |
+| `scripts/repro.py`, `scripts/repro.rs` | Every finding, on the Python binding and on the Rust core; `repro.py` says which still reproduce. |
 | `scripts/escape_nonascii.py` | Rewrites non-ASCII in a script as escapes (the repository rejects literal invisibles). |
 
 ## The properties
@@ -73,6 +82,22 @@ byte lengths are character counts. The model otherwise follows the code line by 
 | L326-338 reserved branch; L354-370 post-truncation check on the first-dot stem | the two `isReserved` tests in `sanitize` |
 | L169-178 `finalize_name` | `finalize` |
 
+**The code as it is now.** `sanitizeNow` takes the same domain and follows
+`src/filename.rs` as #1080 (`4d86f839`) left it. On ASCII it differs from `sanitize` in five
+ways:
+
+| Change | Pull request | Rust (`src/filename.rs` at `4d86f839`) | Lean (`Filename.lean`) |
+|---|---|---|---|
+| a separator holding a character that is not printable ASCII, is `/` or `\`, or is illegal on the platform is refused with `InvalidArgumentError`; `" "` on its own is accepted | #1026, #1080 | L114-141 `is_separator_char`, `validate_separator` | `sepChar`, `sepOK`, `sanitizeChecked` |
+| a stem made only of separators keeps one | #1026 | L454-463 | `stripSepKeep` |
+| the trailing-separator strip and the leading and trailing dot/space strips repeat until none removes anything | #1048 | L452-472 | `stripRound`, `stripLoop` |
+| a reserved stem is prefixed before truncation, with no early return, and the name is checked again after `finalize_name`, on the part Windows matches | #1026 | L487-522, L157-163 `windows_device_stem` | `markReserved`, `recheck`, `deviceStem` |
+| the pass runs again on its own output until it stops changing, at most `MAX_PASSES` = 8 passes | #1026 | L309-372, L375-524 `sanitize_pass` | `pass`, `settle`, `sanitizeNow` |
+
+`transliterate_keeping_typed_percent` (L67-93), which replaced
+`neutralize_introduced_percent`, is the identity on ASCII too: the `%` counts before and
+after transliteration always agree there.
+
 `LogInjection.lean` and `Encoders.lean` are the code (`is_log_injection_char`,
 `escape_html_str`, `percent_encode_into` over UTF-8 bytes); `EditDistance.lean` is the row
 DP of `utils::edit_distance` beside the recursive Levenshtein specification.
@@ -88,27 +113,33 @@ python3 scripts/difftest.py --exhaustive 5 --random 300000 --seed 1016
 
 | Model | Cases | Inputs |
 |---|---|---|
-| `sanitize_filename` | 8,803,040 | every word of length <= 5 over `. space / * _ c o n x` x separators `_`, empty, `-`, space x `max_length` 0-6, 8 x universal, POSIX x both `preserve_extension` (8,503,040), plus 300,000 random words <= 16 over 38 characters (controls, all Windows-illegal characters, `%`, `$`), random separators including `--`, `.` and `ab`, and `platform="windows"` |
+| `sanitize_filename` | 8,803,676 | every word of length <= 5 over `. space / * _ c o n x` x separators `_`, empty, `-`, space x `max_length` 0-6, 8 x universal, POSIX x both `preserve_extension` (8,503,040), plus 300,000 random words <= 16 over 38 characters (controls, all Windows-illegal characters, `%`, `$`), random separators including `--`, `.` and `ab`, and `platform="windows"`, plus a probe of the separator check (636): every printable ASCII character and space, and empty, NUL, TAB, DEL, U+202E, U+00A0, `"_ "`, `" _"`, two spaces, `"-/"` and `"ab"`, each as the separator on all three platforms, with two texts |
 | `strip_log_injection` | 330,968 | every word <= 4 over 14 characters (CR, LF, TAB, NUL, ESC, DEL, NEL, CSI, LS, PS, RLO, ZWSP, `a`, `e`-acute) x 4 replacements x `keep_tab` |
 | `escape_html`, `percent_encode` | 356,855 | every word <= 4 over 14 characters (the five metacharacters, space, `+`, `%`, `/`, `~`, a 2-byte and a 4-byte character, NUL) through all five encoders, plus 150,000 random |
 | `edit_distance` | 23,529 | words <= 4 over `a`, `b`, `e`-acute, U+0301 |
 
-**Result: 9,213,604 of 9,514,392 comparisons agree.** `strip_log_injection`,
-`escape_html`, `percent_encode` and `edit_distance` agree on every case. The driver also
-reports the specification's value for `edit_distance` (`lev`): it equals the DP on every
-case.
+**Result: 9,515,028 of 9,515,028 comparisons agree.** Every model agrees with the library
+on every case. The driver also reports the specification's value for `edit_distance`
+(`lev`): it equals the DP on every case.
 
-`sanitize_filename` agrees on 8,502,252 of 8,803,040. `Filename.lean` still models the
-code at `595fbda`, and #1026, #1048 and #1080 have changed `src/filename.rs` since. The
-first case that differs is `"* *"` with `max_length=2` on POSIX: the model returns `"*_"`
-and the library `"*"`. The same command at `410438d2`, on the released 0.20.0 wheel, prints
-the same `sanitize_filename` line, so this gap is older than #1268.
+`sanitize_filename` is compared with `sanitizeNow`, and a separator the library refuses
+with `InvalidArgumentError` is compared with the model's refusal (`sanitizeChecked`). The
+grid uses only separators the library accepts (`grid_seps_accepted`); the probe is where
+refusals occur. The same run reports how many of the 8,803,676 cases the other two models
+answer differently: the model as found at `595fbda` on 300,882, the proposed fix on
+79,005. Before `sanitizeNow`, the test compared `sanitize` with the library and agreed on
+8,502,252 of 8,803,040 (the first difference: `"* *"` with `max_length=2` on POSIX, model
+`"*_"`, library `"*"`), on the released 0.20.0 wheel at `410438d2` and on #1268's branch
+alike.
 
 The filename exhaustive grid is exactly the grid `Bounded.lean` quantifies over, so each
-bounded theorem about the *current* model is also a result about the library at
-`595fbda` on those inputs.
+bounded theorem about `sanitizeNow` is also a result about the library as it is now on
+those inputs, and each about `sanitize` was one about the library at `595fbda`.
 
 ### Direct sweeps (library only, no model)
+
+These ran at `595fbda` and have not been rerun since; the results are the library's at
+that commit.
 
 | Sweep | Calls | Result |
 |---|---|---|
@@ -124,7 +155,9 @@ bounded theorem about the *current* model is also a result about the library at
 The Rust core was checked separately: `scripts/repro.rs` reproduces every finding through
 the Layer-2 API at `595fbda`, independent of the installed wheel. `cargo test
 --no-default-features --lib` over the filename, log-injection, encoder, hostname and
-reverse modules passed at that commit: no existing unit test there caught a finding.
+reverse modules passed at that commit: no existing unit test there caught a finding. On
+the current core `repro.rs` runs to completion and prints the fixed behaviour: the two
+refused separators and the `strict=True` decode print `Err(...)`.
 
 ## What is proved
 
@@ -135,12 +168,16 @@ None of these use `sorry` or `native_decide`. `Axioms.lean` shows at most `prope
 
 | Theorem | Statement |
 |---|---|
-| `Filename.sanitize_ne_nil` | P1: never empty, for every separator, `max_length`, platform, `preserve_extension` |
+| `Filename.sanitize_ne_nil` | P1: never empty, for every separator, `max_length`, platform, `preserve_extension` (this table's `sanitize` theorems are about the code as found) |
 | `sanitize_not_dot`, `sanitize_not_dotdot` | P2: never `.` or `..` |
 | `sanitize_no_leading_dot_space`, `sanitize_no_trailing_dot_space` | P6 |
 | `sanitize_chars` | every output character is a separator character or passes the platform filter (not illegal, not a control, not whitespace) |
 | `sanitize_legal` | P3/P4: with a separator that passes the filter, no illegal, control or whitespace character, on every platform |
 | `sanitize_length` | P7: at most `max_length` when `max_length > 0` |
+| `sanitizeNow_ne_nil`, `sanitizeNow_not_dot`, `sanitizeNow_not_dotdot`, `sanitizeNow_no_leading_dot_space`, `sanitizeNow_no_trailing_dot_space`, `sanitizeNow_chars`, `sanitizeNow_legal`, `sanitizeNow_length` | the same P1, P2, P6, character set, P3/P4 and P7, for the code as it is now |
+| `sanitizeNow_legal_of_sepOK` | P3/P4 for every separator the library accepts: no illegal and no control character (`" "` is accepted, so a space can stay inside the name) |
+| `sanitizeNow_not_reserved` | P8 for every input: on `universal` and `windows` the output is no device name, in any case, with any extension, after Windows' trailing dot and space strip. The code as found had no such theorem; Finding 1 refutes it |
+| `sanitizeNow_idem_of_settled` | P9 wherever the passes settle: if one more pass leaves the output unchanged, a second call returns it unchanged |
 | `Enc.unescape_escape` | `escape_html` is inverted by the five-entity decoder |
 | `Enc.escape_no_raw_meta` | no raw `<` `>` `"` `'` in its output |
 | `Enc.pctDecode_pctEncode` | `percent_encode` is inverted by `unquote` (`unquote_plus` for `form`) on bytes |
@@ -153,22 +190,33 @@ None of these use `sorry` or `native_decide`. `Axioms.lean` shows at most `prope
 
 | Theorem | Grid (cases) | Result |
 |---|---|---|
-| `current_filename_default_sep` | the filename grid above (8,503,040) | with separator `_` and no truncation, P1-P8 fail **only** where the stem sanitized to nothing: Finding 1 is the only way in |
+| `current_filename_default_sep` | the filename grid above (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** where the stem sanitized to nothing: Finding 1 is the only way in |
 | `fixed_filename_safe` | the same | the fixed model meets P1-P8 everywhere |
-| `fixed_filename_idem` | the same | without truncation, the fixed model is idempotent; the current model fails P9 on 3,872 of those cases and on 278,931 of all 8,503,040 |
+| `fixed_filename_idem` | the same | without truncation, the fixed model is idempotent; the model as found fails P9 on 3,872 of those cases and on 278,931 of all 8,503,040 |
+| `now_filename_settles` | the same | the code as it is now settles within `MAX_PASSES` on every case: one more pass changes nothing. `lake exe explore 5` counts the passes, the confirming one included: 2 on 8,256,769 cases, 3 on 246,271 |
+| `now_filename_idem` | the same | so it is idempotent (P9) on every case, truncated or not; derived from `now_filename_settles` and `sanitizeNow_idem_of_settled`, with no further evaluation |
+| `grid_seps_accepted` | the grid's 4 separators x 3 platforms | the library accepts each, so the grid makes no call it refuses |
 | `dp_eq_lev` | all pairs of words <= 4 over `a b c` (14,641) | the DP is the Levenshtein distance |
 
-`Vectors.lean` replays 48 documented examples on the models (all ASCII examples with an
-exact expected value in `docs/user-guide/filenames.md`, `docs/limitations.md`, the
-docstrings, and the Rust unit tests of these modules). All pass.
+`Vectors.lean` replays 48 documented examples on the models as found (all ASCII examples
+with an exact expected value in `docs/user-guide/filenames.md`, `docs/limitations.md`, the
+docstrings, and the Rust unit tests of these modules at `595fbda`). It replays the 26
+`sanitize_filename` ones on `sanitizeNow` too, with 28 that #1026, #1048 and #1080 added to
+the docs and the Rust tests: 20 exact outputs, 5 documented fixed points, and 3 checks of
+the separators `validate_separator` refuses and accepts. All 102 pass.
 
 ## Findings
 
 Numbered as in `scripts/repro.py`, listed by severity. Findings 4 to 11 and 13 covered
 code that #1268 removed; the others keep their numbers. Each has a reproduction in
 `scripts/repro.py` (Python) and `scripts/repro.rs` (Rust core); the model-level ones (1, 2,
-3) are also kernel-checked in `Findings.lean`. Outputs below are copied from `repro.py`.
-Classes: (a) code bug, (b) doc overclaim, (c) inconsistency.
+3) are also kernel-checked in `Findings.lean`. Outputs below are copied from `repro.py` at
+`595fbda`. Classes: (a) code bug, (b) doc overclaim, (c) inconsistency.
+
+All six are fixed in the library now. Each finding ends with its status; `repro.py`
+reports every one as fixed (exit status 6: six findings not reproduced), and
+`Findings.lean` states the library's answers on `sanitizeNow` (`f1_now`, `f2_now`,
+`f3_now`).
 
 ### Finding 1 (a): a stem that sanitizes to nothing leaves a reserved device name as the whole filename
 
@@ -202,6 +250,11 @@ the name: move `ext[1..]` into `result` and drop the extension, before L326 (`sa
 fix 1; `fixed_filename_safe`). Moving the reserved checks after `finalize_name` (fix 2)
 also closes it.
 
+**Status: fixed by #1026**, which took fix 2: the last check reads the name as returned, on
+the part Windows matches. `"*.con"` now gives `"_con"`, and `"_.con"` stays `"_.con"`,
+because a stem made only of a separator keeps it. `sanitizeNow_not_reserved` proves P8 for
+every input.
+
 ### Finding 2 (a): the separator is not validated; a space separator hides a reserved name from the check
 
 **Severity: low to medium** (the separator is a caller argument, but `" "` is a natural
@@ -234,6 +287,13 @@ passes the check and is trimmed afterwards.
 control (`InvalidArgument`, like `invalid_log_replacement`), and run the last reserved
 check after `finalize_name`, on the stem Windows reads: before the first dot, trailing
 spaces removed (`sanitizeFixed` fix 2; `winStem`).
+
+**Status: fixed by #1026 and #1080.** #1026 refuses a separator holding a character that
+is not printable, non-space ASCII, is `/` or `\`, or is illegal on the platform
+(`InvalidArgumentError`), and runs the last reserved check after `finalize_name` on the
+stem Windows reads. #1080 (issue #1079) accepts `" "` on its own again, which that check
+makes safe: the first two calls above now give `"_con"` and `"_AUX .txt"`, and the last
+two raise (`f2_now`; `sanitizeNow_legal_of_sepOK`).
 
 ### Finding 3 (a): outputs that are not fixed points
 
@@ -269,9 +329,17 @@ dots") also overclaims: leading separators are never stripped (`f(". x") == "_x"
 stem's tail of separators, dots and spaces together, before and after truncation; and
 re-split when the extension cleans to `"."`. `fixed_filename_idem` checks the result
 without truncation. With truncation the fix is incomplete: 100 of the 8,503,040 grid cases
-stay non-idempotent in the fixed model (against 278,931 in the current one); the first,
+stay non-idempotent in the fixed model (against 278,931 in the model as found); the first,
 `"_.*.*"` on POSIX with `max_length=3`, is a stem made only of a separator before a
 POSIX-legal extension. That part is left open.
+
+**Status: fixed by #1026 and #1048**, by another route than the fix proposed here. #1026
+runs the pass again on its own output until it stops changing (at most 8 passes) and keeps
+one separator in a stem made of nothing else; #1048, after the fuzzing of #1040, repeats
+the stem's strips until none removes anything. Each call above now returns a fixed point
+(`f3_now`), and every case of the grid settles, truncated or not, the 100 the proposed fix
+left open included (`now_filename_settles`, `now_filename_idem`). The pipeline in
+`docs/user-guide/filenames.md` now says that only trailing separators are stripped.
 
 ### Finding 12 (c): the hostname screen passes 28 characters that UTS #46 deletes
 
@@ -302,6 +370,9 @@ tag, variation-selector, noncharacter and private-use classes; `idna::domain_to_
 `Default_Ignorable_Code_Point` to `is_invisible_in_hostname`, and document it beside
 `has_invisible`.
 
+**Status: fixed by #1019.** Each hostname above is now suspicious, with `has_invisible`
+set.
+
 ### Finding 14 (a): an explicit encoding is overridden by a byte-order mark, and `strict` does not notice
 
 **Severity: low to medium.** The docs tell callers to "prefer explicit encoding metadata
@@ -327,6 +398,10 @@ sniffing and lets a BOM override the encoding, on the explicit path too.
 given encoding) or `decode_without_bom_handling`; keep `decode` for auto-detection, where
 #710 relies on it.
 
+**Status: fixed by #1026.** An explicit encoding removes only its own BOM: the first call
+above raises the `strict=True` error, and the second returns
+`('\xff\xfeA\x00B\x00', False)`.
+
 ### Finding 15 (b): "the sanitizer will not manufacture a `%`" holds only while the input has none
 
 **Severity: informational.** The `sanitize_filename` docstring says the rule "is now exact:
@@ -343,6 +418,9 @@ A caller who can type `%` can also type `%2E%2E%2F`, so this adds no capability.
 **Root cause:** `src/filename.rs` L62 tests `raw_input.contains('%')` once for the whole
 string. **Fix:** reword the docstring, or neutralize `%` characters in excess of the
 input's count.
+
+**Status: fixed by #1026.** The rule is per character: the call above gives
+`'%_2E_2E_2Fetc.txt'`.
 
 ## Not confirmed, and checked-not-a-bug
 
@@ -368,11 +446,11 @@ input's count.
 ```bash
 export PATH=/path/to/lean-4.36.0/bin:$PATH
 cd formal/lean/Sanitizers
-lake build                               # every proof; about 40 seconds from clean, most of it Bounded.lean
+lake build                               # every proof; about 90 seconds from clean, most of it Bounded.lean
 lake env lean Sanitizers/Axioms.lean     # the axiom audit
-lake exe explore 5                       # grid failure counts and first counterexamples (about 2 minutes)
+lake exe explore 5                       # grid failure counts and first counterexamples (about 4.5 minutes)
 python3 scripts/difftest.py              # needs an importable `disarm`
-python3 scripts/repro.py                 # every finding; exit status = number not reproduced
+python3 scripts/repro.py                 # every finding; exit status = number not reproduced (6 now: all fixed)
 python3 scripts/sweep_filename.py        # the direct sweeps (minutes each)
 python3 scripts/sweep_misc.py
 ```

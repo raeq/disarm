@@ -1,6 +1,10 @@
 /-!
 # Model of `sanitize_filename` (`src/filename.rs`)
 
+`sanitize` and `sanitizeFixed` model the code at `595fbda`, and the line numbers in this
+header and the sections up to the proposed fix refer to that commit. `sanitizeNow`, in the
+last section, models the code as it is now; the domain argument below holds for it too.
+
 The model covers the code path from the first `collapse_dot_sequences` (L210) to the
 final `finalize_name` (L374), over input on which NFC normalization and transliteration
 are the identity: ASCII. On that domain three steps drop out, and the model says so
@@ -265,5 +269,129 @@ def sanitizeFixed (text sep : List Char) (maxLen : Nat) (p : Platform) (preserve
   if windowsish p && isReserved (winStem f1) then
     finalize (applyMaxFixed sep ('_' :: f1) sext maxLen preserve)
   else f1
+
+/-! ## The code as it is now
+
+`sanitizeNow` is `sanitize_filename` as `src/filename.rs` has it today: unchanged since
+#1080 (`4d86f839`), after #1026, #1048 and #1080. Line numbers in this section refer to
+that version. `sanitize` above is the code as `595fbda` had it and `sanitizeFixed` the fix
+this model proposed; both stay as they were, because `Findings.lean` states the findings
+on the first and compares them with the second.
+
+On ASCII input the library now differs from `sanitize` in five ways.
+
+1. **The separator is validated** (#1026, Finding 2; #1080). `validate_separator`
+   (L128-141) refuses a separator holding a character that is not printable ASCII, is `/`
+   or `\`, or is illegal on the platform; the separator `" "` on its own is accepted
+   (#1080). `sepOK`. `sanitizeNow` itself is total: the refusal is `sanitizeChecked`.
+2. **A stem made only of separators keeps one** (#1026, L454-463): the trailing-separator
+   strip that would empty the stem stops at its first separator, so `"_.x"` is a fixed
+   point instead of becoming `"x"`. `stripSepKeep`.
+3. **The stem's strips repeat until none removes anything** (#1048, L452-472): trailing
+   separators, then leading dots and spaces, then trailing dots and spaces, round after
+   round. `stripLoop`.
+4. **The reserved check reads the name as returned** (#1026, Finding 1, L487-522). A
+   reserved stem is prefixed before truncation, with no early return; after
+   `finalize_name`, the name is checked again on the part Windows matches
+   (`windows_device_stem`: before the first dot, trailing spaces removed), and a hit is
+   prefixed, re-cut keeping the extension only where the name still ends with it, and
+   trimmed again. `markReserved`, `recheck`.
+5. **The pass runs again on its own output until it stops changing** (#1026, Finding 3,
+   L356-371), at most `MAX_PASSES` = 8 passes. `settle`.
+
+The steps before the first pass change nothing on ASCII: NFC is the identity, the first
+`collapse_dot_sequences` (L347) stays, and `transliterate_keeping_typed_percent` (L67-93),
+which replaced `neutralize_introduced_percent`, returns the transliteration (the identity)
+when the `%` counts agree, which they always do here. The second collapse that `595fbda`
+ran after transliteration is now the collapse that opens every pass (L384).
+-/
+
+/-- `is_separator_char` (L114-116): printable ASCII other than space (`is_ascii_graphic`,
+`!` to `~`), not `/` or `\`, and not illegal on the platform. -/
+def sepChar (p : Platform) (c : Char) : Bool :=
+  0x21 ≤ c.toNat && c.toNat ≤ 0x7E && c != '/' && c != '\\' && !illegal p c
+
+/-- `validate_separator` (L128-141): `" "` on its own, or every character `sepChar`. The
+empty separator is accepted. -/
+def sepOK (p : Platform) (sep : List Char) : Bool :=
+  sep == [' '] || sep.all (sepChar p)
+
+/-- L454-463: strip trailing separators, but keep the first separator of a stem made of
+nothing else. -/
+def stripSepKeep (sep l : List Char) : List Char :=
+  if sep.isEmpty then l
+  else
+    let s := stripSep sep l
+    if s.isEmpty && !l.isEmpty then l.take sep.length else s
+
+/-- One round of the L452-472 loop. -/
+def stripRound (sep l : List Char) : List Char :=
+  rtrim isDS ((stripSepKeep sep l).dropWhile isDS)
+
+/-- L452-472: rounds until one removes nothing (L469). `fuel` bounds the loop; every round
+but the last shortens the stem, so `stripLoop` passes the length plus one, which is
+always enough. -/
+def stripLoopF (sep : List Char) : Nat → List Char → List Char
+  | 0, l => l
+  | n + 1, l =>
+    let r := stripRound sep l
+    if r.length == l.length then r else stripLoopF sep n r
+
+def stripLoop (sep l : List Char) : List Char := stripLoopF sep (l.length + 1) l
+
+/-- The sanitized stem, L419-472. -/
+def cleanStemNow (p : Platform) (sep stem : List Char) : List Char :=
+  stripLoop sep (stemLoop p sep stem true)
+
+/-- `windows_device_stem` (L157-163): the part before the first dot, trailing spaces
+removed. -/
+def deviceStem (l : List Char) : List Char := rtrim (· == ' ') (firstDotStem l)
+
+/-- L489-492: a stem that is itself a reserved name is prefixed before truncation. -/
+def markReserved (p : Platform) (r : List Char) : List Char :=
+  if windowsish p && isReserved r then '_' :: r else r
+
+/-- L515-522: the reserved check on the name as returned, after `finalize_name`. A hit is
+prefixed, cut again keeping the extension only where the name still ends with it, and
+trimmed again. -/
+def recheck (p : Platform) (sext : Option (List Char)) (maxLen : Nat) (preserve : Bool)
+    (f0 : List Char) : List Char :=
+  if windowsish p && isReserved (deviceStem f0) then
+    let f1 := '_' :: f0
+    let kept := sext.filter (fun e => e.length > 1 && e.isSuffixOf f1)
+    finalize (applyMax f1 kept maxLen preserve)
+  else f0
+
+/-- `sanitize_pass` (L375-524). -/
+def pass (sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) (text : List Char) :
+    List Char :=
+  let t := rtrim isDS (collapse text)
+  let (stem, ext) := split preserve t
+  let sext := ext.map (cleanExt p)
+  let r := markReserved p (cleanStemNow p sep stem)
+  recheck p sext maxLen preserve (finalize (applyMax (r ++ sext.getD []) sext maxLen preserve))
+
+/-- `MAX_PASSES` (L269). -/
+def maxPasses : Nat := 8
+
+/-- L357-364: up to `fuel` more passes, returning the first name a pass leaves unchanged,
+or the last one when the fuel runs out. -/
+def settle (sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) :
+    Nat → List Char → List Char
+  | 0, name => name
+  | n + 1, name =>
+    let next := pass sep maxLen p preserve name
+    if next == name then name else settle sep maxLen p preserve n next
+
+/-- `sanitize_filename` (L309-372) on ASCII input, given a separator `validate_separator`
+accepts: the first pass, then at most `MAX_PASSES - 1` more. -/
+def sanitizeNow (text sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) :
+    List Char :=
+  settle sep maxLen p preserve (maxPasses - 1) (pass sep maxLen p preserve (collapse text))
+
+/-- `sanitize_filename` with its separator check (L332): `none` is `InvalidArgumentError`. -/
+def sanitizeChecked (text sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) :
+    Option (List Char) :=
+  if sepOK p sep then some (sanitizeNow text sep maxLen p preserve) else none
 
 end Sanitizers.Filename

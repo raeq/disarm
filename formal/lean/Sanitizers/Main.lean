@@ -11,9 +11,11 @@ no escaping is needed in either direction.
     P <path|segment|query|form> <text>                        percent_encode
     D <a> <b>                                                 edit_distance
 
-Prints, per case, `<model output>` TAB `<second output>`: the fixed model's output where
-there is one (F), the specification's where there is one (D: `lev`), and the model output
-again otherwise.
+Prints, per case, `<model output>` TAB `<second output>`: the specification's where there
+is one (D: `lev`), and the model output again otherwise. F prints three fields: the model of
+the code as it is now (`sanitizeNow`, or `REJECT` where `validate_separator` refuses the
+separator), the model of the code as found at `595fbda` (`sanitize`), and the proposed fix
+(`sanitizeFixed`).
 -/
 
 open Sanitizers
@@ -48,7 +50,10 @@ def runCase (fields : List String) : String :=
     match decodeStr t, decodeStr sep, ml.toNat?, platformOf pl with
     | some t, some sep, some ml, some p =>
       let pe := pe == "1"
-      s!"{encodeStr (Filename.sanitize t sep ml p pe)}\t{encodeStr (Filename.sanitizeFixed t sep ml p pe)}"
+      let now := match Filename.sanitizeChecked t sep ml p pe with
+        | some o => encodeStr o
+        | none => "REJECT"
+      s!"{now}\t{encodeStr (Filename.sanitize t sep ml p pe)}\t{encodeStr (Filename.sanitizeFixed t sep ml p pe)}"
     | _, _, _, _ => "ERR parse"
   | ["L", t, rep, kt] =>
     match decodeStr t, decodeStr rep with

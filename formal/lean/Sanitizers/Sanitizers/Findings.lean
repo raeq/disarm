@@ -4,9 +4,14 @@ import Sanitizers.Filename
 # The failed properties, as minimal counterexamples checked by the kernel
 
 Each `theorem` evaluates the model on one input with `decide`, so it rests on the kernel
-alone. Every input here was also run on the built library (`scripts/repro.py`), which
-returns the same value: the counterexample is a fact about disarm, not only about the
-model. The fixed model's answer on the same input follows each one.
+alone. The findings are stated on `sanitize`, the code as found at `595fbda`. Every input
+here was also run on the library built at that commit (`scripts/repro.py`), which returned
+the same value: the counterexample was a fact about disarm, not only about the model. The
+fixed model's answer on the same input follows each one.
+
+#1026 has since fixed Findings 1 to 3 in the library (and #1080 accepted the separator
+`" "` again). The last section states, on `sanitizeNow`, what the library returns for the
+same inputs today, which is what `scripts/repro.py` now reports.
 
 Strings are written as character lists; `s!"..."` would need the kernel to decode UTF-8.
 -/
@@ -88,5 +93,36 @@ theorem f3_fixed :
       sanitizeFixed ['a', 'b', '_', 'c', 'd'] ['_'] 3 .universal false = ['a', 'b'] ∧
       sanitizeFixed ['a', '.', 'b', 'c', 'd', '.', 't', 'x', 't'] ['_'] 6 .universal true =
         ['a', '.', 't', 'x', 't'] := by decide
+
+/-! ## The library now (`sanitizeNow`) -/
+
+/-- Finding 1 is fixed (#1026): the reserved check reads the name as returned. A stem made
+only of a separator keeps it, so `"_.con"` stays as it is; `"*.NUL"` and `"con"` are
+prefixed. -/
+theorem f1_now :
+    sanitizeNow ['_', '.', 'c', 'o', 'n'] ['_'] 255 .universal true = ['_', '.', 'c', 'o', 'n'] ∧
+      sanitizeNow ['*', '.', 'N', 'U', 'L'] ['_'] 255 .windows true = ['_', 'N', 'U', 'L'] ∧
+      sanitizeNow ['c', 'o', 'n'] ['_'] 255 .universal true = ['_', 'c', 'o', 'n'] := by
+  decide
+
+/-- Finding 2 is fixed (#1026, #1080): `"/"` and NUL are refused as separators, and with
+the separator `" "` the check reads the stem Windows reads. -/
+theorem f2_now :
+    sepOK .universal ['/'] = false ∧ sepOK .universal [Char.ofNat 0] = false ∧
+      sepOK .universal [' '] = true ∧
+      sanitizeNow ['c', 'o', 'n', ' ', '_'] [' '] 4 .universal false = ['_', 'c', 'o', 'n'] ∧
+      sanitizeNow ['A', 'U', 'X', ' ', '.', 't', 'x', 't'] [' '] 255 .universal false =
+        ['_', 'A', 'U', 'X', ' ', '.', 't', 'x', 't'] := by decide
+
+/-- Finding 3 is fixed (#1026, #1048): each output is a fixed point. -/
+theorem f3_now :
+    sanitizeNow ['_', '.', 'x', '.', '*'] ['_'] 255 .universal true = ['_', '.', 'x'] ∧
+      sanitizeNow ['_', '.', 'x'] ['_'] 255 .universal true = ['_', '.', 'x'] ∧
+      sanitizeNow ['a', 'b', '_', 'c', 'd'] ['_'] 3 .universal false = ['a', 'b'] ∧
+      sanitizeNow ['a', 'b'] ['_'] 3 .universal false = ['a', 'b'] ∧
+      sanitizeNow ['a', '.', 'b', 'c', 'd', '.', 't', 'x', 't'] ['_'] 6 .universal true =
+        ['a', '.', 't', 'x', 't'] ∧
+      sanitizeNow ['a', '.', 't', 'x', 't'] ['_'] 6 .universal true = ['a', '.', 't', 'x', 't'] := by
+  decide
 
 end Sanitizers.Findings

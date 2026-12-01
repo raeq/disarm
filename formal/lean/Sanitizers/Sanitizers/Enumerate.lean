@@ -33,9 +33,12 @@ structure Case where
   pe : Bool
   deriving Repr
 
+/-- The separators of the grid (`F_SEPS` in `scripts/difftest.py`). -/
+def gridSeps : List (List Char) := [['_'], [], ['-'], [' ']]
+
 def grid (n : Nat) : List Case :=
   (wordsUpTo alpha n).flatMap fun w =>
-    [['_'], [], ['-'], [' ']].flatMap fun sep => [0, 1, 2, 3, 4, 5, 6, 8].flatMap fun ml =>
+    gridSeps.flatMap fun sep => [0, 1, 2, 3, 4, 5, 6, 8].flatMap fun ml =>
       [Platform.universal, .posix].flatMap fun p => [false, true].map fun pe => ⟨w, sep, ml, p, pe⟩
 
 /-- Not a reserved name, as Windows reads it (`winStem`). -/
@@ -50,6 +53,8 @@ def outOK (c : Case) (out : List Char) : Bool :=
     && safeWin c.p out
     && out.all (fun ch => c.sep.contains ch || !dropped c.p ch)
 
+/-- The model as found at `595fbda` (`cur` is the name it had when that was the current
+code). -/
 def cur (c : Case) : List Char := sanitize c.w c.sep c.ml c.p c.pe
 def fixed (c : Case) : List Char := sanitizeFixed c.w c.sep c.ml c.p c.pe
 
@@ -69,10 +74,32 @@ def emptyStem (c : Case) : Bool :=
   let sp := split c.pe (rtrim isDS (collapse (collapse c.w)))
   sp.2.isSome && (cleanStem c.p c.sep sp.1).isEmpty
 
-/-- With the default separator and no truncation, the current model meets P1-P8 unless
+/-- With the default separator and no truncation, the model as found meets P1-P8 unless
 the stem sanitized to nothing (Finding 1). -/
 def curSafeDefault (c : Case) : Bool :=
   c.sep != ['_'] || c.ml != 0 || outOK c (cur c) || emptyStem c
+
+/-! The model of the code as it is now. Every separator of the grid is one
+`validate_separator` accepts (`grid_seps_accepted` in `Bounded.lean`). -/
+
+def now (c : Case) : List Char := sanitizeNow c.w c.sep c.ml c.p c.pe
+
+/-- One more pass leaves the output unchanged: the passes settled within `MAX_PASSES`. -/
+def nowSettles (c : Case) : Bool := pass c.sep c.ml c.p c.pe (now c) == now c
+
+def nowIdem (c : Case) : Bool := sanitizeNow (now c) c.sep c.ml c.p c.pe == now c
+
+/-- The passes the library runs on the case, the one that confirms included (as the Rust
+test `fixed_point_within_the_pass_bound` counts them), or `none` past `MAX_PASSES`. -/
+def passesF (sep : List Char) (ml : Nat) (p : Platform) (pe : Bool) :
+    Nat → Nat → List Char → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, n, name =>
+    let next := pass sep ml p pe name
+    if next == name then some n else passesF sep ml p pe fuel (n + 1) next
+
+def passes (c : Case) : Option Nat :=
+  passesF c.sep c.ml c.p c.pe (maxPasses - 1) 2 (pass c.sep c.ml c.p c.pe (collapse c.w))
 
 end Filename
 

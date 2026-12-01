@@ -39,7 +39,7 @@ cd formal/lean/Deletions && lake build        # about 4 minutes
 cd formal/lean/Detection && lake build        # about 1 minute
 cd formal/lean/Emoji && lake build            # about 9 minutes (bounded native_decide checks)
 cd formal/lean/Presets && lake build          # about 2 minutes
-cd formal/lean/Sanitizers && lake build       # about 40 seconds
+cd formal/lean/Sanitizers && lake build       # about 90 seconds
 cd formal/lean/Text && lake build             # about 2 minutes
 cd formal/lean/Transliterate && lake build    # seconds
 ```

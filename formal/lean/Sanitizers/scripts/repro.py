@@ -3,27 +3,44 @@
 
     python3 scripts/repro.py
 
-Each line prints the call, what the library returned, and what the property requires.
-Exit status is the number of findings that did NOT reproduce (0 = all reproduced).
-Non-ASCII test data is written as escapes only.
+Each line prints the call, what the library returned, and whether the finding shows:
+REPRODUCED, "fixed" (the library returns something the finding does not describe), or
+"fixed by rejection" (the library refuses the call: `InvalidArgumentError` for an argument
+it now rejects, or the `strict=True` error the finding said was missing). A line per
+finding follows: a finding still reproduces while any of its calls does. Exit status is
+the number of findings that did NOT reproduce (0 = all reproduced; the library at
+`595fbda` gave 0). Non-ASCII test data is written as escapes only.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 
 import disarm
 
 f = disarm.sanitize_filename
-failed = 0
+reproduced: dict[str, bool] = {}
 
 
-def check(label: str, got, reproduced: bool, note: str) -> None:
-    global failed
-    mark = "REPRODUCED" if reproduced else "not reproduced"
-    print(f"[{label}] {mark}: {ascii(got)}  -- {note}")
-    if not reproduced:
-        failed += 1
+def check(
+    label: str,
+    call: Callable[[], object],
+    shows: Callable,
+    note: str,
+    refusal: type[Exception] = disarm.InvalidArgumentError,
+) -> None:
+    """Run `call`; `shows(result)` says whether the result is the finding's behaviour, and
+    raising `refusal` means the library now refuses the call."""
+    try:
+        got = call()
+    except refusal as e:
+        print(f"[{label}] fixed by rejection: {type(e).__name__} ({e})  -- {note}")
+        reproduced.setdefault(label, False)
+        return
+    hit = bool(shows(got))
+    print(f"[{label}] {'REPRODUCED' if hit else 'fixed'}: {ascii(got)}  -- {note}")
+    reproduced[label] = reproduced.get(label, False) or hit
 
 
 RESERVED = (
@@ -32,28 +49,47 @@ RESERVED = (
 
 # Finding 1
 for t in ["_.con", "*.con", " .nul", "/.aux", "../.con", "\x00.com1", "?.LPT1"]:
-    o = f(t)
     check(
         "F1",
-        (t, o, f(o)),
-        o.upper() in RESERVED,
+        lambda t=t: (t, f(t), f(f(t))),
+        lambda g: g[1].upper() in RESERVED,
         "a bare reserved device name; a second call prefixes it",
     )
-o = f("*.NUL", platform="windows")
-check("F1", ("*.NUL", "windows", o), o.upper() in RESERVED, "platform='windows' too")
+check(
+    "F1",
+    lambda: ("*.NUL", "windows", f("*.NUL", platform="windows")),
+    lambda g: g[2].upper() in RESERVED,
+    "platform='windows' too",
+)
 
 # Finding 2
-o = f("con _", separator=" ", max_length=4, preserve_extension=False)
-check("F2", o, o == "con", "separator=' ' + truncation yields a bare 'con'")
-o = f("AUX .txt", separator=" ", preserve_extension=False)
-check("F2", o, o == "AUX .txt", "stem 'AUX ' passes the check; Windows strips the space")
-o = f("../etc/passwd", separator="/")
-check("F2", o, o == "/etc/passwd", "separator='/' yields an absolute path")
-o = f("a b", separator="\x00")
-check("F2", o, "\x00" in o, "separator='\\x00' puts NUL in the name")
+check(
+    "F2",
+    lambda: f("con _", separator=" ", max_length=4, preserve_extension=False),
+    lambda o: o == "con",
+    "separator=' ' + truncation yields a bare 'con'",
+)
+check(
+    "F2",
+    lambda: f("AUX .txt", separator=" ", preserve_extension=False),
+    lambda o: o == "AUX .txt",
+    "stem 'AUX ' passes the check; Windows strips the space",
+)
+check(
+    "F2",
+    lambda: f("../etc/passwd", separator="/"),
+    lambda o: o == "/etc/passwd",
+    "separator='/' yields an absolute path",
+)
+check(
+    "F2",
+    lambda: f("a b", separator="\x00"),
+    lambda o: "\x00" in o,
+    "separator='\\x00' puts NUL in the name",
+)
 try:
     disarm.strip_log_injection("x", replacement="\r")
-    check("F2-contrast", "accepted", False, "strip_log_injection validates its replacement")
+    print("[F2-contrast] strip_log_injection accepted a bad replacement")
 except Exception as e:  # noqa: BLE001
     print(f"[F2-contrast] strip_log_injection rejects a bad replacement: {type(e).__name__}")
 
@@ -65,11 +101,21 @@ for t, kw in [
     ("a. .b", {"separator": "", "preserve_extension": False}),
     (". ./", {"separator": "-", "preserve_extension": False}),
 ]:
-    o = f(t, **kw)
-    o2 = f(o, **kw)
-    check("F3", (t, kw, o, o2), o2 != o, "not a fixed point")
+    check(
+        "F3",
+        lambda t=t, kw=kw: (t, kw, f(t, **kw), f(f(t, **kw), **kw)),
+        lambda g: g[3] != g[2],
+        "not a fixed point",
+    )
 
 # Finding 12
+
+
+def _screen(h: str) -> tuple:
+    sus, an = disarm.is_suspicious_hostname(h)
+    return sus, an.has_invisible, an.compat_fold, an.canonical, disarm.has_anomalies(h)
+
+
 for h in [
     "e\u00advil.com",
     "e\u115fvil.com",
@@ -77,28 +123,39 @@ for h in [
     "e\u180bvil.com",
     "e\U0001bca0vil.com",
 ]:
-    sus, an = disarm.is_suspicious_hostname(h)
     check(
         "F12",
-        (h, sus, an.has_invisible, an.compat_fold, an.canonical, disarm.has_anomalies(h)),
-        not sus and an.canonical == "evil.com",
+        lambda h=h: (h, *_screen(h)),
+        lambda g: not g[1] and g[4] == "evil.com",
         "UTS #46 deletes it; screens clean",
     )
 
 # Finding 14
-o = disarm.decode_to_utf8(b"\xfe\xff\x00A", "utf-8", strict=True)
 check(
     "F14",
-    o,
-    o == ("A", False),
+    lambda: disarm.decode_to_utf8(b"\xfe\xff\x00A", "utf-8", strict=True),
+    lambda o: o == ("A", False),
     "explicit UTF-8 + strict: invalid UTF-8 bytes decoded as UTF-16BE, no error",
+    refusal=disarm.DisarmError,
 )
-o = disarm.decode_to_utf8(b"\xff\xfeA\x00B\x00", "iso-8859-1")
-check("F14", o, o == ("AB", False), "explicit ISO-8859-1 overridden by a UTF-16LE BOM")
+check(
+    "F14",
+    lambda: disarm.decode_to_utf8(b"\xff\xfeA\x00B\x00", "iso-8859-1"),
+    lambda o: o == ("AB", False),
+    "explicit ISO-8859-1 overridden by a UTF-16LE BOM",
+)
 
 # Finding 15
-o = f("%\uff05\uff12\uff25\uff05\uff12\uff25\uff05\uff12\uff26etc.txt")
-check("F15", o, "%2E%2E%2F" in o, "one typed '%' lets the manufactured %2E%2E%2F through")
+check(
+    "F15",
+    lambda: f("%\uff05\uff12\uff25\uff05\uff12\uff25\uff05\uff12\uff26etc.txt"),
+    lambda o: "%2E%2E%2F" in o,
+    "one typed '%' lets the manufactured %2E%2E%2F through",
+)
 
-print(f"\n{failed} not reproduced")
+print()
+for label, hit in reproduced.items():
+    print(f"Finding {label[1:]}: {'still reproduces' if hit else 'fixed'}")
+failed = sum(not hit for hit in reproduced.values())
+print(f"\n{failed} of {len(reproduced)} findings not reproduced")
 sys.exit(failed)

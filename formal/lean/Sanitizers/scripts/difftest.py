@@ -13,9 +13,15 @@ Model tags (one per line of the driver protocol, see `Main.lean`):
   F  sanitize_filename            L  strip_log_injection
   E  escape_html / percent_encode D  edit_distance
 
+F compares the library with `sanitizeNow`, the model of the code as it is now, and also
+reports how many cases the model of the code as found at `595fbda` (`sanitize`) and the
+proposed fix (`sanitizeFixed`) answer differently. A separator the library refuses is
+compared as `REJECT`.
+
 The exhaustive alphabets are the ones `Sanitizers/Bounded.lean` quantifies over, so a
-bounded theorem about the *current* model is also a statement about the library at
-`595fbda` on those words. Non-ASCII test data is written as escapes only.
+bounded theorem about `sanitizeNow` is also a statement about the library as it is now on
+those words (and one about `sanitize` was about the library at `595fbda`). Non-ASCII test
+data is written as escapes only.
 """
 
 from __future__ import annotations
@@ -33,6 +39,11 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 
 PLAT = {"u": "universal", "w": "windows", "p": "posix"}
+
+# What the driver's fields after the first are, per tag, for the summary line.
+SECOND = {
+    "F": ("the model as found at 595fbda", "the proposed fix"),
+}
 
 
 def enc(s: str) -> str:
@@ -57,7 +68,7 @@ class Runner:
     def __init__(self) -> None:
         self.total = 0
         self.agree = 0
-        self.fix_changed = 0
+        self.changed: list[int] = []
         self.mismatches: list = []
         self.batch: list = []
 
@@ -74,7 +85,7 @@ class Runner:
         outs = res.stdout.split("\n")
         for (line, expected, label), out in zip(self.batch, outs[: len(self.batch)], strict=True):
             self.total += 1
-            cur, _, fixed = out.partition("\t")
+            cur, *others = out.split("\t")
             if cur.startswith("ERR"):
                 raise SystemExit(f"driver error {cur} on {line!r}")
             if cur == expected:
@@ -82,8 +93,11 @@ class Runner:
             else:
                 if len(self.mismatches) < 20:
                     self.mismatches.append((label, ascii(dec(cur)), ascii(dec(expected))))
-            if fixed != cur:
-                self.fix_changed += 1
+            if len(self.changed) < len(others):
+                self.changed.extend([0] * (len(others) - len(self.changed)))
+            for i, other in enumerate(others):
+                if other != cur:
+                    self.changed[i] += 1
         self.batch = []
 
 
@@ -104,12 +118,35 @@ F_RAND_ALPHA = list('abcCONnulAUX.. //\\:*?"<>|_-%$1') + [
 ]
 
 
+# Separators for the validation probe: every printable ASCII character and space, and a
+# few the library must refuse or accept as a whole (a control, DEL, a bidi override, a
+# no-break space, a space inside a longer separator, a path separator after a legal one).
+F_SEP_PROBE = [chr(c) for c in range(0x20, 0x7F)] + [
+    "",
+    "\x00",
+    "\t",
+    "\x7f",
+    "\u202e",
+    "\u00a0",
+    "_ ",
+    " _",
+    "  ",
+    "-/",
+    "ab",
+]
+
+
 def f_case(r: Runner, text: str, sep: str, ml: int, pl: str, pe: bool) -> None:
-    expected = disarm.sanitize_filename(
-        text, separator=sep, max_length=ml, platform=PLAT[pl], preserve_extension=pe
-    )
+    try:
+        expected = enc(
+            disarm.sanitize_filename(
+                text, separator=sep, max_length=ml, platform=PLAT[pl], preserve_extension=pe
+            )
+        )
+    except disarm.InvalidArgumentError:
+        expected = "REJECT"
     line = "\t".join(["F", enc(text), enc(sep), str(ml), pl, "1" if pe else "0"])
-    r.add(line, enc(expected), ("F", text, sep, ml, pl, pe))
+    r.add(line, expected, ("F", text, sep, ml, pl, pe))
 
 
 def run_f(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
@@ -126,6 +163,9 @@ def run_f(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
             rng.choice("uwp"),
             rng.random() < 0.5,
         )
+    # No draws from `rng` here, so the cases above and the other models' are unchanged.
+    for sep, pl, text in itertools.product(F_SEP_PROBE, "uwp", ["a b.c", "con *x"]):
+        f_case(r, text, sep, 0, pl, True)
 
 
 # ---------------------------------------------------------------- L, H, P, D
@@ -211,10 +251,12 @@ def main() -> int:
         r = Runner()
         fn(r, a.exhaustive, a.random, rng)
         r.flush()
-        print(
-            f"{tag}: {r.agree} of {r.total} agree; the fixed model differs from the "
-            f"current one on {r.fix_changed}"
+        names = SECOND.get(tag, ("the fixed model",))
+        diffs = ", ".join(
+            f"{name} differs from the current one on {n}"
+            for name, n in zip(names, r.changed or [0], strict=False)
         )
+        print(f"{tag}: {r.agree} of {r.total} agree; {diffs}")
         for m in r.mismatches:
             print("   MISMATCH", m)
         ok &= r.agree == r.total

@@ -510,8 +510,9 @@ pyo3::create_exception!(
     disarm,
     ResourceLimitError,
     DisarmError,
-    "A configured resource limit was exceeded (batch size, output size,\n\
-     registration cap). Subclass of ``disarm.DisarmError``."
+    "A configured resource limit was exceeded (batch size, ``grapheme_split``\n\
+     input length, output size, registration cap). Subclass of\n\
+     ``disarm.DisarmError``."
 );
 
 #[cfg(feature = "extension-module")]

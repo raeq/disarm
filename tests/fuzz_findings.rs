@@ -3,12 +3,11 @@
 //!
 //! Each section is one finding, and each finding's fuzz target (`fuzz/fuzz_targets/`)
 //! asserts the full property again now that it holds. The inputs are the ones the
-//! fuzzers reported, or the smallest reproduction of them; see
-//! `docs/architecture/testing-guarantees.md` under *Fuzzing* for the list.
+//! fuzzers reported, or the smallest reproduction of them.
 //!
-//! The numbers are the rows of the findings table under *Fuzzing* in
-//! `docs/architecture/testing-guarantees.md`. Sections 1, 5, 8 and 11 tested the slug
-//! builder, removed in #1268. Finding 6 has no section here.
+//! The numbers are the rows of the findings table under *Baselines* in *Fuzzing,
+//! coverage and mutation testing* of `docs/architecture/testing-guarantees.md`. Finding
+//! 4, which scoped invariant I7 to `tones=False`, changed no code and has no section.
 
 use disarm::api::{
     catalog_key, catalog_key_with, find_confusables, find_unmapped_confusables, is_confusable,
@@ -16,7 +15,7 @@ use disarm::api::{
     search_key_with, sort_key_with, DigitPolicy, OnUnknown, Platform, TargetScript, Transliterate,
 };
 
-// -- 2. The locators report a character of the input, at its own offset -------------
+// -- 1. The locators report a character of the input, at its own offset -------------
 //
 // `find_unmapped_confusables`, `find_confusables` and `find_untranslatable` walk the
 // composed clusters the fold and the engine look up, and reported every character of a
@@ -98,7 +97,7 @@ fn every_report_points_at_its_character() {
     assert_located(&format!("a{}", "\u{301}\u{323}\u{FE0F}".repeat(2000)));
 }
 
-// -- 3. find_untranslatable: a compatibility character recovered only in part -------
+// -- 2. find_untranslatable: a compatibility character recovered only in part -------
 //
 // U+1F240 is NFKC `\u{3014}\u{672C}\u{3015}`. The ideograph romanizes and the brackets
 // do not, so `run` replaces the brackets, while `find_untranslatable` counted the
@@ -162,7 +161,7 @@ fn nothing_reported_means_the_policies_agree() {
     }
 }
 
-// -- 4. sanitize_filename: a fixed point, however many passes it takes ---------------
+// -- 3. sanitize_filename: a fixed point, however many passes it takes ---------------
 //
 // Each pass stripped trailing separators and then trailing dots, once each, so a stem
 // ending in separators and dots by turns lost one layer per pass, and the pass loop
@@ -193,7 +192,7 @@ fn a_run_of_empty_extensions_settles_in_one_call() {
     }
 }
 
-// -- 7. The key builders end in NFC ------------------------------------------------
+// -- 5. The key builders end in NFC ------------------------------------------------
 //
 // `catalog_key` and `search_key` strip controls after the last step that composes, so a
 // control between two characters that compose left them apart until the next call:
@@ -253,7 +252,7 @@ fn a_key_is_its_own_key_across_a_stripped_control() {
     );
 }
 
-// -- 9. normalize_confusables: a fold cycle outlasted the pass cap -------------------
+// -- 6. normalize_confusables: a fold cycle outlasted the pass cap -------------------
 
 /// Found on 2026-09-26. `C` + U+0327 composes to `Ç`, which folds back to `C`, so each
 /// pass takes one cedilla, and the loop stopped after eight. Nine cedillas tripped its
@@ -353,7 +352,7 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
     }
 }
 
-// -- 10. canonicalize: the fold moves a mark past the cap ------------------------------
+// -- 7. canonicalize: the fold moves a mark past the cap -------------------------------
 
 /// Found on 2026-09-26 by the `presets` target. The cap (three marks of one class on a
 /// base) ran before the confusable fold, and the fold turned `ģ` (a cedilla, below) into
@@ -375,7 +374,7 @@ fn canonicalize_caps_a_mark_the_fold_moved() {
     }
 }
 
-// -- 12. transliterate: an unassigned code point opened a consonant's context --------
+// -- 8. transliterate: an unassigned code point opened a consonant's context ---------
 
 /// Found on 2026-10-02 by the `presets` target, in a pull request's smoke run. The
 /// Brahmic loop reads a character's role from its offset in the block, and an unassigned

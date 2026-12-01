@@ -24,7 +24,7 @@
 //! length (bytes + chars), output length, counts, durations, and `Error::code`.
 //! Content logging is a separate, louder gate ([`tl_trace_content!`], behind
 //! `log-content` + TRACE) and even then routes the sample through
-//! [`crate::error::truncate_error_text`] (80-byte, char-boundary) — the macro
+//! `crate::error::truncate_error_text` (80-byte, char-boundary) — the macro
 //! enforces the truncation, callers cannot bypass it. A sentinel test
 //! (`tests/logging.rs`) fails the build if any default-level record contains the
 //! input.
@@ -67,7 +67,7 @@ macro_rules! tl_debug {
 /// TRACE-level **content** record — behind `log-content` only, documented unsafe
 /// for production and never reachable on a default build. Takes a static `label`
 /// and a `text` value; the macro **always** routes `text` through
-/// [`crate::error::truncate_error_text`] (80-byte, char-boundary) *and then*
+/// `crate::error::truncate_error_text` (80-byte, char-boundary) *and then*
 /// through our own [`crate::log_injection::strip_log_injection_str`], so a caller
 /// can neither emit untruncated content nor let a sample forge a log line.
 ///

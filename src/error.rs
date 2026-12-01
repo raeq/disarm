@@ -18,19 +18,15 @@
 
 use thiserror::Error;
 
-/// Maximum length (bytes) of user-controlled input echoed into an error message.
+/// Maximum length (bytes) of a content sample in a `log-content` TRACE record.
 #[cfg(any(test, feature = "log-content"))]
 const MAX_ERROR_INPUT_BYTES: usize = 80;
 
-/// Bound user-controlled text embedded in an error message (#200): a long or
-/// sensitive input must not bloat the message or be logged in full. Truncates on
-/// a UTF-8 char boundary and appends an ellipsis; short inputs pass through
-/// borrowed and unchanged. Also the single truncation point reused by the
-/// `log-content` TRACE escape hatch (`tl_trace_content!`, #208).
-///
-/// The last error message that used it went with the slug builder (#1268), so it is
-/// compiled only where `tl_trace_content!` can expand to a call (the `log-content`
-/// feature) and for its own tests. No code invokes that macro yet, hence the allow.
+/// Truncates a content sample for the `log-content` TRACE escape hatch
+/// (`tl_trace_content!`, #208) to `MAX_ERROR_INPUT_BYTES` on a char boundary, with an
+/// ellipsis; a shorter sample passes through borrowed and unchanged. Error messages
+/// used it until #1268 (#200). It is compiled only where that macro can expand to a
+/// call, and for its own tests. No code invokes the macro yet, hence the allow.
 #[cfg(any(test, feature = "log-content"))]
 #[cfg_attr(
     not(test),
@@ -60,8 +56,8 @@ pub(crate) fn truncate_error_text(text: &str) -> std::borrow::Cow<'_, str> {
 /// `messages_follow_house_style` below:
 /// - **No prefix.** The exception *type* already identifies disarm, so messages
 ///   carry no `disarm:` prefix.
-/// - **Lowercase first word**, unless it is a proper noun / identifier
-///   (`register_lang()`, `max_length`, `strict_iso9`).
+/// - **Lowercase first word**, an identifier included (`register_lang()`,
+///   `max_length`, `strict_iso9`): the test admits no capital.
 /// - **Single quotes** around an echoed string value: `got '{got}'`, not
 ///   `{got:?}`. The exception is the one caller-controlled arbitrary-content
 ///   field, the `register_lang` bad `keys`, which uses `{:?}` (double quotes)
@@ -949,12 +945,10 @@ mod tests {
         }
     }
 
-    /// Every message follows the house style (#187): non-empty, lowercase-first
-    /// (bar identifiers), single-quoted values, and echoes the offending value.
+    /// Every message follows the house style (#187): non-empty, lowercase-first,
+    /// single-quoted values, and echoes the offending value.
     #[test]
     fn messages_follow_house_style() {
-        // Identifiers permitted to begin a message with an uppercase letter.
-        const ALLOWED_UPPERCASE: &[&str] = &[];
         // Variants that render arbitrary user content with `{:?}` (double quotes).
         fn allows_double_quote(e: &ErrorRepr) -> bool {
             matches!(e, ErrorRepr::RegisterLangBadKeys { .. })
@@ -1082,10 +1076,9 @@ mod tests {
             assert!(!msg.is_empty(), "empty message for {code}");
 
             let first = msg.chars().next().unwrap();
-            let upper_ok = ALLOWED_UPPERCASE.iter().any(|p| msg.starts_with(p));
             assert!(
-                !first.is_alphabetic() || first.is_lowercase() || upper_ok,
-                "{code}: message should start lowercase (or a known identifier): {msg:?}"
+                !first.is_alphabetic() || first.is_lowercase(),
+                "{code}: message should start with a lowercase letter, not {first:?}: {msg:?}"
             );
 
             if !allows_double_quote(err) {

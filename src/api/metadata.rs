@@ -316,7 +316,7 @@ pub fn unicode_version() -> &'static str {
 /// `search_key`, `catalog_key` and `strip_obfuscation` remove every mark and do not move.
 ///
 /// And `search_key` and `catalog_key` end with an NFC pass, as `sort_key` and
-/// `ml_normalize` already did (fuzz finding 7 of #1040). A control between two characters
+/// `ml_normalize` already did (fuzz finding 5 of #1040). A control between two characters
 /// that compose was stripped after the last step that composes, and Kirat Rai composes
 /// with no mark involved and romanizes to nothing, so U+16D67 + U+0016 + U+16D67 keyed as
 /// the two vowel signs and the key of that was U+16D68. It is U+16D68 now, under every

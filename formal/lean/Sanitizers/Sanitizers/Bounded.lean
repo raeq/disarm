@@ -8,13 +8,16 @@ Each theorem evaluates a Boolean predicate from `Enumerate.lean` over every case
 grid, with `native_decide`: it trusts Lean's compiler as well as its kernel. The filename
 grid is the one `scripts/difftest.py` runs against the library, so a statement about
 `sanitizeNow` here is also a statement about the library as it is now on those words, and
-one about `sanitize` (`current_filename_default_sep`) was a statement about the library at
-`595fbda`. `lake exe explore 5` prints, for each grid, how many cases fail and the first
-one; it is how the failing properties were cut down.
+one about `sanitize` (`found_filename_default_sep`) was a statement about the library at
+`595fbda`. `now_filename_idem` needs the model to match the library on the grid's outputs
+too, since the second call reads an output: the difftest's "F outputs" line feeds every
+output back through both and finds them equal, and each returned unchanged. `lake exe
+explore 5` prints, for each grid, how many cases fail and the first one; it is how the
+failing properties were cut down.
 
 | Theorem | Grid (cases) | Result |
 |---|---|---|
-| `current_filename_default_sep` | words ≤ 5 over `. space / * _ c o n x` × separators `_`, empty, `-`, space × `max_length` 0-6, 8 × universal, POSIX × both `preserve_extension` (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** through Finding 1 |
+| `found_filename_default_sep` | words ≤ 5 over `. space / * _ c o n x` × separators `_`, empty, `-`, space × `max_length` 0-6, 8 × universal, POSIX × both `preserve_extension` (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** through Finding 1 |
 | `fixed_filename_safe` | the same | the fixed model meets P1-P8 |
 | `fixed_filename_idem` | the same | without truncation (`max_length = 0`) the fixed model is idempotent (P9); the model as found fails P9 on 3,872 of those cases |
 | `now_filename_settles` | the same | the model of the code as it is now settles within `MAX_PASSES` on every case: one more pass changes nothing |
@@ -27,8 +30,8 @@ P1-P8 for `sanitizeNow` need no grid: `FilenameProofs.lean` proves them for ever
 
 namespace Sanitizers
 
-theorem current_filename_default_sep :
-    (Filename.grid 5).all Filename.curSafeDefault = true := by native_decide
+theorem found_filename_default_sep :
+    (Filename.grid 5).all Filename.foundSafeDefault = true := by native_decide
 
 theorem fixed_filename_safe : (Filename.grid 5).all Filename.fixedSafe = true := by native_decide
 

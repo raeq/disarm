@@ -19,16 +19,16 @@ def report {α : Type} (name : String) (xs : List α) (p : α → Bool) (show_ :
   | none => pure ()
 
 def showF (c : Filename.Case) : String :=
-  s!"text={str c.w} sep={str c.sep} max_length={c.ml} platform={repr c.p} preserve={c.pe} -> now {str (Filename.now c)}, as found {str (Filename.cur c)}, fixed {str (Filename.fixed c)}, fixed again {str (Filename.sanitizeFixed (Filename.fixed c) c.sep c.ml c.p c.pe)}"
+  s!"text={str c.w} sep={str c.sep} max_length={c.ml} platform={repr c.p} preserve={c.pe} -> now {str (Filename.now c)}, as found {str (Filename.found c)}, fixed {str (Filename.fixed c)}, fixed again {str (Filename.sanitizeFixed (Filename.fixed c) c.sep c.ml c.p c.pe)}"
 
-/-- How many grid cases need each number of passes to settle, the confirming one included. -/
+/-- How many grid cases need each number of passes to settle, the confirming one included,
+so never fewer than 2. -/
 def passCounts (fg : List Filename.Case) : IO Unit := do
   let ps := fg.map Filename.passes
   let none_ := (ps.filter Option.isNone).length
-  let counts := (List.range (Filename.maxPasses + 1)).filterMap fun k =>
-    let m := (ps.filter (· == some k)).length
-    if m == 0 then none else some s!"{k}: {m}"
-  IO.println s!"filename now, passes to settle: {", ".intercalate counts}; past MAX_PASSES: {none_}"
+  let counts := ((List.range (Filename.maxPasses + 1)).drop 2).map fun k =>
+    s!"{k}: {(ps.filter (· == some k)).length}"
+  IO.println s!"filename now, passes to settle (the confirming one included): {", ".intercalate counts}; past MAX_PASSES: {none_}"
 
 def main (args : List String) : IO Unit := do
   let n := (args.head? >>= String.toNat?).getD 5
@@ -38,10 +38,10 @@ def main (args : List String) : IO Unit := do
   passCounts fg
   report "filename fixed P1-P8" fg Filename.fixedSafe showF
   report "filename fixed P9" fg Filename.fixedIdem showF
-  report "filename as found P1-P8 (sep _, no truncation, stem non-empty)" fg Filename.curSafeDefault showF
-  report "filename as found P1-P8" fg (fun c => Filename.outOK c (Filename.cur c)) showF
-  report "filename as found P9" fg Filename.curIdem showF
-  report "filename as found P9, max_length = 0" fg (fun c => c.ml != 0 || Filename.curIdem c) showF
+  report "filename as found P1-P8 (sep _, no truncation, stem non-empty)" fg Filename.foundSafeDefault showF
+  report "filename as found P1-P8" fg (fun c => Filename.outOK c (Filename.found c)) showF
+  report "filename as found P9" fg Filename.foundIdem showF
+  report "filename as found P9, max_length = 0" fg (fun c => c.ml != 0 || Filename.foundIdem c) showF
   report "filename fixed P9, max_length = 0" fg Filename.fixedIdemNoTrunc showF
   if args.length > 1 then return
   report "dp = lev" Dist.pairs Dist.dpIsLev (fun x => s!"{str x.1} {str x.2}")

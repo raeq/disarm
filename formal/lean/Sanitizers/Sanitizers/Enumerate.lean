@@ -53,9 +53,8 @@ def outOK (c : Case) (out : List Char) : Bool :=
     && safeWin c.p out
     && out.all (fun ch => c.sep.contains ch || !dropped c.p ch)
 
-/-- The model as found at `595fbda` (`cur` is the name it had when that was the current
-code). -/
-def cur (c : Case) : List Char := sanitize c.w c.sep c.ml c.p c.pe
+/-- The model as found at `595fbda`. -/
+def found (c : Case) : List Char := sanitize c.w c.sep c.ml c.p c.pe
 def fixed (c : Case) : List Char := sanitizeFixed c.w c.sep c.ml c.p c.pe
 
 def fixedSafe (c : Case) : Bool := outOK c (fixed c)
@@ -63,8 +62,8 @@ def fixedSafe (c : Case) : Bool := outOK c (fixed c)
 def fixedIdem (c : Case) : Bool :=
   sanitizeFixed (fixed c) c.sep c.ml c.p c.pe == fixed c
 
-def curIdem (c : Case) : Bool :=
-  sanitize (cur c) c.sep c.ml c.p c.pe == cur c
+def foundIdem (c : Case) : Bool :=
+  sanitize (found c) c.sep c.ml c.p c.pe == found c
 
 /-- P9 without truncation (`max_length = 0`, and every case whose name already fits). -/
 def fixedIdemNoTrunc (c : Case) : Bool := c.ml != 0 || fixedIdem c
@@ -76,8 +75,8 @@ def emptyStem (c : Case) : Bool :=
 
 /-- With the default separator and no truncation, the model as found meets P1-P8 unless
 the stem sanitized to nothing (Finding 1). -/
-def curSafeDefault (c : Case) : Bool :=
-  c.sep != ['_'] || c.ml != 0 || outOK c (cur c) || emptyStem c
+def foundSafeDefault (c : Case) : Bool :=
+  c.sep != ['_'] || c.ml != 0 || outOK c (found c) || emptyStem c
 
 /-! The model of the code as it is now. Every separator of the grid is one
 `validate_separator` accepts (`grid_seps_accepted` in `Bounded.lean`). -/

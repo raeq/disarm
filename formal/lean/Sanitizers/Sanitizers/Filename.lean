@@ -375,7 +375,9 @@ def pass (sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) (text
 def maxPasses : Nat := 8
 
 /-- L357-364: up to `fuel` more passes, returning the first name a pass leaves unchanged,
-or the last one when the fuel runs out. -/
+or the last one when the fuel runs out. That is the release build: a debug build panics
+instead when the bound is reached without a fixed point (the `debug_assert!` at L367-370),
+and before every pass after the first if the name is not ASCII (L358). -/
 def settle (sep : List Char) (maxLen : Nat) (p : Platform) (preserve : Bool) :
     Nat → List Char → List Char
   | 0, name => name

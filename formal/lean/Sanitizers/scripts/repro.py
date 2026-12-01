@@ -5,11 +5,13 @@
 
 Each line prints the call, what the library returned, and whether the finding shows:
 REPRODUCED, "fixed" (the library returns something the finding does not describe), or
-"fixed by rejection" (the library refuses the call: `InvalidArgumentError` for an argument
-it now rejects, or the `strict=True` error the finding said was missing). A line per
-finding follows: a finding still reproduces while any of its calls does. Exit status is
-the number of findings that did NOT reproduce (0 = all reproduced; the library at
-`595fbda` gave 0). Non-ASCII test data is written as escapes only.
+"fixed by rejection". Only two kinds of refusal count as a fix, each where the finding asks
+for it: `InvalidArgumentError` for the separators of Finding 2, and the lossy-decode error
+of `strict=True` for the first call of Finding 14. Any other exception stops the script.
+A line per finding follows: a finding still reproduces while any of its calls does.
+
+Exit status is the number of findings that still reproduce (0 = all fixed). The library
+at `595fbda` reproduced all six. Non-ASCII test data is written as escapes only.
 """
 
 from __future__ import annotations
@@ -28,19 +30,33 @@ def check(
     call: Callable[[], object],
     shows: Callable,
     note: str,
-    refusal: type[Exception] = disarm.InvalidArgumentError,
+    refusal: Callable[[Exception], bool] | None = None,
 ) -> None:
-    """Run `call`; `shows(result)` says whether the result is the finding's behaviour, and
-    raising `refusal` means the library now refuses the call."""
+    """Run `call`; `shows(result)` says whether the result is the finding's behaviour.
+    `refusal(e)` says whether an exception is the refusal that fixes this call; without
+    it, and for any other exception, the exception propagates."""
     try:
         got = call()
-    except refusal as e:
+    except Exception as e:
+        if refusal is None or not refusal(e):
+            raise
         print(f"[{label}] fixed by rejection: {type(e).__name__} ({e})  -- {note}")
         reproduced.setdefault(label, False)
         return
     hit = bool(shows(got))
     print(f"[{label}] {'REPRODUCED' if hit else 'fixed'}: {ascii(got)}  -- {note}")
     reproduced[label] = reproduced.get(label, False) or hit
+
+
+def bad_separator(e: Exception) -> bool:
+    """The refusal Finding 2 asks for: the separator is an invalid argument."""
+    return isinstance(e, disarm.InvalidArgumentError) and "separator" in str(e)
+
+
+def lossy_decode(e: Exception) -> bool:
+    """The refusal Finding 14 asks for: `strict=True` reporting a lossy decode. The class is
+    `DisarmError` itself, not a subclass such as `InvalidArgumentError` (an unknown label)."""
+    return type(e) is disarm.DisarmError and "(lossy)" in str(e)
 
 
 RESERVED = (
@@ -80,12 +96,14 @@ check(
     lambda: f("../etc/passwd", separator="/"),
     lambda o: o == "/etc/passwd",
     "separator='/' yields an absolute path",
+    refusal=bad_separator,
 )
 check(
     "F2",
     lambda: f("a b", separator="\x00"),
     lambda o: "\x00" in o,
     "separator='\\x00' puts NUL in the name",
+    refusal=bad_separator,
 )
 try:
     disarm.strip_log_injection("x", replacement="\r")
@@ -136,7 +154,7 @@ check(
     lambda: disarm.decode_to_utf8(b"\xfe\xff\x00A", "utf-8", strict=True),
     lambda o: o == ("A", False),
     "explicit UTF-8 + strict: invalid UTF-8 bytes decoded as UTF-16BE, no error",
-    refusal=disarm.DisarmError,
+    refusal=lossy_decode,
 )
 check(
     "F14",
@@ -156,6 +174,6 @@ check(
 print()
 for label, hit in reproduced.items():
     print(f"Finding {label[1:]}: {'still reproduces' if hit else 'fixed'}")
-failed = sum(not hit for hit in reproduced.values())
-print(f"\n{failed} of {len(reproduced)} findings not reproduced")
-sys.exit(failed)
+still = sum(reproduced.values())
+print(f"\n{still} of {len(reproduced)} findings still reproduce")
+sys.exit(still)

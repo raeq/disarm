@@ -113,28 +113,33 @@ python3 scripts/difftest.py --exhaustive 5 --random 300000 --seed 1016
 
 | Model | Cases | Inputs |
 |---|---|---|
-| `sanitize_filename` | 8,803,676 | every word of length <= 5 over `. space / * _ c o n x` x separators `_`, empty, `-`, space x `max_length` 0-6, 8 x universal, POSIX x both `preserve_extension` (8,503,040), plus 300,000 random words <= 16 over 38 characters (controls, all Windows-illegal characters, `%`, `$`), random separators including `--`, `.` and `ab`, and `platform="windows"`, plus a probe of the separator check (636): every printable ASCII character and space, and empty, NUL, TAB, DEL, U+202E, U+00A0, `"_ "`, `" _"`, two spaces, `"-/"` and `"ab"`, each as the separator on all three platforms, with two texts |
+| `sanitize_filename` | 9,035,804 | every word of length <= 5 over `. space / * _ c o n x` x separators `_`, empty, `-`, space x `max_length` 0-6, 8 x universal, POSIX x both `preserve_extension` (8,503,040), plus 300,000 random words <= 16 over 36 characters (controls, all Windows-illegal characters, `%`, `$`), random separators including `--`, `.` and `ab`, and `platform="windows"`, plus three fixed probes that draw nothing from the random generator: the separator check (636: every printable ASCII character and space, and empty, NUL, TAB, DEL, U+202E, U+00A0, `"_ "`, `" _"`, two spaces, `"-/"` and `"ab"`, each as the separator on all three platforms, with two texts); every ASCII character 0-127 in 8 patterns (alone, doubled, inside a stem, before `.con`, after `CON`, inside and after an extension) x separators `_`, empty, `-`, space, `.` x three platforms x `max_length` 0, 3, 5 x both `preserve_extension` (92,160); and the 27 reserved names in 4 casings x 12 patterns (alone, with an extension, as the extension, with a trailing dot, space, separator or letter) x separators `_`, space, empty x three platforms x `max_length` 0, 3-6, 8 x both `preserve_extension` (139,968) |
+| `sanitize_filename`, outputs fed back | 1,081,076 | each distinct (output, arguments) pair of the cases above, sanitized again by the library and by `sanitizeNow` |
 | `strip_log_injection` | 330,968 | every word <= 4 over 14 characters (CR, LF, TAB, NUL, ESC, DEL, NEL, CSI, LS, PS, RLO, ZWSP, `a`, `e`-acute) x 4 replacements x `keep_tab` |
 | `escape_html`, `percent_encode` | 356,855 | every word <= 4 over 14 characters (the five metacharacters, space, `+`, `%`, `/`, `~`, a 2-byte and a 4-byte character, NUL) through all five encoders, plus 150,000 random |
 | `edit_distance` | 23,529 | words <= 4 over `a`, `b`, `e`-acute, U+0301 |
 
-**Result: 9,515,028 of 9,515,028 comparisons agree.** Every model agrees with the library
+**Result: 10,828,232 of 10,828,232 comparisons agree.** Every model agrees with the library
 on every case. The driver also reports the specification's value for `edit_distance`
 (`lev`): it equals the DP on every case.
 
 `sanitize_filename` is compared with `sanitizeNow`, and a separator the library refuses
 with `InvalidArgumentError` is compared with the model's refusal (`sanitizeChecked`). The
-grid uses only separators the library accepts (`grid_seps_accepted`); the probe is where
-refusals occur. The same run reports how many of the 8,803,676 cases the other two models
-answer differently: the model as found at `595fbda` on 300,882, the proposed fix on
-79,005. Before `sanitizeNow`, the test compared `sanitize` with the library and agreed on
-8,502,252 of 8,803,040 (the first difference: `"* *"` with `max_length=2` on POSIX, model
-`"*_"`, library `"*"`), on the released 0.20.0 wheel at `410438d2` and on #1268's branch
-alike.
+grid uses only separators the library accepts (`grid_seps_accepted`); the separator probe
+is where refusals occur. The same run reports how many of the 9,035,804 cases the other
+two models answer differently: the model as found at `595fbda` on 309,504, the proposed
+fix on 83,505. Fed its own outputs, the library returns all 1,081,076 unchanged, and so
+does `sanitizeNow`. Before `sanitizeNow`, the test compared `sanitize` with the library
+and agreed on 8,502,252 of 8,803,040 (the first difference: `"* *"` with `max_length=2` on
+POSIX, model `"*_"`, library `"*"`), on the released 0.20.0 wheel at `410438d2` and on the
+branch of #1268 alike.
 
 The filename exhaustive grid is exactly the grid `Bounded.lean` quantifies over, so each
 bounded theorem about `sanitizeNow` is also a result about the library as it is now on
-those inputs, and each about `sanitize` was one about the library at `595fbda`.
+those inputs, and each about `sanitize` was one about the library at `595fbda`. P9 needs
+one step more, because the second call reads an output, not a grid word: the outputs fed
+back include every output of the grid, and the library agrees with `sanitizeNow` on each,
+so `now_filename_idem` holds for the library too.
 
 ### Direct sweeps (library only, no model)
 
@@ -157,7 +162,8 @@ the Layer-2 API at `595fbda`, independent of the installed wheel. `cargo test
 --no-default-features --lib` over the filename, log-injection, encoder, hostname and
 reverse modules passed at that commit: no existing unit test there caught a finding. On
 the current core `repro.rs` runs to completion and prints the fixed behaviour: the two
-refused separators and the `strict=True` decode print `Err(...)`.
+refused separators print `refused (invalid_filename_separator)` and the `strict=True`
+decode `refused (lossy_decode)`. Any other error would print as `UNEXPECTED`.
 
 ## What is proved
 
@@ -190,11 +196,11 @@ None of these use `sorry` or `native_decide`. `Axioms.lean` shows at most `prope
 
 | Theorem | Grid (cases) | Result |
 |---|---|---|
-| `current_filename_default_sep` | the filename grid above (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** where the stem sanitized to nothing: Finding 1 is the only way in |
+| `found_filename_default_sep` | the filename grid above (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** where the stem sanitized to nothing: Finding 1 is the only way in |
 | `fixed_filename_safe` | the same | the fixed model meets P1-P8 everywhere |
 | `fixed_filename_idem` | the same | without truncation, the fixed model is idempotent; the model as found fails P9 on 3,872 of those cases and on 278,931 of all 8,503,040 |
 | `now_filename_settles` | the same | the code as it is now settles within `MAX_PASSES` on every case: one more pass changes nothing. `lake exe explore 5` counts the passes, the confirming one included: 2 on 8,256,769 cases, 3 on 246,271 |
-| `now_filename_idem` | the same | so it is idempotent (P9) on every case, truncated or not; derived from `now_filename_settles` and `sanitizeNow_idem_of_settled`, with no further evaluation |
+| `now_filename_idem` | the same | so it is idempotent (P9) on every case, truncated or not; derived from `now_filename_settles` and `sanitizeNow_idem_of_settled`, with no further evaluation. With the outputs the difftest feeds back, this holds for the library too |
 | `grid_seps_accepted` | the grid's 4 separators x 3 platforms | the library accepts each, so the grid makes no call it refuses |
 | `dp_eq_lev` | all pairs of words <= 4 over `a b c` (14,641) | the DP is the Levenshtein distance |
 
@@ -214,7 +220,8 @@ code that #1268 removed; the others keep their numbers. Each has a reproduction 
 `595fbda`. Classes: (a) code bug, (b) doc overclaim, (c) inconsistency.
 
 All six are fixed in the library now. Each finding ends with its status; `repro.py`
-reports every one as fixed (exit status 6: six findings not reproduced), and
+reports every one as fixed (exit status 0: none still reproduces; the library at
+`595fbda` reproduced all six), and
 `Findings.lean` states the library's answers on `sanitizeNow` (`f1_now`, `f2_now`,
 `f3_now`).
 
@@ -222,7 +229,7 @@ reports every one as fixed (exit status 6: six findings not reproduced), and
 
 **Severity: medium.** The universal and Windows modes promise the output is never a
 Windows device name; on the bounded grid with the default separator and no truncation this
-is the only way to get one (`current_filename_default_sep`). Any first part that
+is the only way to get one (`found_filename_default_sep`). Any first part that
 sanitizes away works: an illegal
 character, a separator, a space, `../`, a control, a zero-width character.
 
@@ -450,7 +457,7 @@ lake build                               # every proof; about 90 seconds from cl
 lake env lean Sanitizers/Axioms.lean     # the axiom audit
 lake exe explore 5                       # grid failure counts and first counterexamples (about 4.5 minutes)
 python3 scripts/difftest.py              # needs an importable `disarm`
-python3 scripts/repro.py                 # every finding; exit status = number not reproduced (6 now: all fixed)
+python3 scripts/repro.py                 # every finding; exit status = number that still reproduce (0 now, 6 at 595fbda)
 python3 scripts/sweep_filename.py        # the direct sweeps (minutes each)
 python3 scripts/sweep_misc.py
 ```

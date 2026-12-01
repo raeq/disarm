@@ -54,6 +54,7 @@ def test_the_cli_has_no_slug_command(command: str) -> None:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     assert result.returncode == 2
     assert "invalid choice" in result.stderr

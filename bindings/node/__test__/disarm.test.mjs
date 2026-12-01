@@ -794,6 +794,7 @@ describe('N1: sizes are non-negative integers, not coerced', () => {
   test('the finding itself: NaN no longer strips the accent', () => {
     expect(() => disarm.stripZalgo('caf\u00e9', { maxMarks: Number.NaN })).toThrow(/non-negative integer/)
     expect(disarm.stripZalgo('caf\u00e9', { maxMarks: 0 })).toBe('cafe')
+    expect(disarm.sanitizeFilename('ab_cd', { maxLength: 3, preserveExtension: false })).toBe('ab')
     expect(disarm.graphemeTruncate('abcdef', 0)).toBe('')
   })
 })

@@ -48,6 +48,7 @@ INVALID_ARGUMENT = [
     (disarm.transliterate, ("x",), {"lang": "zz"}),
     (disarm.transliterate, ("x",), {"lang": "de", "target": "ru"}),
     (disarm.transliterate, ("x",), {"strict_iso9": True, "gost7034": True}),
+    (disarm.sanitize_filename, ("x",), {"max_length": -1}),
     (disarm.get_pipeline, ("nope",), {}),
     (disarm.register_lang, ("xx", {"ab": "x"}), {}),  # multi-char key
 ]

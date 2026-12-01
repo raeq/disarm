@@ -317,8 +317,7 @@ class TestDictComprehensions:
 
 
 class TestStatefulObjectIdioms:
-    """TextPipeline and the Text builder as callables in Python
-    higher-order patterns."""
+    """TextPipeline instances and the Text builder in Python higher-order patterns."""
 
     def test_text_pipeline_in_map(self) -> None:
         """TextPipeline as a callable in map()."""

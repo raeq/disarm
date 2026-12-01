@@ -71,10 +71,16 @@ class TestCauseChains:
         )
         env = {**os.environ, "DISARM_DICT_DIR": str(tmp_path)}
         out = subprocess.run(
-            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+            [sys.executable, "-c", code],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
         )
         assert out.stdout.startswith("ValueError |"), out.stdout + out.stderr
         assert "is corrupt" in out.stdout
+        assert str(tmp_path) in out.stdout, out.stdout
 
     def test_non_wrapping_error_has_no_cause(self) -> None:
         # A plain validation error wraps nothing — no spurious __cause__.

@@ -42,7 +42,7 @@ ROMANIZED = "moskva"
 FOLDING = ("canonicalize", "canonicalize_strict", "strip_obfuscation", "normalize_confusables")
 
 #: The surfaces that transliterate first, and so produce a real romanization.
-ROMANIZING = ("search_key", "catalog_key", "sort_key", "slugify")
+ROMANIZING = ("search_key", "catalog_key", "sort_key")
 
 #: The surfaces that leave the *script* alone. Not identity functions — see
 #: `test_normalize_preserves_the_script_without_being_an_identity_function`.

@@ -177,16 +177,9 @@ def test_surrogate_totality_matches_reference(s: str) -> None:
 # callables, so PyO3/Python classes that cross the str->Rust boundary on construction
 # or in a method are covered here). ──
 
-# Fresh-instance factories so the per-call comparison is not polluted by stateful
-# instances (UniqueSlugifier dedups across calls on the same instance).
+# Fresh-instance factories, so the per-call comparison is not polluted by instance state.
 _CLASS_CALLABLES: list[tuple[str, Callable[[], Callable[[str], str]]]] = [
-    ("Slugifier", lambda: disarm.Slugifier()),
-    ("UniqueSlugifier", lambda: disarm.UniqueSlugifier()),
     ("TextPipeline", lambda: disarm.TextPipeline(transliterate=True)),
-    # awesome-slugify compat shims (#473-guarded): exercise them so a regression in their
-    # __call__ fails here rather than slipping past the function-level audit (#476 review).
-    ("Slugify", lambda: disarm.Slugify()),
-    ("UniqueSlugify", lambda: disarm.UniqueSlugify()),
 ]
 
 
@@ -195,35 +188,10 @@ _CLASS_CALLABLES: list[tuple[str, Callable[[], Callable[[str], str]]]] = [
 def test_class_callable_matches_wtf8_reference(
     label: str, make: Callable[[], Callable[[str], str]], text: str
 ) -> None:
-    """A callable class instance (Slugifier/UniqueSlugifier/TextPipeline) must not raise
-    on a surrogate and must equal the call on the WTF-8->UTF-8 reference (#476)."""
+    """A callable class instance (TextPipeline) must not raise on a surrogate and must
+    equal the call on the WTF-8->UTF-8 reference (#476)."""
     with _no_deprecation():
         assert make()(text) == make()(_canonical(text)), f"{label}() not surrogate-safe on {text!r}"
-
-
-# The two classes whose `__init__` takes a `default=` empty-slug fallback that crosses
-# the str->Rust boundary (#193) — the surface review L-1 covers.
-_DEFAULT_KWARG_CLASSES = [
-    ("Slugifier", disarm.Slugifier),
-    ("UniqueSlugifier", disarm.UniqueSlugifier),
-]
-
-
-@pytest.mark.parametrize(
-    "label,factory", _DEFAULT_KWARG_CLASSES, ids=[n for n, _ in _DEFAULT_KWARG_CLASSES]
-)
-@pytest.mark.parametrize("text", SURROGATE_INPUTS)
-def test_slugifier_default_kwarg_is_surrogate_safe(
-    label: str, factory: Callable[..., Callable[[str], str]], text: str
-) -> None:
-    """The `default=` kwarg crosses the str->Rust boundary in `__init__` (not the
-    `@_surrogate_safe`-guarded `__call__`), so a lone surrogate there must be scrubbed,
-    not raise (#476 follow-up / review L-1). The empty input routes to that default, so
-    the result must equal the instance built from the WTF-8->UTF-8 reference default."""
-    with _no_deprecation():
-        got = factory(default="x" + text + "y")("")  # construction must not raise
-        want = factory(default="x" + _canonical(text) + "y")("")
-    assert got == want, f"{label}(default=…) not surrogate-safe on {text!r}"
 
 
 @pytest.mark.parametrize("text", SURROGATE_INPUTS)
@@ -284,15 +252,11 @@ _SURROGATE_EXEMPT_CLASSES = {
     "ResourceLimitError",
     "UnsupportedError",  # exceptions
 }
-# Classes given explicit behavioral coverage above (or already guarded in #469/#473).
+# Classes given explicit behavioral coverage above (or already guarded in #469).
 _SURROGATE_COVERED_CLASSES = {
     "Lexicon",
-    "Slugifier",
-    "UniqueSlugifier",
     "TextPipeline",
     "Text",
-    "Slugify",
-    "UniqueSlugify",  # compat wrappers, guarded in #473
 }
 
 

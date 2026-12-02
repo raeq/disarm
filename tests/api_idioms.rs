@@ -1,12 +1,12 @@
 //! Idiomatic-Rust surface added in #352: the `Transliterate` builder,
 //! `Scheme`/`OnUnknown` enums, `Cow`-returning transforms, the `graphemes()`
-//! iterator, the `DisarmStr` extension trait, `SlugConfig` builder methods, and
-//! `FromStr`/`Display` on the public enums.
+//! iterator, the `DisarmStr` extension trait, and `FromStr`/`Display` on the public
+//! enums.
 
 use std::borrow::Cow;
 use std::str::FromStr;
 
-use disarm::api::{self, OnUnknown, Scheme, SlugConfig, TargetScript, Transliterate};
+use disarm::api::{self, OnUnknown, Scheme, TargetScript, Transliterate};
 use disarm::{DisarmStr, ErrorMode};
 
 #[test]
@@ -105,17 +105,6 @@ fn disarm_str_extension_trait() {
     // Works on String too (blanket AsRef<str> impl).
     let owned = String::from("café");
     assert_eq!(owned.strip_accents(), "cafe");
-}
-
-#[test]
-fn slugconfig_builder_methods() {
-    let cfg = SlugConfig::default()
-        .with_separator("_")
-        .with_lowercase(true);
-    assert_eq!(
-        api::try_slugify("Héllo Wörld", &cfg).unwrap(),
-        "hello_world"
-    );
 }
 
 #[test]

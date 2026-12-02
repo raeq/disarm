@@ -1,49 +1,57 @@
 import Sanitizers.Enumerate
+import Sanitizers.FilenameProofs
 
 /-!
 # Bounded exhaustive checks (`native_decide`)
 
 Each theorem evaluates a Boolean predicate from `Enumerate.lean` over every case of a
 grid, with `native_decide`: it trusts Lean's compiler as well as its kernel. The filename
-and slug grids are the ones `scripts/difftest.py` runs against the library, so a statement
-about the *current* model here is also a statement about the library on those words.
-`lake exe explore 5` prints, for each grid, how many cases fail and the first one; it is
-how the failing properties were cut down.
+grid is the one `scripts/difftest.py` runs against the library, so a statement about
+`sanitizeNow` here is also a statement about the library as it is now on those words, and
+one about `sanitize` (`found_filename_default_sep`) was a statement about the library at
+`595fbda`. `now_filename_idem` needs the model to match the library on the grid's outputs
+too, since the second call reads an output: the difftest's "F outputs" line feeds every
+output back through both and finds them equal, and each returned unchanged. `lake exe
+explore 5` prints, for each grid, how many cases fail and the first one; it is how the
+failing properties were cut down.
 
 | Theorem | Grid (cases) | Result |
 |---|---|---|
-| `current_filename_default_sep` | words ≤ 5 over `. space / * _ c o n x` × separators `_`, empty, `-`, space × `max_length` 0-6, 8 × universal, POSIX × both `preserve_extension` (8,503,040) | with separator `_` and no truncation, P1-P8 fail **only** through Finding 1 |
+| `found_filename_default_sep` | words ≤ 5 over `. space / * _ c o n x` × separators `_`, empty, `-`, space × `max_length` 0-6, 8 × universal, POSIX × both `preserve_extension` (8,503,040) | with separator `_` and no truncation, the model as found fails P1-P8 **only** through Finding 1 |
 | `fixed_filename_safe` | the same | the fixed model meets P1-P8 |
-| `fixed_filename_idem` | the same | without truncation (`max_length = 0`) the fixed model is idempotent (P9); the current model fails P9 on 3,872 of those cases |
-| `current_slug_shape_single_char` | words ≤ 5 over `a B 1 space - !` × separators `-` `.` × `max_length` 0-6 × both flags × four stopword lists (2,090,144) | S2 and S5 hold for one-character separators |
-| `fixed_slug_shape` | the same, separators `-` `.` `--` `-_` (4,180,288) | the fixed model meets S2 for every separator |
-| `fixed_slug_stopwords` | the same | without truncation, the fixed model leaves no stopword (case-insensitive; with `save_order`, at either end) |
-| `unique_hint_is_sound` | every call sequence of length ≤ 4 over five texts × separators `-` `--` × `max_length` 0-6 (10,934) | the per-base hint changes no output |
-| `fixed_unique_shape` | the same | every non-empty slug the fixed model returns meets S2 and S3 |
+| `fixed_filename_idem` | the same | without truncation (`max_length = 0`) the fixed model is idempotent (P9); the model as found fails P9 on 3,872 of those cases |
+| `now_filename_settles` | the same | the model of the code as it is now settles within `MAX_PASSES` on every case: one more pass changes nothing |
+| `now_filename_idem` | the same | so it is idempotent (P9) on every case, truncated or not (from `now_filename_settles` and `sanitizeNow_idem_of_settled`, no further evaluation) |
+| `grid_seps_accepted` | the grid's 4 separators × 3 platforms | `validate_separator` accepts each, so the grid runs no refused call |
 | `dp_eq_lev` | every pair of words ≤ 4 over `a b c` (14,641) | `edit_distance`'s row DP is the Levenshtein distance |
+
+P1-P8 for `sanitizeNow` need no grid: `FilenameProofs.lean` proves them for every input.
 -/
 
 namespace Sanitizers
 
-theorem current_filename_default_sep :
-    (Filename.grid 5).all Filename.curSafeDefault = true := by native_decide
+theorem found_filename_default_sep :
+    (Filename.grid 5).all Filename.foundSafeDefault = true := by native_decide
 
 theorem fixed_filename_safe : (Filename.grid 5).all Filename.fixedSafe = true := by native_decide
 
 theorem fixed_filename_idem : (Filename.grid 5).all Filename.fixedIdemNoTrunc = true := by
   native_decide
 
-theorem current_slug_shape_single_char :
-    (Slug.grid 5 Slug.singleSeps).all Slug.curShape = true := by native_decide
-
-theorem fixed_slug_shape : (Slug.grid 5 Slug.allSeps).all Slug.fixedShape = true := by native_decide
-
-theorem fixed_slug_stopwords : (Slug.grid 5 Slug.allSeps).all Slug.fixedStops = true := by
+theorem now_filename_settles : (Filename.grid 5).all Filename.nowSettles = true := by
   native_decide
 
-theorem unique_hint_is_sound : Unique.grid.all Unique.hintSound = true := by native_decide
+theorem now_filename_idem :
+    ∀ c ∈ Filename.grid 5, Filename.sanitizeNow (Filename.now c) c.sep c.ml c.p c.pe =
+      Filename.now c := by
+  intro c hc
+  have h := List.all_eq_true.mp now_filename_settles c hc
+  exact Filename.sanitizeNow_idem_of_settled c.w c.sep c.ml c.p c.pe (beq_iff_eq.mp h)
 
-theorem fixed_unique_shape : Unique.grid.all Unique.fixedShape = true := by native_decide
+theorem grid_seps_accepted :
+    Filename.gridSeps.all (fun sep => [Filename.Platform.universal, .windows, .posix].all
+      (fun p => Filename.sepOK p sep)) = true := by
+  decide
 
 theorem dp_eq_lev : Dist.pairs.all Dist.dpIsLev = true := by native_decide
 

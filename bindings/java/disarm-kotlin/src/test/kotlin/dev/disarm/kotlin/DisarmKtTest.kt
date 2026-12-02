@@ -106,11 +106,7 @@ class DisarmKtTest {
     }
 
     @Test
-    fun slugsAndFilenames() {
-        assertEquals("hello-world", "Hello World".slugify())
-        val slug = "Alpha Beta Gamma".slugify(separator = "_", stopwords = listOf("beta"), maxLength = 40)
-        assertFalse(slug.contains("beta"))
-        assertTrue(slug.contains("_")) // "alpha_gamma"
+    fun filenames() {
         assertTrue("my file.txt".sanitizeFilename().endsWith(".txt"))
         assertFalse(
             "My Résumé.pdf"

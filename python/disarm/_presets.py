@@ -40,17 +40,17 @@ from disarm._boundary import (
 
 
 #: The Unicode version the census below was measured under — the OLDEST any interpreter
-#: in CI runs (CPython 3.12 ships 15.0.0; 3.13 ships 15.1.0; 3.14 ships 16.0.0). `tests/test_empty_key.py` compares exactly on that
-#: version and asserts a lower bound on any newer one.
+#: in CI runs (CPython 3.12 ships 15.0.0; 3.13 ships 15.1.0; 3.14 ships 16.0.0).
+#: `tests/test_empty_key.py` compares exactly on that version and asserts a lower bound on
+#: any newer one.
 #:
 #: The version has to be stated, because "assigned code points" is not one set. The first
 #: version of this table was measured on a 16.0.0 host and was high by exactly the 16.0
 #: additions each surface takes to `""` — 51 on `search_key`, 63 on `ml_normalize` — and
 #: CI could not see them and failed the gate. The second pin, 15.1.0 from a 3.13 host,
-#: was refused by CI's 3.12 at 15.0.0: nine surfaces are identical across the two and
-#: `slugify` is 627 lower, which is every 15.1 addition it drops. Measured, not assumed. Surfaces that reach `""` only by
-#: stripping (`canonicalize`, `sort_key`, `skeleton_key`) are identical across the two;
-#: the ones that reach it through transliteration and the confusable fold are not.
+#: was refused by CI's 3.12 at 15.0.0, because one surface, since removed, counted 627
+#: fewer there: every 15.1 addition it dropped. Every surface now in the table counts the
+#: same under 15.0.0 and 15.1.0. Measured, not assumed.
 _EMPTY_KEY_CENSUS_UCD = "15.0.0"
 
 #: Single-character inputs whose key is `""`, as (all assigned, excluding the PUA), at
@@ -64,7 +64,6 @@ _EMPTY_KEY_CENSUS = {
     "catalog_key": (139_867, 2_399),
     "sort_key": (138_404, 936),
     "skeleton_key": (137_955, 487),
-    "slugify": (243_370, 105_902),
     "sanitize_filename": (0, 0),
 }
 

@@ -43,7 +43,6 @@ COMPARATORS = [
     "anyascii",
     "uroman",
     "ftfy",
-    "python-slugify",
     "pathvalidate",
 ]
 

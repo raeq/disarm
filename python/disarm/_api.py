@@ -16,9 +16,7 @@ pipeline presets live in ``disarm._presets``.
 
 from __future__ import annotations
 
-import threading
 import warnings as _warnings
-from collections.abc import Iterable
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Protocol, cast, overload
 
@@ -73,7 +71,6 @@ from disarm._api_text import sanitize_filename as sanitize_filename
 from disarm._api_text import stream_safe as stream_safe
 from disarm._api_text import strip_control_chars as strip_control_chars
 from disarm._api_text import strip_zero_width_chars as strip_zero_width_chars
-from disarm._api_translit import _build_slug_kwargs as _build_slug_kwargs
 from disarm._api_translit import find_untranslatable as find_untranslatable
 from disarm._api_translit import lang_info as lang_info
 from disarm._api_translit import list_context_langs as list_context_langs
@@ -152,16 +149,10 @@ from disarm._boundary import (
     _reverse_langs,
     _reverse_transliterate,
     _sanitize_filename,
-    # WTF-8 -> UTF-8 scrub for surrogate-laced constructor inputs (#476 follow-up)
-    _scrub,
     _seal_registrations,
     # Emoji provider
     _set_emoji_provider,
     _set_transliterate_fallback,
-    # Stateful
-    _Slugifier,
-    _slugify,
-    _slugify_batch,
     _stream_safe,
     _strip_accents,
     _strip_accents_batch,
@@ -179,7 +170,6 @@ from disarm._boundary import (
     _transliterate_batch,
     _transliterate_context,
     _transliterate_entry,
-    _UniqueSlugifier,
     _unmapped_confusables,
     # Semantic argument-combination validation (single source of truth, #231)
     _validate_transliterate_args,
@@ -446,234 +436,6 @@ else:
 
 
 @overload
-def slugify(
-    text: str,
-    *,
-    separator: str = ...,
-    lowercase: bool = ...,
-    max_length: int = ...,
-    word_boundary: bool = ...,
-    save_order: bool = ...,
-    stopwords: Iterable[str] = ...,
-    regex_pattern: str | None = ...,
-    replacements: Iterable[tuple[str, str]] = ...,
-    allow_unicode: bool = ...,
-    lang: str | None = ...,
-    entities: bool = ...,
-    decimal: bool = ...,
-    hexadecimal: bool = ...,
-    default: str | None = ...,
-) -> str: ...
-
-
-@overload
-def slugify(
-    text: list[str],
-    *,
-    separator: str = ...,
-    lowercase: bool = ...,
-    max_length: int = ...,
-    word_boundary: bool = ...,
-    save_order: bool = ...,
-    stopwords: Iterable[str] = ...,
-    regex_pattern: str | None = ...,
-    replacements: Iterable[tuple[str, str]] = ...,
-    allow_unicode: bool = ...,
-    lang: str | None = ...,
-    entities: bool = ...,
-    decimal: bool = ...,
-    hexadecimal: bool = ...,
-    default: str | None = ...,
-) -> list[str]: ...
-
-
-def slugify(
-    text: str | list[str],
-    *,
-    separator: str = "-",
-    lowercase: bool = True,
-    max_length: int = 0,
-    word_boundary: bool = False,
-    save_order: bool = False,
-    stopwords: Iterable[str] = (),
-    regex_pattern: str | None = None,
-    replacements: Iterable[tuple[str, str]] = (),
-    allow_unicode: bool = False,
-    lang: str | None = None,
-    entities: bool = True,
-    decimal: bool = True,
-    hexadecimal: bool = True,
-    default: str | None = None,
-) -> str | list[str]:
-    """Generate a URL-safe slug from Unicode text.
-
-    Full pipeline: decode entities → transliterate → lowercase →
-    strip non-alphanumeric → collapse separators → apply stopwords/max_length.
-
-    Shares python-slugify's core keyword parameters (``separator``,
-    ``max_length``, ``word_boundary``, ``save_order``, ``stopwords``,
-    ``lowercase``, etc.), so ``slugify(text, ...)`` calls port directly. Note
-    that disarm makes every parameter past *text* keyword-only, whereas
-    python-slugify accepts some positionally.
-
-    Args:
-        text: Input Unicode string.
-        separator: Character(s) between slug words, inserted as given: the words
-            are screened and the separator is not.
-        lowercase: Convert to lowercase.
-        max_length: Maximum slug length in **bytes** (0 = unlimited). The unit is
-            right for the filesystem and URL limits it exists for; use
-            `grapheme_truncate` when you want a character count instead.
-
-            With ``allow_unicode=True`` the cut lands on a **grapheme-cluster**
-            boundary, so it never splits a cluster: a Devanagari conjunct or a
-            Hangul syllable is kept whole or dropped whole. A budget too small
-            for the first cluster therefore yields an empty slug — handle it the
-            same way you handle an all-stopword input, or pass ``default``.
-
-            A cut never leaves a trailing separator, whole or partial, or a
-            trailing ZWJ or ZWNJ.
-        word_boundary: When truncating via max_length, cut at word boundaries:
-            the slug keeps the whole words that fit, up to the first that does
-            not. When not even the first word fits, it is cut as if
-            ``word_boundary`` were off.
-        save_order: When ``True``, only leading and trailing stopwords are
-            removed; interior stopwords are kept so relative word order is
-            preserved (python-slugify compatible). When ``False`` (default),
-            all matching stopwords are removed wherever they appear. (#118)
-        stopwords: Words to remove from the slug, compared case-insensitively
-            whether or not ``lowercase`` is set. With ``separator=""`` the slug
-            has no words, and nothing is removed.
-        regex_pattern: Custom regex for stripping characters.
-        replacements: Pre-transliteration (old, new) substitution pairs.
-        allow_unicode: Keep non-ASCII **letters, digits and combining marks**
-            instead of transliterating to ASCII. Everything else is a separator,
-            as it is on the ASCII path: format characters (bidi controls, ZWSP,
-            ZWNBSP, soft hyphen, the tag block), private use, noncharacters,
-            surrogates, punctuation, symbols and emoji. That includes the
-            letter-like symbols such as the circled Latin letters (U+24B6),
-            which are ``So`` although Unicode calls them alphabetic. This matches
-            ``django.utils.text.slugify(allow_unicode=True)``, which keeps
-            ``\\w`` — with two deliberate additions Django does not make:
-
-            * **Combining marks** (``M*``) are kept, capped at two per base
-              character. Django drops them, which breaks Devanagari and Arabic;
-              two is the cap the ``strip_zalgo`` presets use and what Vietnamese
-              ``ệ`` needs. The cap counts the base's own marks, over its
-              decomposition: ``à`` takes one more. A precomposed character that
-              already carries more than two, such as polytonic Greek U+1F82
-              with three, is kept whole and takes none.
-            * **ZWJ and ZWNJ** are kept *between* two other kept characters.
-              Both are orthographically required — ZWNJ separates a Persian
-              ``می`` prefix from its verb, ZWJ forms a Devanagari conjunct — so
-              dropping them changes the word. They are never emitted at the start
-              or end of a token, where they would be invisible padding.
-        lang: Language code for transliteration (e.g. "de", "ru", "auto").
-        entities: Decode HTML entities before processing.
-        decimal: Decode HTML decimal entities (&#123;).
-        hexadecimal: Decode HTML hex entities (&#x7B;).
-        default: Fallback when the slug would be empty — i.e. the input has no
-            sluggable characters (emoji, punctuation, or zero-width only). The
-            value is itself run through the same slug pipeline (#193), so it is
-            sanitized to a URL-safe slug and is subject to the same
-            ``max_length`` truncation as normal output; a ``default`` that has no
-            sluggable characters therefore yields the empty string. When ``None``
-            (the default), the empty string is returned, preserving prior
-            behaviour. Use this to avoid the routing hazard of empty slugs
-            colliding on one URL (#97).
-
-    Returns:
-        URL-safe slug string (or the sanitized ``default`` when it would
-        otherwise be empty). Returns ``list[str]`` when given ``list[str]``.
-
-    Raises:
-        ValueError: If ``max_length`` is negative (validated for both scalar and
-            list input, #193).
-        TypeError: If ``text`` is neither ``str`` nor ``list[str]``.
-        InvalidArgumentError: If ``lang`` is not a known language code (#68,
-            #257), as in every binding.
-        DisarmError: If an internal Rust error occurs (e.g. an invalid
-            ``regex_pattern``).
-
-    Examples:
-        >>> slugify("Hello World!")
-        'hello-world'
-        >>> slugify("Straße nach München", lang="de")
-        'strasse-nach-muenchen'
-        >>> slugify("My Title", separator="_")
-        'my_title'
-        >>> slugify("The Big Fox", stopwords=["the"])
-        'big-fox'
-        >>> slugify("Very Long Title Here", max_length=10, word_boundary=True)
-        'very-long'
-        >>> slugify("🔥🔥🔥")
-        ''
-        >>> slugify("🔥🔥🔥", default="n-a")
-        'n-a'
-        >>> slugify("🔥", default="N/A")  # default is sanitized, not returned raw
-        'n-a'
-
-    **The output can be the empty string (#728).**
-
-    Measured at Unicode 15.0.0, **243,370** single
-    characters reduce to ``""`` here (105,902 excluding the Private Use
-    Area), and so does every string built from them. A caller keying a table
-    on this has all of them, plus "no value", competing for one slot.
-
-    There is no ``on_empty`` here: this returns text rather than a key. The
-    four key builders take one.
-    """
-    _sw = stopwords if isinstance(stopwords, (tuple, list)) else list(stopwords)
-    _rp = replacements if isinstance(replacements, (tuple, list)) else list(replacements)
-    # #120: shared kwargs dict avoids repeating 13 keyword arguments twice.
-    _kw = _build_slug_kwargs(
-        separator=separator,
-        lowercase=lowercase,
-        max_length=max_length,
-        word_boundary=word_boundary,
-        save_order=save_order,
-        stopwords=_sw,
-        regex_pattern=regex_pattern,
-        replacements=_rp,
-        allow_unicode=allow_unicode,
-        lang=lang,
-        entities=entities,
-        decimal=decimal,
-        hexadecimal=hexadecimal,
-    )
-
-    # max_length's non-negative contract is enforced by the Rust core (#231):
-    # both the scalar (`_slugify`) and batch (`_slugify_batch`) entrypoints accept
-    # a signed integer and raise InvalidArgumentError, so the two paths behave
-    # identically without a duplicate Python check.
-
-    # Sanitize the empty-slug fallback through the *same* slug pipeline (#193).
-    # `default` is documented as a slug, so a caller-derived value (e.g. a
-    # username or filename) must not smuggle path-traversal or `?#/` into output
-    # that callers assume is URL-safe. Running it through `_kw` also applies
-    # `max_length`, so the length guarantee holds for the fallback too. Computed
-    # once here (not per empty batch element); it may itself be empty if
-    # `default` has no sluggable characters.
-    sanitized_default = (
-        _slugify(default, **_kw) if default is not None else None  # type: ignore[arg-type]
-    )
-
-    if isinstance(text, list):
-        _validate_batch(text, "slugify")
-        result = _slugify_batch(text, **_kw)  # type: ignore[arg-type]
-        if sanitized_default is not None:
-            return [s if s else sanitized_default for s in result]
-        return result
-
-    if not isinstance(text, str):
-        raise TypeError(f"slugify() expects str or list[str], got {type(text).__name__}")
-    slug = _slugify(text, **_kw)  # type: ignore[arg-type]
-    if sanitized_default is not None and not slug:
-        return sanitized_default
-    return slug
-
-
-@overload
 def normalize(text: str, *, form: NormalizationForm = ...) -> str: ...
 
 
@@ -788,181 +550,6 @@ remove_accents = strip_accents
 
 
 # --- Stateful objects ---
-
-
-class Slugifier:
-    """Reusable configured slugifier. Call instance as slugifier(text) -> str.
-
-    Examples:
-        >>> s = Slugifier(separator="_", lang="de")
-        >>> s("Ärger im Büro")
-        'aerger_im_buero'
-    """
-
-    def __init__(
-        self,
-        *,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: Iterable[str] = (),
-        regex_pattern: str | None = None,
-        replacements: Iterable[tuple[str, str]] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        default: str | None = None,
-    ) -> None:
-        self._inner = _Slugifier(
-            separator=separator,
-            lowercase=lowercase,
-            max_length=max_length,
-            word_boundary=word_boundary,
-            save_order=save_order,
-            stopwords=tuple(stopwords),
-            regex_pattern=regex_pattern,
-            replacements=tuple(replacements),
-            allow_unicode=allow_unicode,
-            lang=lang,
-            entities=entities,
-            decimal=decimal,
-            hexadecimal=hexadecimal,
-        )
-        # Empty-slug fallback, threaded through the stateful forms too (#193):
-        # the routing hazard #97 fixed on the function form was still present on
-        # the classes, the typical choice for long-lived web handlers. Sanitize
-        # it once here through this slugifier's own config (separator, lang,
-        # max_length, …) so it is URL-safe and length-bounded like real output.
-        # `_scrub` first (#476 follow-up): the boundary contract says no public
-        # entrypoint raises on a lone surrogate, and `default=` crosses to Rust here in
-        # `__init__` — outside the `@_surrogate_safe`-guarded `__call__`.
-        self._default: str | None = (
-            self._inner.slugify(_scrub(default)) if default is not None else None
-        )
-
-    @_surrogate_safe
-    def __call__(self, text: str) -> str:
-        slug: str = self._inner.slugify(text)
-        if self._default is not None and not slug:
-            return self._default
-        return slug
-
-    def __repr__(self) -> str:
-        return f"Slugifier(separator={self._inner.separator!r}, lang={self._inner.lang!r})"
-
-
-class UniqueSlugifier:
-    """Stateful slugifier that tracks previously generated slugs.
-
-    Appends incrementing suffixes for uniqueness.
-    Optional check callback for external uniqueness (e.g. database lookup).
-
-    With ``max_length`` set, a suffixed slug is cut to fit by shortening the
-    base, never the suffix, and the cut is the slug's own: no trailing
-    separator or joiner is left before the suffix, and at least one character
-    of the base is kept. When the suffix leaves no room for one,
-    ``InvalidArgumentError`` is raised rather than returning ``-1``.
-
-    An input with nothing sluggable gives the empty slug, every time: it is
-    not suffixed, not recorded, and ``check`` is not called for it. Pass
-    ``default`` to get a unique fallback instead.
-
-    A base has no limit on its slugs. ``ResourceLimitError`` is raised only
-    when ``check`` refuses 10,001 candidates in one call.
-
-    One instance can be shared between threads: calls are serialised, so each
-    waits for the one in progress, ``check`` included. ``check`` must not call
-    the same instance; that raises ``RuntimeError``.
-
-    Examples:
-        >>> u = UniqueSlugifier()
-        >>> u("My Post")
-        'my-post'
-        >>> u("My Post")
-        'my-post-1'
-    """
-
-    def __init__(
-        self,
-        *,
-        check: object | None = None,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: Iterable[str] = (),
-        regex_pattern: str | None = None,
-        replacements: Iterable[tuple[str, str]] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        default: str | None = None,
-    ) -> None:
-        _cfg = dict(
-            separator=separator,
-            lowercase=lowercase,
-            max_length=max_length,
-            word_boundary=word_boundary,
-            save_order=save_order,
-            stopwords=tuple(stopwords),
-            regex_pattern=regex_pattern,
-            replacements=tuple(replacements),
-            allow_unicode=allow_unicode,
-            lang=lang,
-            entities=entities,
-            decimal=decimal,
-            hexadecimal=hexadecimal,
-        )
-        self._inner = _UniqueSlugifier(check=check, **_cfg)  # type: ignore[arg-type]
-        # Empty-slug fallback for the stateful unique form (#193). When an input
-        # has no sluggable characters we route to `default` *through the inner
-        # slugifier*, so it is both sanitized (URL-safe, length-bounded) AND made
-        # unique — two unsluggable inputs become e.g. "n-a", "n-a-1" rather than
-        # colliding on one default, the routing hazard #97 addressed.
-        #
-        # Emptiness is detected with a stateless companion (`_probe`) configured
-        # identically: calling the unique `_inner` on the empty input would itself
-        # consume a uniqueness slot and suffix the empty slug to "-1" (truthy),
-        # masking the fallback. The probe sees the raw empty slug without mutating
-        # the unique state, so `_inner` is fed exactly once per call.
-        # The default is slugified lazily through `_inner` in `__call__` (eager
-        # slugification here would consume a uniqueness slot), so `_scrub` the raw
-        # surrogate-laced form now — `@_surrogate_safe` on `__call__` only scrubs its
-        # `text` argument, not this stored attribute (#476 follow-up).
-        self._default: str | None = _scrub(default) if default is not None else None
-        self._probe: Slugifier | None = (
-            Slugifier(**_cfg) if default is not None else None  # type: ignore[arg-type]
-        )
-        # The inner object holds PyO3's exclusive borrow while it calls `check`, and a
-        # `check` doing I/O gives up the GIL, so a second thread found it borrowed and
-        # raised `RuntimeError: Already borrowed` (F6 of the TLA+ model in
-        # formal/tla/Concurrency). Calls are serialised here instead, which uniqueness
-        # needs anyway. Reentrant so that a `check` calling back in still gets that
-        # RuntimeError rather than deadlocking on this lock.
-        self._lock = threading.RLock()
-
-    @_surrogate_safe
-    def __call__(self, text: str) -> str:
-        with self._lock:
-            probe = self._probe
-            if probe is not None and self._default is not None and not probe(text):
-                return self._inner.slugify(self._default)
-            return self._inner.slugify(text)
-
-    def reset(self) -> None:
-        """Clear the internal set of seen slugs."""
-        with self._lock:
-            self._inner.reset()
-
-    def __repr__(self) -> str:
-        return "UniqueSlugifier()"
 
 
 class TextPipeline:
@@ -1167,7 +754,7 @@ def register_lang(code: str, mappings: dict[str, str]) -> None:
 
     Warning:
         This mutates **process-global** state consulted by every
-        ``transliterate``/``slugify``/``catalog_key``/… call in the interpreter.
+        ``transliterate``/``catalog_key``/… call in the interpreter.
         Treat it as startup-only / single-writer configuration: do **not** call
         it from request-handling or library code in a multi-tenant process, where
         it would silently alter every other caller's output. Call
@@ -1280,7 +867,7 @@ def seal_registrations() -> None:
     `remove_replacement`, and `clear_replacements` raise
     `UnsupportedError` (a `DisarmError`). This is a one-way security latch (#64): the
     registration APIs mutate **process-global** state that every
-    ``transliterate``/``slugify``/``catalog_key``/... call shares, so in a
+    ``transliterate``/``catalog_key``/... call shares, so in a
     multi-tenant or web context an imported library or request handler could
     otherwise silently alter everyone's canonicalization. Configure your
     registrations at startup, then call ``seal_registrations()``.

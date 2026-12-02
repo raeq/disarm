@@ -19,7 +19,7 @@ The **only** semver-governed Rust API is:
 - the [`disarm::api`](https://docs.rs/disarm/latest/disarm/api/) module — the
   idiomatic, `pyo3`-free function surface, its parameter/builder types
   (`TargetScript`, `NormalizationForm`, `UrlComponent`, `ReverseLang`,
-  `Platform`, `SlugConfig`, `Scheme`, `OnUnknown`, `Transliterate`,
+  `Platform`, `Scheme`, `OnUnknown`, `Transliterate`,
   `AutoLangInspection`, `HostnameAnalysis`, `AnomalyReport`, `AnomalyKind`, `AnomalySeverity`, `Finding`, …), and the
   [`DisarmStr`](https://docs.rs/disarm/latest/disarm/trait.DisarmStr.html)
   extension trait (re-exported at the crate root);

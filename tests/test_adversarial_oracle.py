@@ -9,7 +9,7 @@ real defect and never a curated-output disagreement (no ghosts):
   * ASCII closure ................................ tables are ASCII-only
         (build.rs compile-time assertion) and default errors="replace",
         replace_with="[?]" is ASCII; no "preserve" leak. So transliterate /
-        unidecode / slugify output must be all-ASCII.
+        unidecode output must be all-ASCII.
   * grapheme split losslessness ................. any segmentation must
         concatenate back to the input; uses disarm's own split for the count.
   * normalize algebraic laws .................... reading `A.B` as A∘B (apply B,
@@ -122,7 +122,6 @@ def _g(name):
 TRANSFORM_NAMES = [
     "transliterate",
     "unidecode",
-    "slugify",
     "normalize",
     "normalize_confusables",
     "sanitize_filename",
@@ -159,7 +158,7 @@ NON_IDEMPOTENT = {"escape_html", "demojize"}
 IDEMPOTENT = [(n, f) for (n, f) in TRANSFORMS if n not in NON_IDEMPOTENT]
 
 # Output must be all-ASCII (see module docstring).
-ASCII_CLOSURE = [(n, _g(n)) for n in ("transliterate", "unidecode", "slugify") if _g(n)]
+ASCII_CLOSURE = [(n, _g(n)) for n in ("transliterate", "unidecode") if _g(n)]
 
 PREDICATE_NAMES = [
     "is_ascii",

@@ -103,14 +103,6 @@ class TestChainableTransforms:
         assert Text("hello   world").collapse_whitespace().value == "hello world"
         assert Text("  a  b  ").collapse_whitespace().value == "a b"
 
-    def test_slugify(self) -> None:
-        result = Text("Hello World").slugify().value
-        assert result == "hello-world"
-
-    def test_slugify_with_options(self) -> None:
-        result = Text("Hello World").slugify(separator="_", lowercase=False).value
-        assert result == "Hello_World"
-
     def test_sanitize_filename(self) -> None:
         result = Text("hello/world: test").sanitize_filename().value
         assert "/" not in result
@@ -148,10 +140,6 @@ class TestChaining:
         # NFD decomposes, strip_accents removes combining marks
         result = Text("café").normalize(form="NFD").strip_accents().value
         assert result == "cafe"
-
-    def test_chain_to_slug(self) -> None:
-        result = Text("Héllo Wörld").transliterate().slugify().value
-        assert result == "hello-world"
 
 
 class TestImmutability:

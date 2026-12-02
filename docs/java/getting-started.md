@@ -84,7 +84,6 @@ arguments.
     Disarm.canonicalize("Ηello Ꮤorld");        // "Hello World"
 
     Disarm.transliterate("Москва");             // "Moskva"
-    Disarm.slugify("Hello, World!");            // "hello-world"
     Disarm.searchKey("  Café  RÉSUMÉ  ");       // "cafe resume"
 
     Disarm.isConfusable("раypal", TargetScript.LATIN);   // true
@@ -100,7 +99,6 @@ arguments.
     "Ηello Ꮤorld".canonicalize()      // "Hello World"
 
     "Москва".transliterate()           // "Moskva"
-    "Hello, World!".slugify()          // "hello-world"
     "  Café  RÉSUMÉ  ".searchKey()     // "cafe resume"
 
     "раypal".isConfusable(TargetScript.LATIN)   // true
@@ -116,24 +114,19 @@ types still come from `dev.disarm`.
 === "Java"
 
     ```java
-    import dev.disarm.SlugOptions;
     import dev.disarm.TransliterateOptions;
 
     Disarm.transliterate("München",
         TransliterateOptions.builder().lang("de").build());   // "Muenchen"
-
-    Disarm.slugify("Hello, World!",
-        SlugOptions.builder().separator("_").maxLength(12).build());  // "hello_world"
     ```
 
 === "Kotlin"
 
     ```kotlin
     "München".transliterate(lang = "de")                  // "Muenchen"
-    "Hello, World!".slugify(separator = "_", maxLength = 12)  // "hello_world"
     ```
 
-Four builders cover the wide functions: `TransliterateOptions`, `SlugOptions`,
+Three builders cover the wide functions: `TransliterateOptions`,
 `SanitizeFilenameOptions` and `MlNormalizeOptions`. Kotlin does not use them,
 because default arguments cover the same ground.
 
@@ -232,7 +225,7 @@ that shipped, and Java callers get a `NoSuchMethodError` at run time. So do
 Kotlin callers who have not recompiled.
 
 `JvmSignatureTest` asserts the arities in CI. The cost is generated methods
-rather than maintained ones: `slugify` has twelve defaults and emits thirteen
+rather than maintained ones: `sanitizeFilename` has five defaults and emits six
 arities, and the compiler writes all of them.
 
 ## Where to go next

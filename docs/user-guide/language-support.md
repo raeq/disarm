@@ -183,15 +183,13 @@ All 10 Brahmic scripts use virama/mātrā-aware transliteration: consonants carr
 === "Python"
 
     ```python
-    from disarm import transliterate, slugify
+    from disarm import transliterate
 
     # Chinese
     assert transliterate("北京市") == "bei jing shi"
-    assert slugify("北京烤鸭") == "bei-jing-kao-ya"
 
     # Korean
     assert transliterate("서울") == "seo ul"
-    assert slugify("대한민국") == "dae-han-min-gug"
 
     # Japanese (hiragana/katakana use Hepburn; kanji use Chinese pinyin)
     assert transliterate("ひらがな") == "hiragana"
@@ -202,15 +200,13 @@ All 10 Brahmic scripts use virama/mātrā-aware transliteration: consonants carr
 === "Rust"
 
     ```rust
-    use disarm::api::{self, SlugConfig, Transliterate};
+    use disarm::api::{self, Transliterate};
 
     // Chinese
     assert_eq!(api::transliterate("北京市"), "bei jing shi");
-    assert_eq!(api::try_slugify("北京烤鸭", &SlugConfig::new()).unwrap(), "bei-jing-kao-ya");
 
     // Korean
     assert_eq!(api::transliterate("서울"), "seo ul");
-    assert_eq!(api::try_slugify("대한민국", &SlugConfig::new()).unwrap(), "dae-han-min-gug");
 
     // Japanese (hiragana/katakana use Hepburn; kanji use Chinese pinyin)
     assert_eq!(api::transliterate("ひらがな"), "hiragana");
@@ -224,11 +220,9 @@ All 10 Brahmic scripts use virama/mātrā-aware transliteration: consonants carr
 
     # Chinese
     Disarm.transliterate("北京市")            # => "bei jing shi"
-    Disarm.slugify("北京烤鸭")                 # => "bei-jing-kao-ya"
 
     # Korean
     Disarm.transliterate("서울")              # => "seo ul"
-    Disarm.slugify("대한민국")                 # => "dae-han-min-gug"
 
     # Japanese (hiragana/katakana use Hepburn; kanji use Chinese pinyin)
     Disarm.transliterate("ひらがな")           # => "hiragana"
@@ -238,12 +232,10 @@ All 10 Brahmic scripts use virama/mātrā-aware transliteration: consonants carr
 === "Node"
 
     ```ts
-    import { transliterate, slugify } from 'disarm'
+    import { transliterate } from 'disarm'
 
     transliterate('北京市') // => 'bei jing shi'
-    slugify('北京烤鸭') // => 'bei-jing-kao-ya'
     transliterate('서울') // => 'seo ul'
-    slugify('대한민국') // => 'dae-han-min-gug'
     transliterate('ひらがな') // => 'hiragana'
     transliterate('東京タワー', { lang: 'ja' }) // => 'dong jing tawa'
     ```
@@ -270,7 +262,7 @@ Reverse transliteration uses greedy longest-match scanning to handle digraphs an
 When you don't know the language of the input text, pass `lang="auto"` to automatically detect the dominant non-Latin script and select the appropriate language profile:
 
 ```python
-from disarm import transliterate, slugify
+from disarm import transliterate
 
 # Detects Cyrillic → uses Russian ("ru") profile
 transliterate("Москва", lang="auto")  # "Moskva"
@@ -282,16 +274,13 @@ transliterate("ภาษาไทย", lang="auto")  # Thai transliteration
 transliterate("नमस्ते", lang="auto")  # "namaste"
 
 # Detects Hangul → uses Korean ("ko") profile
-slugify("한국어", lang="auto")  # Korean romanization slug
+transliterate("한국어", lang="auto")  # "han gug eo"
 
 # Works with all call sites
-from disarm import TextPipeline, Slugifier
+from disarm import TextPipeline
 
 pipe = TextPipeline(transliterate=True, lang="auto")
 pipe("こんにちは")  # Japanese transliteration
-
-s = Slugifier(lang="auto")
-s("東京タワー")  # CJK slug
 ```
 
 ### How auto-detection works
@@ -389,20 +378,18 @@ For scripts that remain ambiguous after discrimination (Devanagari, Han), pass a
 === "Python"
 
     ```python
-    from disarm import transliterate, slugify, sanitize_filename
+    from disarm import transliterate, sanitize_filename
 
     assert transliterate("Ürümqi", lang="de") == "Ueruemqi"
-    assert slugify("Ärger im Büro", lang="de") == "aerger-im-buero"
     assert sanitize_filename("Ärger.txt", lang="de") == "Aerger.txt"
     ```
 
 === "Rust"
 
     ```rust
-    use disarm::api::{self, SlugConfig, Transliterate};
+    use disarm::api::Transliterate;
 
     assert_eq!(Transliterate::new().lang("de").try_run("Ürümqi").unwrap(), "Ueruemqi");
-    assert_eq!(api::try_slugify("Ärger im Büro", &SlugConfig::new().with_lang("de")).unwrap(), "aerger-im-buero");
     // sanitize_filename also accepts a lang profile.
     ```
 
@@ -412,25 +399,23 @@ For scripts that remain ambiguous after discrimination (Devanagari, Han), pass a
     require "disarm"
 
     Disarm.transliterate("Ürümqi", lang: :de)       # => "Ueruemqi"
-    Disarm.slugify("Ärger im Büro", lang: :de)       # => "aerger-im-buero"
     ```
 
 === "Node"
 
     ```ts
-    import { transliterate, slugify } from 'disarm'
+    import { transliterate } from 'disarm'
 
     transliterate('Ürümqi', { lang: 'de' }) // => 'Ueruemqi'
-    slugify('Ärger im Büro', { lang: 'de' }) // => 'aerger-im-buero'
     ```
 
 ### With classes
 
 ```python
-from disarm import Slugifier, TextPipeline
+from disarm import Text, TextPipeline
 
-slug = Slugifier(lang="de", separator="_")
 pipe = TextPipeline(transliterate=True, lang="fr")
+assert Text("Ürümqi").transliterate(lang="de").value == "Ueruemqi"
 ```
 
 ### Language constants

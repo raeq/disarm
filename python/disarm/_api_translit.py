@@ -1,14 +1,11 @@
-"""Transliteration helpers: `find_untranslatable`, the keyword builder `slugify` uses,
-the reverse-transliteration languages, and the language and script profiles.
+"""Transliteration helpers: `find_untranslatable`, the reverse-transliteration languages,
+and the language and script profiles.
 
-`transliterate` and `slugify` themselves stay in `disarm._api`, with their `@overload`
-stubs, because `typing` records overloads under the module that defines them."""
+`transliterate` itself stays in `disarm._api`, with its `@overload` stubs, because
+`typing` records overloads under the module that defines them."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-
-from disarm._api_common import _checked_i64_max
 from disarm._boundary import (
     _find_untranslatable,
     _list_langs,
@@ -65,47 +62,6 @@ def find_untranslatable(
         raise TypeError(f"find_untranslatable() expects str, got {type(text).__name__}")
     return _find_untranslatable(
         text, lang=lang, strict_iso9=strict_iso9, gost7034=gost7034, tones=tones
-    )
-
-
-def _build_slug_kwargs(
-    *,
-    separator: str,
-    lowercase: bool,
-    max_length: int,
-    word_boundary: bool,
-    save_order: bool,
-    stopwords: Iterable[str],
-    regex_pattern: str | None,
-    replacements: Iterable[tuple[str, str]],
-    allow_unicode: bool,
-    lang: str | None,
-    entities: bool,
-    decimal: bool,
-    hexadecimal: bool,
-) -> dict[str, object]:
-    """Build the shared kwargs dict forwarded to _slugify/_slugify_batch.
-
-    Mirrors _check_transliterate_conflicts for the slug path: a single
-    canonical kwargs dict eliminates the 2-way duplication in slugify().
-    (#120)
-    """
-    return dict(
-        separator=separator,
-        lowercase=lowercase,
-        # #255: reject a max_length too large for the i64 boundary here (the one
-        # bound the core can't see); negatives are still validated in the core.
-        max_length=_checked_i64_max(max_length, "max_length"),
-        word_boundary=word_boundary,
-        save_order=save_order,
-        stopwords=stopwords,
-        regex_pattern=regex_pattern,
-        replacements=replacements,
-        allow_unicode=allow_unicode,
-        lang=lang,
-        entities=entities,
-        decimal=decimal,
-        hexadecimal=hexadecimal,
     )
 
 

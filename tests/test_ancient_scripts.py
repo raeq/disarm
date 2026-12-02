@@ -1,6 +1,6 @@
 """Tests for ancient and historic script transliteration."""
 
-from disarm import Script, detect_scripts, slugify, transliterate
+from disarm import Script, detect_scripts, transliterate
 
 
 class TestRunic:
@@ -19,9 +19,6 @@ class TestRunic:
     def test_runic_punctuation(self):
         assert transliterate("᛫") == "."
         assert transliterate("᛬") == ":"
-
-    def test_runic_slug(self):
-        assert slugify("ᚠᚢᚦᚨᚱᚲ") == "futhark"
 
     def test_runic_script_detection(self):
         assert detect_scripts("ᚠᚢᚦ") == [Script.RUNIC]
@@ -51,9 +48,6 @@ class TestGothic:
     def test_gothic_hwair(self):
         assert transliterate("𐍈") == "hw"
 
-    def test_gothic_slug(self):
-        assert slugify("𐌷𐌰𐌹𐌻𐍃") == "hails"
-
     def test_gothic_script_detection(self):
         assert detect_scripts("𐌰𐌱𐌲") == [Script.GOTHIC]
 
@@ -69,9 +63,6 @@ class TestOldPersian:
     def test_old_persian_syllables(self):
         assert transliterate("𐎣𐎠") == "kaa"
         assert transliterate("𐎰𐎠") == "thaa"
-
-    def test_old_persian_slug(self):
-        assert slugify("𐎭𐎠𐎼𐎹𐎺𐎢𐏁") == "daarayavausha"
 
     def test_old_persian_script_detection(self):
         assert detect_scripts("𐎠𐎡𐎢") == [Script.OLD_PERSIAN]
@@ -98,9 +89,6 @@ class TestCherokee:
     def test_cherokee_tsalagi(self):
         """The Cherokee word for 'Cherokee'."""
         assert transliterate("ᏣᎳᎩ") == "tsalagi"
-
-    def test_cherokee_slug(self):
-        assert slugify("ᏣᎳᎩ") == "tsalagi"
 
     def test_cherokee_script_detection(self):
         assert detect_scripts("ᎠᎡᎢ") == [Script.CHEROKEE]

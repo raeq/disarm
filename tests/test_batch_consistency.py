@@ -14,7 +14,6 @@ from hypothesis import strategies as st
 
 from disarm import (
     normalize,
-    slugify,
     strip_accents,
     transliterate,
 )
@@ -62,55 +61,7 @@ class TestTransliterateBatchConsistency:
 
 
 # ---------------------------------------------------------------------------
-# 2. slugify(list) ↔ slugify(str)
-# ---------------------------------------------------------------------------
-
-
-class TestSlugifyBatchConsistency:
-    """slugify(xs) == [slugify(x) for x in xs]."""
-
-    @given(text=unicode_text)
-    @settings(max_examples=500, suppress_health_check=[HealthCheck.too_slow])
-    def test_single_element(self, text: str) -> None:
-        single = slugify(text)
-        batch = slugify([text])
-        assert batch == [single]
-
-    @given(texts=st.lists(unicode_text, min_size=0, max_size=20))
-    @settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
-    def test_multi_element(self, texts: list[str]) -> None:
-        singles = [slugify(t) for t in texts]
-        batch = slugify(texts)
-        assert batch == singles
-
-    @given(texts=st.lists(unicode_text, min_size=0, max_size=10))
-    @settings(max_examples=100, suppress_health_check=[HealthCheck.too_slow])
-    def test_with_separator(self, texts: list[str]) -> None:
-        singles = [slugify(t, separator="_") for t in texts]
-        batch = slugify(texts, separator="_")
-        assert batch == singles
-
-    @given(texts=st.lists(unicode_text, min_size=0, max_size=10))
-    @settings(max_examples=100, suppress_health_check=[HealthCheck.too_slow])
-    def test_with_stopwords(self, texts: list[str]) -> None:
-        sw = ("the", "a", "an")
-        singles = [slugify(t, stopwords=sw) for t in texts]
-        batch = slugify(texts, stopwords=sw)
-        assert batch == singles
-
-    @given(texts=st.lists(unicode_text, min_size=0, max_size=10))
-    @settings(max_examples=100, suppress_health_check=[HealthCheck.too_slow])
-    def test_with_max_length(self, texts: list[str]) -> None:
-        singles = [slugify(t, max_length=20) for t in texts]
-        batch = slugify(texts, max_length=20)
-        assert batch == singles
-
-    def test_empty_batch(self) -> None:
-        assert slugify([]) == []
-
-
-# ---------------------------------------------------------------------------
-# 3. normalize(list) ↔ normalize(str)
+# 2. normalize(list) ↔ normalize(str)
 # ---------------------------------------------------------------------------
 
 
@@ -140,7 +91,7 @@ class TestNormalizeBatchConsistency:
 
 
 # ---------------------------------------------------------------------------
-# 4. strip_accents(list) ↔ strip_accents(str)
+# 3. strip_accents(list) ↔ strip_accents(str)
 # ---------------------------------------------------------------------------
 
 
@@ -175,11 +126,6 @@ class TestChunkBoundary:
         texts = [f"café {i} Москва 北京 Seoul 서울" for i in range(n)]
         assert transliterate(texts) == [transliterate(t) for t in texts]
 
-    @pytest.mark.parametrize("n", [1, 64, 65, 200])
-    def test_slugify_across_chunks(self, n: int) -> None:
-        texts = [f"Héllo World {i} Москва" for i in range(n)]
-        assert slugify(texts) == [slugify(t) for t in texts]
-
     def test_non_str_item_raises_typeerror(self) -> None:
         # A non-str item raises TypeError and yields no partial results — the
         # all-or-raise contract. (The public wrappers' _validate_batch rejects
@@ -187,5 +133,3 @@ class TestChunkBoundary:
         # Rust binding's chunked extraction.)
         with pytest.raises(TypeError):
             transliterate(["ok"] * 70 + [123] + ["ok"])
-        with pytest.raises(TypeError):
-            slugify(["ok"] * 70 + [None] + ["ok"])

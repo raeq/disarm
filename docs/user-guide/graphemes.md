@@ -213,7 +213,6 @@ assert t.grapheme_truncate(7).value == "Hello 👨\u200d👩\u200d👧\u200d👦
 - **Truncating user-visible text** — preview snippets, title shortening
 - **Database field length enforcement** — preventing corruption of combining sequences at boundaries
 - **API response truncation** — ensuring valid Unicode output
-- **Slug length limits** — though `slugify(max_length=)` already handles this for ASCII output
 
 ### Use grapheme_split instead of list() when:
 

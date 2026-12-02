@@ -35,7 +35,6 @@ from disarm import (
     normalize_confusables,
     sanitize_filename,
     search_key,
-    slugify,
     sort_key,
     strip_accents,
     strip_format,
@@ -125,55 +124,6 @@ class TestDefaultParameterValues:
         result = transliterate("\U0001f600", errors="preserve")
         assert "[?]" not in result
 
-    # -- slugify defaults --
-
-    def test_slugify_default_separator_is_hyphen(self):
-        result = slugify("hello world")
-        assert "-" in result
-        assert "_" not in result
-
-    def test_slugify_custom_separator(self):
-        result = slugify("hello world", separator="_")
-        assert "_" in result
-        assert "-" not in result
-
-    def test_slugify_default_lowercase_is_true(self):
-        result = slugify("Hello World")
-        assert result == result.lower()
-
-    def test_slugify_lowercase_false(self):
-        result = slugify("Hello World", lowercase=False)
-        assert result != result.lower()
-
-    def test_slugify_default_max_length_is_zero(self):
-        """max_length=0 means unlimited."""
-        long_text = "word " * 100
-        result = slugify(long_text)
-        assert len(result) > 50
-
-    def test_slugify_max_length_truncates(self):
-        long_text = "word " * 100
-        result = slugify(long_text, max_length=20)
-        assert len(result) <= 20
-
-    def test_slugify_default_entities_true(self):
-        """HTML entities decoded by default."""
-        result = slugify("caf&#233;")  # &#233; = é
-        assert "cafe" in result
-
-    def test_slugify_entities_false_preserves(self):
-        result = slugify("caf&#233;", entities=False, decimal=False, hexadecimal=False)
-        # Should not decode — entity text becomes part of slug
-        assert "233" in result or "caf" in result
-
-    def test_slugify_default_allow_unicode_false(self):
-        result = slugify("café")
-        assert result.isascii()
-
-    def test_slugify_allow_unicode_true(self):
-        result = slugify("café", allow_unicode=True)
-        assert "é" in result
-
     # -- normalize defaults --
 
     def test_normalize_default_is_nfc(self):
@@ -262,10 +212,6 @@ class TestDefaultParameterValues:
         results = transliterate(["café", "Москва"])
         assert all(isinstance(r, str) for r in results)
         assert results[0] == "cafe"
-
-    def test_slugify_list_default_separator(self):
-        results = slugify(["hello world", "foo bar"])
-        assert all("-" in r for r in results)
 
 
 # ---------------------------------------------------------------------------
@@ -445,24 +391,6 @@ class TestPipelineStepTuples:
 class TestBoundaryChecks:
     """Edge cases at exact boundary values."""
 
-    # -- slugify max_length boundaries --
-
-    def test_slugify_max_length_zero_means_unlimited(self):
-        result = slugify("a " * 200, max_length=0)
-        assert len(result) > 100
-
-    def test_slugify_max_length_one(self):
-        result = slugify("hello world", max_length=1)
-        assert len(result) <= 1
-
-    def test_slugify_max_length_negative_raises(self):
-        with pytest.raises(ValueError, match="non-negative"):
-            slugify("hello", max_length=-1)
-
-    def test_slugify_max_length_exact(self):
-        result = slugify("hello world foo bar", max_length=11)
-        assert len(result) <= 11
-
     # -- sanitize_filename max_length boundaries --
 
     def test_sanitize_filename_max_length_very_small(self):
@@ -536,10 +464,6 @@ class TestBoundaryChecks:
     def test_transliterate_rejects_int(self):
         with pytest.raises(TypeError, match="expects str"):
             transliterate(42)  # type: ignore[arg-type]
-
-    def test_slugify_rejects_bytes(self):
-        with pytest.raises(TypeError, match="expects str"):
-            slugify(b"hello")  # type: ignore[arg-type]
 
     def test_normalize_rejects_none(self):
         with pytest.raises(TypeError, match="expects str"):

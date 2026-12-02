@@ -77,10 +77,8 @@ pyo3 = { version = "0.30.1", features = ["abi3-py311"], optional = true }
 # #208: binding-neutral logging facade (optional; behind the `log`/`log-content`
 # features). Core depends only on this — no pyo3/napi/wasm in the logging path.
 log = { version = "0.4", optional = true }
-regex = "1"
-# Already a transitive dependency via `regex`; promoted to a direct dependency
-# for the LeftmostLongest/LeftmostFirst replacement automata (#242 cluster H
-# items 1-2). No new supply-chain surface.
+# The LeftmostLongest automata of the global replacement pre-pass (#242 cluster H)
+# and of the opt-in contraction step (`src/contraction.rs`).
 aho-corasick = "1"
 bitflags = "2"
 # 0.1.26 is the first with UCD 18.0.0. `KEY_SCHEMA_VERSION` 11 records that move, so an

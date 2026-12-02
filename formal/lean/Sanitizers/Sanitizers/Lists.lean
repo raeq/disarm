@@ -71,4 +71,39 @@ theorem head_rtrim {p : α → Bool} : ∀ {l : List α} {c : α},
   rw [← ht, List.head?_append, h]
   rfl
 
+/-- `dropWhile` stops at a last element that fails `p`. -/
+theorem dropWhile_append_singleton {p : α → Bool} {c : α} (hc : p c = false) :
+    ∀ (l : List α), ∃ m, (l ++ [c]).dropWhile p = m ++ [c]
+  | [] => ⟨[], by simp [hc]⟩
+  | x :: xs => by
+    simp only [List.cons_append, List.dropWhile]
+    cases hx : p x
+    · exact ⟨x :: xs, by simp⟩
+    · simp only
+      exact dropWhile_append_singleton hc xs
+
+/-- A right trim keeps a first element that fails `p`. -/
+theorem rtrim_cons_of_neg {p : α → Bool} {c : α} (hc : p c = false) (t : List α) :
+    ∃ u, rtrim p (c :: t) = c :: u := by
+  unfold rtrim
+  rw [List.reverse_cons]
+  obtain ⟨m, hm⟩ := dropWhile_append_singleton hc t.reverse
+  rw [hm, List.reverse_append]
+  exact ⟨m.reverse, by simp⟩
+
+/-- A right trim leaves a list whose last element fails `p` unchanged. -/
+theorem rtrim_of_getLast {p : α → Bool} {l : List α}
+    (h : ∀ c, l.getLast? = some c → p c = false) : rtrim p l = l := by
+  unfold rtrim
+  cases hr : l.reverse with
+  | nil =>
+    have : l = [] := List.reverse_eq_nil_iff.mp hr
+    subst this
+    rfl
+  | cons x xs =>
+    have hl : l.getLast? = some x := by rw [← List.head?_reverse, hr]; rfl
+    have hx := h x hl
+    simp only [List.dropWhile, hx]
+    rw [← hr, List.reverse_reverse]
+
 end Sanitizers.Lists

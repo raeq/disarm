@@ -17,7 +17,7 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Through
 use disarm::api::fold_case;
 use disarm::api::strip_accents;
 use disarm::api::{canonicalize, search_key};
-use disarm::api::{try_slugify, OnUnknown, SlugConfig, Transliterate};
+use disarm::api::{OnUnknown, Transliterate};
 
 #[path = "persona_corpus.rs"]
 mod persona_corpus;
@@ -119,24 +119,6 @@ fn bench_strict_scan(c: &mut Criterion) {
 }
 
 // ---------------------------------------------------------------------------
-// Finding: slugify ASCII-identity copies (decode_entities / transliterate /
-// lowercase all allocate even when nothing changes)
-// ---------------------------------------------------------------------------
-
-fn bench_slugify_doc(c: &mut Criterion) {
-    let mut group = c.benchmark_group("slugify_doc");
-    let config = SlugConfig::default();
-    for name in ["ascii_doc", "mixed_web"] {
-        let doc = persona_corpus::doc(name).expect("persona exists");
-        group.throughput(text_throughput(&doc));
-        group.bench_with_input(BenchmarkId::new("default", name), &doc, |b, text| {
-            b.iter(|| try_slugify(black_box(text), &config).unwrap());
-        });
-    }
-    group.finish();
-}
-
-// ---------------------------------------------------------------------------
 // Finding: scalar _strip_accents lacks the ASCII fast path the batch has
 // ---------------------------------------------------------------------------
 
@@ -191,15 +173,11 @@ fn bench_presets_doc(c: &mut Criterion) {
 
 fn bench_short_per_call(c: &mut Criterion) {
     let mut group = c.benchmark_group("short_per_call");
-    let config = SlugConfig::default();
     group.bench_function("transliterate_short_ascii", |b| {
         b.iter(|| engine(black_box(SHORT_ASCII), None));
     });
     group.bench_function("transliterate_short_unicode", |b| {
         b.iter(|| engine(black_box(SHORT_UNICODE), None));
-    });
-    group.bench_function("slugify_short_ascii", |b| {
-        b.iter(|| try_slugify(black_box("Hello World This Is A Title"), &config).unwrap());
     });
     group.finish();
 }
@@ -245,7 +223,6 @@ criterion_group!(
     bench_doc_transliterate,
     bench_lang_dispatch,
     bench_strict_scan,
-    bench_slugify_doc,
     bench_strip_accents,
     bench_fold_case_doc,
     bench_presets_doc,

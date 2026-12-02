@@ -139,7 +139,6 @@ CASES: dict[str, Callable[[str], Any]] = {
     "rv_ru": lambda t: d.transliterate(t, target="ru"),
     "rv_el": lambda t: d.transliterate(t, target="el"),
     "rv_uk": lambda t: d.transliterate(t, target="uk"),
-    "slug": lambda t: d.slugify(t),
     "zs": lambda t: d.strip_zalgo(t, max_marks=3),
     "zi": lambda t: d.is_zalgo(t, threshold=3),
     "zs_def": lambda t: d.strip_zalgo(t),

@@ -194,7 +194,7 @@ import time  # noqa: E402
 
 import pytest  # noqa: E402
 
-from disarm import normalize, slugify, transliterate  # noqa: E402
+from disarm import normalize, transliterate  # noqa: E402
 
 # A batch big enough that the Rust compute dominates thread/setup overhead.
 #
@@ -244,10 +244,6 @@ class TestBatchGilReleaseParity:
     def test_normalize_batch_parity(self) -> None:
         data = ["é", "ño", "café"] * 50
         assert normalize(data, form="NFKC") == [normalize(x, form="NFKC") for x in data]
-
-    def test_slugify_batch_parity(self) -> None:
-        data = ["Crème Brûlée", "Москва!", "北京 city"] * 50
-        assert slugify(data) == [slugify(x) for x in data]
 
 
 def _cores_available_here() -> int:
@@ -299,9 +295,6 @@ class TestBatchReleasesGil:
 
     def test_transliterate_releases_gil(self) -> None:
         self._assert_parallel(lambda: transliterate(_BIG))
-
-    def test_slugify_releases_gil(self) -> None:
-        self._assert_parallel(lambda: slugify(_BIG))
 
 
 class TestTheGilGuardCountsUsableCores:

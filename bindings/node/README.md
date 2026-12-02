@@ -18,7 +18,6 @@ Ships TypeScript types (`.d.ts`) — no `@types/disarm` needed. Requires Node 22
 import {
   normalizeConfusables,
   transliterate,
-  slugify,
   isSuspiciousHostname,
 } from 'disarm'
 
@@ -28,7 +27,6 @@ normalizeConfusables('раypal') // → 'paypal'  (Cyrillic а/р folded to Lati
 // Phonetic romanization — readable ASCII, NOT a security control.
 // A language profile sharpens the output: the uk profile gives Київ → Kyiv.
 transliterate('Київ', { lang: 'uk' }) // → 'Kyiv'
-slugify('Héllo Wörld') // → 'hello-world'
 
 // Hostname / IDN spoof check (a false result is not a safety guarantee)
 isSuspiciousHostname('pаypal.com') // → true  (Cyrillic 'а')
@@ -41,7 +39,7 @@ The two operations people most often confuse are *visual* confusable folding
 ## Idioms
 
 - **Options objects with defaults** — `transliterate(text, { scheme, lang })`,
-  `slugify(text, { separator, maxLength, … })`, `normalize(text, { form })`.
+  `sanitizeFilename(text, { platform, maxLength, … })`, `normalize(text, { form })`.
 - **String-union tokens** — `scheme: 'default' | 'strict_iso9' | 'gost7034'`,
   `form: 'NFC' | 'NFD' | 'NFKC' | 'NFKD'`, `platform: 'universal' | 'windows' | 'posix'`,
   fully typed in your editor.
@@ -61,7 +59,7 @@ The two operations people most often confuse are *visual* confusable folding
 ## What's here
 
 Transliteration (`transliterate`, `reverseTransliterate`, `findUntranslatable`),
-confusables (`normalizeConfusables`, `isConfusable`), slugs (`slugify`),
+confusables (`normalizeConfusables`, `isConfusable`),
 normalization (`normalize`, `isNormalized`), text cleaning (`collapseWhitespace`,
 `stripControlChars`, `stripZeroWidthChars`, `stripBidi`, `stripZalgo`, `isZalgo`),
 deobfuscation/security presets (`stripObfuscation`, `canonicalize`,

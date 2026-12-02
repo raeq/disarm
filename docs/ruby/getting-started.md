@@ -39,7 +39,6 @@ Disarm.confusable?("pаypal")                  # => true
 # A language profile sharpens the output: the uk profile gives Київ → Kyiv.
 Disarm.transliterate("Київ", lang: "uk")      # => "Kyiv"
 Disarm.transliterate("Київ", scheme: :strict_iso9)
-Disarm.slugify("Héllo Wörld")                 # => "hello-world"
 
 # Hostname / IDN spoof check (a false result is not a safety guarantee)
 Disarm.suspicious_hostname?("pаypal.com")     # => true (Cyrillic 'а')

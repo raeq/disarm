@@ -44,8 +44,6 @@ Disarm.normalize_confusables("paypal", target: :cyrillic)
 # Canonicalization primitives
 Disarm.strip_accents("café")                         # => "cafe"
 Disarm.fold_case("HELLO")                            # => "hello"
-Disarm.slugify("Héllo Wörld")                        # => "hello-world"
-Disarm.slugify("Hello World", separator: "_", max_length: 5, word_boundary: true)
 Disarm.demojize("I ❤️ Ruby")                          # => "I red heart Ruby"
 Disarm.demojize("👍🏽", strip_modifiers: true)
 
@@ -58,10 +56,7 @@ Disarm.suspicious_hostname?("pаypal.com")            # => true (Cyrillic 'а')
 ```
 
 Every option past the text is a keyword argument with the core's default, and
-scheme/target tokens accept symbols or strings. `slugify` exposes the core's
-`SlugConfig` surface (`separator:`, `lowercase:`, `max_length:`,
-`word_boundary:`, `save_order:`, `stopwords:`, `allow_unicode:`, `lang:`,
-`entities:`, `decimal:`, `hexadecimal:`, `safe_chars:`).
+scheme/target tokens accept symbols or strings.
 
 ### Errors
 

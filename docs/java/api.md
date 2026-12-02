@@ -31,8 +31,8 @@ import dev.disarm.kotlin.*              // functions
 
 ## What the JVM surface does not have
 
-Measured against the 113 canonical operations in `generated/parity.yaml`, the JVM
-covers 66. Some of the remainder are deprecated aliases or Python-only
+Measured against the 105 canonical operations in `generated/parity.yaml`, the JVM
+covers 64. Some of the remainder are deprecated aliases or Python-only
 conveniences and are not gaps at all. These are the ones that are:
 
 | absent | what it is | reach it with |
@@ -60,17 +60,11 @@ functions declare.
 
 ## Options builders
 
-Four, all with the same shape: a static `builder()`, chained setters, and
+Three, all with the same shape: a static `builder()`, chained setters, and
 `build()`.
 
 ```java
 TransliterateOptions.builder().scheme(Scheme.STRICT_ISO9).lang("ru").build();
-
-SlugOptions.builder()
-    .separator("_").lowercase(true).maxLength(64)
-    .wordBoundary(true).saveOrder(true).stopwords(List.of("the"))
-    .allowUnicode(false).lang("de")
-    .build();
 
 SanitizeFilenameOptions.builder()
     .separator("_").maxLength(255).platform(Platform.WINDOWS)

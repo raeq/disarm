@@ -7,8 +7,6 @@ invisible or unusual character is written into this file.
 
 from __future__ import annotations
 
-import unicodedata
-
 import pytest
 
 from disarm import (
@@ -24,37 +22,9 @@ from disarm import (
     sanitize_filename,
     search_key,
     skeleton_key,
-    slugify,
     strip_obfuscation,
     transliterate,
 )
-
-# -- 1. slugify: a numeric entity that fails to decode ------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("text", "slug"),
-    [
-        ("Q&#A session", "q-a-session"),
-        ("Tom &#and Jerry", "tom-and-jerry"),
-        ("issue &#12 fixed", "issue-fixed"),
-        ("a &#x; b", "a-x-b"),
-        ("caf&#233;", "cafe"),
-        ("caf&#233 au lait", "cafe-au-lait"),
-    ],
-)
-def test_text_after_an_undecodable_entity_survives(text: str, slug: str) -> None:
-    assert slugify(text) == slug
-
-
-@pytest.mark.parametrize(
-    "text", ["&#a\u0301", "&#\u00e1", "&#xa\u0301", "&#x4a\u0301b", "&#x\u030741;"]
-)
-def test_an_entity_reads_the_same_in_both_normal_forms(text: str) -> None:
-    nfc = unicodedata.normalize("NFC", text)
-    nfd = unicodedata.normalize("NFD", text)
-    assert slugify(nfc, allow_unicode=True) == slugify(nfd, allow_unicode=True)
-
 
 # -- 2. The locators report a character of the input, at its own offset --------------
 
@@ -112,33 +82,6 @@ def test_a_run_of_empty_extensions_is_a_fixed_point(
 
 def test_nine_empty_extensions() -> None:
     assert sanitize_filename("a" + ".*" * 9, preserve_extension=False) == "a"
-
-
-# -- 5. slugify: allow_unicode with an empty separator composes across words ----------
-
-
-@pytest.mark.parametrize(
-    ("text", "slug"),
-    [
-        ("\u1100 \u1161", "\uac00"),
-        ("\U00016d67,\U00016d67", "\U00016d68"),
-        ("\U00016d63!\U00016d67", "\U00016d69"),
-    ],
-)
-def test_an_empty_separator_slug_is_its_own_slug(text: str, slug: str) -> None:
-    once = slugify(text, allow_unicode=True, separator="")
-    assert once == slug
-    assert slugify(once, allow_unicode=True, separator="") == once
-
-
-# -- 8. slugify: an enclosed Latin letter comes from the separator, not the text ------
-
-
-def test_an_enclosed_latin_letter_in_the_slug_is_the_separators() -> None:
-    circled_a = "\u24b6"
-    assert slugify("admin x", allow_unicode=True, separator=circled_a) == "admin" + circled_a + "x"
-    out = slugify(circled_a + "dmin " + circled_a, allow_unicode=True, separator="-")
-    assert out == "dmin"
 
 
 # -- 7. The key builders end in NFC ------------------------------------------------------
@@ -206,29 +149,6 @@ def test_canonicalize_caps_a_mark_the_fold_moved(digit_policy: str) -> None:
     once = canonicalize("\u01e7\u0327\u0367\u0327\u0327\u0327\u0303", digit_policy=digit_policy)
     assert once == "\u0121\u030c\u0367"
     assert canonicalize(once, digit_policy=digit_policy) == once
-
-
-# -- 11. slugify: a separator of word characters exposed a joiner -------------------------
-
-
-@pytest.mark.parametrize("separator", ["6", "x", "66", "6x", "ab"])
-@pytest.mark.parametrize("stopwords", [(), ("",)])
-@pytest.mark.parametrize("joiner", ["\u200d", "\u200c"])
-def test_a_word_character_separator_leaves_no_joiner_at_the_edge(
-    separator: str, stopwords: tuple[str, ...], joiner: str
-) -> None:
-    for text in (f"ab{joiner}{separator}", f"a b{joiner}{separator} cd"):
-        for max_length in range(len(text.encode()) + 1):
-            out = slugify(
-                text,
-                separator=separator,
-                allow_unicode=True,
-                max_length=max_length,
-                word_boundary=True,
-                stopwords=stopwords,
-            )
-            assert not out.startswith(("\u200c", "\u200d")), out
-            assert not out.endswith(("\u200c", "\u200d")), out
 
 
 # -- 12. transliterate: an unassigned code point opened a consonant's context -------------

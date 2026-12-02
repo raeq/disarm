@@ -37,7 +37,6 @@ All core transforms are available as methods:
 | `.transliterate(lang=, ...)` | `Text` | Unicode → ASCII |
 | `.fold_case()` | `Text` | Full Unicode case folding |
 | `.collapse_whitespace()` | `Text` | Normalize whitespace |
-| `.slugify(...)` | `Text` | Generate URL-safe slug |
 | `.sanitize_filename(...)` | `Text` | Safe filename |
 | `.demojize(...)` | `Text` | Emoji → text descriptions |
 | `.strip_bidi()` | `Text` | Strip bidi overrides |
@@ -73,63 +72,6 @@ assert str(text) == "cafe"
 ```
 
 `Text` supports `==`, `hash()`, `len()`, and `bool()` — comparing against the underlying string value.
-
----
-
-## Slugifier
-
-::: disarm.Slugifier
-
-### Usage
-
-```python
-from disarm import Slugifier
-
-slug = Slugifier(separator="_", lang="de", max_length=50)
-assert slug("Ärger im Büro") == "aerger_im_buero"
-assert slug("Über den Wolken") == "ueber_den_wolken"
-
-# Auto-detect language from script
-auto_slug = Slugifier(lang="auto")
-assert auto_slug("Москва") == "moskva"
-```
-
-Accepts all the same parameters as `slugify()`. Construct once, call many times.
-
----
-
-## UniqueSlugifier
-
-::: disarm.UniqueSlugifier
-
-### Usage
-
-```python
-from disarm import UniqueSlugifier
-
-unique = UniqueSlugifier()
-assert unique("My Post") == "my-post"
-assert unique("My Post") == "my-post-1"
-assert unique("My Post") == "my-post-2"
-
-unique.reset()  # clear seen slugs
-assert unique("My Post") == "my-post"
-```
-
-### External uniqueness check
-
-<!--- skip: next -->
-```python
-def exists_in_db(slug: str) -> bool:
-    return db.slugs.filter(slug=slug).exists()
-
-
-unique = UniqueSlugifier(check=exists_in_db)
-```
-
-The `check` callback is called for each candidate slug. If it returns `True`, the slugifier increments the suffix and tries again. An empty slug (an input with nothing sluggable) is returned as it is, without calling `check`.
-
-One call asks `check` about 10,001 candidates at most, and then raises `ResourceLimitError`. That is the only limit: a base has no capacity, with or without `check`, and a slug the instance has already given costs no attempt.
 
 ---
 
@@ -197,74 +139,3 @@ point (see [`get_pipeline`](pipelines.md#get_pipeline)).
 ### Performance
 
 The pipeline is pre-compiled at construction. Enabled steps are stored as a bitflag set — only enabled steps execute at call time.
-
----
-
-## Compatibility aliases (awesome-slugify)
-
-These classes provide drop-in replacements for awesome-slugify's `Slugify` and `UniqueSlugify`. They accept awesome-slugify's parameter names and map them to native disarm parameters.
-
-See the [migration guide](../migration/from-python-slugify.md#awesome-slugify-migration) for full details.
-
-### Slugify
-
-::: disarm.Slugify
-
-```python
-from disarm import Slugify
-
-# Same API as awesome-slugify
-custom = Slugify(to_lower=True)
-assert custom("Hello World") == "hello-world"
-
-# Attribute-style configuration (awesome-slugify pattern)
-s = Slugify()
-s.to_lower = True
-s.stop_words = ("the", "a")
-s.max_length = 200
-assert s("The Big Fox") == "big-fox"
-```
-
-Accepts both awesome-slugify parameter names (`to_lower`, `stop_words`, `safe_chars`, `capitalize`, `pretranslate`) and native disarm names (`lowercase`, `stopwords`, `replacements`).
-
-Defaults to `to_lower=False` (matching awesome-slugify). For python-slugify compatibility (which defaults to `lowercase=True`), use the native `Slugifier` class or the `slugify()` function.
-
----
-
-### UniqueSlugify
-
-::: disarm.UniqueSlugify
-
-```python
-from disarm import UniqueSlugify
-
-unique = UniqueSlugify(to_lower=True)
-assert unique("My Post") == "my-post"
-assert unique("My Post") == "my-post-1"
-
-unique.reset()
-assert unique("My Post") == "my-post"
-```
-
-Extends `Slugify` with uniqueness tracking. Accepts `uids` and `unique_check` parameters from awesome-slugify.
-
----
-
-### Preconfigured instances
-
-Drop-in replacements for awesome-slugify's preconfigured slugifiers:
-
-```python
-from disarm import (
-    slugify_url,  # lowercase, strips articles, max 200 chars
-    slugify_filename,  # underscore separator, preserves -., max 255 chars
-    slugify_unicode,  # keeps non-ASCII letters
-    slugify_ru,  # Russian transliteration
-    slugify_de,  # German transliteration (ä→ae, ö→oe, ü→ue)
-    slugify_el,  # Greek transliteration
-)
-
-assert slugify_url("The Big Fox") == "big-fox"
-assert slugify_de("Ärger im Büro") == "Aerger-im-Buero"
-assert slugify_filename("My Report.pdf") == "My_Report.pdf"
-```

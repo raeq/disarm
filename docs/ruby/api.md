@@ -69,21 +69,6 @@ Disarm.confusable?("pаypal")                       # => true
 Disarm.confusable?("paypal")                       # => false
 ```
 
-## Slugs
-
-### `Disarm.slugify(text, separator: "-", lowercase: true, max_length: 0, …)`
-
-Generate a URL-safe slug. Mirrors the core's `SlugConfig` defaults; every option
-past `text` is keyword-only (`separator:`, `lowercase:`, `max_length:`,
-`word_boundary:`, `save_order:`, `stopwords:`, `allow_unicode:`, `lang:`,
-`entities:`, `decimal:`, `hexadecimal:`, `safe_chars:`). An unknown `lang:` raises
-`Disarm::InvalidArgument`.
-
-```ruby
-Disarm.slugify("Héllo Wörld")                      # => "hello-world"
-Disarm.slugify("café au lait")                     # => "cafe-au-lait"
-```
-
 ## Canonicalization primitives
 
 ### `Disarm.strip_accents(text)`

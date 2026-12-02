@@ -15,7 +15,6 @@ from disarm import (
     list_langs,
     list_scripts,
     reverse_langs,
-    slugify,
     transliterate,
 )
 from disarm._enums import LANG_AUTO, LANG_META, SCRIPT_META
@@ -242,15 +241,6 @@ class TestEveryLangTransliterates:
             result = transliterate(sample, lang=lang)
             assert isinstance(result, str)
             assert len(result) > 0
-
-    def test_slugify_each_lang(self, all_langs):
-        """slugify(sample, lang=code) must produce a non-empty slug."""
-        for lang in all_langs:
-            sample = LANG_SAMPLES[lang]
-            result = slugify(sample, lang=lang)
-            assert isinstance(result, str)
-            # Some very short scripts may produce empty slugs; just check no crash
-            assert result is not None
 
     def test_batch_all_langs(self, all_langs):
         """transliterate([...], lang=code) must work for every language."""

@@ -16,13 +16,14 @@ finding is about.
 > Python's documented `[?]` and moved the other bindings to it; E2 kept the documented
 > `ErrorKind::Unsupported` and moved the code. Re-run after #1046 on the cases these
 > findings touch (`tr`, `tr_de`, `tr_uk`, `tr_auto`, `tr_bad`, `sa`, `dj`, `dj_sm`, `fu`,
-> `slug`, `zs`, `zs_def`, `zi_def`, `nc_ara`, `nc_heb`, `fc`, `re_empty`; `zs_def` and
-> `zi_def` are new and call each binding's own default): 89,860,992 comparisons, no
-> difference in any binding, Java now expressing `nc_ara` and `nc_heb`. The C runner's
-> `tr_bad` blocks differ by CRC only, because C errors carry no kind and are compared by
-> message. The `surr 3000 7` relational check passes in Python, Node and Ruby on all 79
-> cases; Java has no such mode yet, and J1 is pinned by `FormalFindingsTest` and the
-> shim's unit tests instead. The sections below describe the baseline.
+> `zs`, `zs_def`, `zi_def`, `nc_ara`, `nc_heb`, `fc`, `re_empty`, and one case #1268 has
+> since removed; `zs_def` and `zi_def` are new and call each binding's own default):
+> 89,860,992 comparisons, no difference in any binding, Java now expressing `nc_ara` and
+> `nc_heb`. The C runner's `tr_bad` blocks differ by CRC only, because C errors carry no
+> kind and are compared by message. The `surr 3000 7` relational check passes in Python,
+> Node and Ruby on all 79 cases; Java has no such mode yet, and J1 is pinned by
+> `FormalFindingsTest` and the shim's unit tests instead. The sections below describe the
+> baseline.
 
 Baseline: worktree at `595fbda` (main before #1016). Bindings built against the
 **in-repo** core with the `[patch.crates-io]` redirect from AGENTS.md ("Binding gates"),
@@ -43,7 +44,7 @@ Classes: (a) bug, (b) documentation overclaims, (c) parity gap against a documen
 | J1 | A lone surrogate becomes **three** U+FFFD, and one lone surrogate anywhere turns every well-formed emoji in the same string into six U+FFFD: `replaceEmoji` then removes nothing | Java/Kotlin | a | medium |
 | R1 | The Ruby shim reads a String's bytes as UTF-8 whatever its encoding says: an ISO-8859-1 `"caf\xE9"` transliterates to `"caf[?]"`, a Windows-1251 word to `"[?][?][?][?][?][?]"` | Ruby | a | medium |
 | B1 | `strip_zalgo`'s default cap is 2 in Node and Ruby; the core's is 3 since #788, and Python's is 3 | Node, Ruby | a | medium |
-| B2 | An unknown `lang` is silently ignored by `transliterate`, `find_untranslatable` and `slugify` in Node, Ruby, Java, C and the Rust API, and rejected by Python (#68) and by `search_key` in the same bindings | all but Python | a | medium |
+| B2 | An unknown `lang` is silently ignored by `transliterate` and `find_untranslatable` in Node, Ruby, Java, C and the Rust API, and rejected by Python (#68) and by `search_key` in the same bindings | all but Python | a | medium |
 | S1 | `strip_accents` on a character with a singleton canonical decomposition depends on the rest of the string: `U+037E` stays `U+037E` alone but becomes `;` beside any combining mark; Python always folds it. 1,401 of 1,152,064 inputs differ | core; Python vs the rest | a | medium |
 | D1 | `demojize` of an emoji it cannot name: `""` in the core, Node, Ruby, Java and C; `"[?]"` in Python. 3,105 inputs differ | Python vs the rest | a | low |
 | E1 | `api::register_replacements` is documented as "applied before the tables", but no public Rust API function applies it; only the PyO3 glue does | Rust API vs Python | a | medium |
@@ -65,8 +66,8 @@ functions, no difference); every option default of Java, Kotlin, Node, Ruby and 
 
 A **case** is one function with one fixed set of options (`tr_de` is `transliterate` with
 the `de` profile; `nc_lat_tr39` is `normalize_confusables` to Latin under the `tr39` digit
-policy). There are 77, listed in `difftest.py`'s `ALL_CASES`. Every runner implements the
-same protocol:
+policy). There are 78 (79 before #1268), listed in `difftest.py`'s `ALL_CASES`. Every
+runner implements the same protocol:
 
 * **Inputs.** Index `i < 1,112,064` is the `i`-th Unicode scalar value (surrogates
   skipped); the next 40,000 are the lines of `corpus.hex` (hex of UTF-8, so no runner
@@ -108,7 +109,7 @@ shows up as block 0 differing by CRC and then as zero differences input by input
 | Node | 77 | 88,708,928 | none | none |
 | Ruby | 77 | 88,708,928 | none | none |
 | Java | 75 | 86,404,800 | none | `nc_ara`, `nc_heb` (J2) |
-| C | 67 | 77,188,288 | none | `isn_nfc`, `gsplit`, `gtrunc1`, `ds`, `ha`, `fu`, `slug`, `zs`, `zi`, `isconf` (the C ABI does not export them) |
+| C | 67 | 77,188,288 | none | `isn_nfc`, `gsplit`, `gtrunc1`, `ds`, `ha`, `fu`, `zs`, `zi`, `isconf`, and one case #1268 has since removed (the C ABI does not export them) |
 
 Kotlin was not built (it needs Gradle and the Kotlin plugin); it delegates every call to
 the Java facade, so the Java rows cover its behaviour but not its signatures.
@@ -314,14 +315,13 @@ Fix: default 3 in both bindings; correct the four doc lines.
 `api::Transliterate::lang` stores the code and `run` uses it without validation
 (`src/api/transliterate.rs:169-173, 198-218`); an unknown code falls back to the default
 tables. `validate_lang` (`src/transliterate.rs:37-62`, #68) is called only from the PyO3
-glue (`src/py/transliterate.rs:220, 332, 404`, `src/py/slugify.rs:53, 124, 224`) and the
-presets. So the rule "a typo'd `lang` is rejected" lives in a binding, and the other four
-bindings, which wrap `api::Transliterate` and `api::slugify`, do not have it:
+glue (`src/py/transliterate.rs:220, 332, 404`) and the presets. So the rule "a typo'd
+`lang` is rejected" lives in a binding, and the other four bindings, which wrap
+`api::Transliterate`, do not have it:
 
 ```
 Rust:   Transliterate::new().lang("UK").run(kyiv)   = "Kiyiv"   (with "uk": "Kyiv")
 node:   transliterate(kyiv, { lang: 'UK' })           "Kiyiv"
-        slugify('M\u00fcnchen', { lang: 'dee' })       "munchen"
         searchKey('M\u00fcnchen', { lang: 'zz' })      threw DisarmInvalidArgument: unknown language code 'zz' ...
 ruby:   Disarm.transliterate(kyiv, lang: "UK")        "Kiyiv"
 java:   transliterate(kyiv, lang("UK"))                "Kiyiv"
@@ -330,8 +330,8 @@ python: transliterate(kyiv, lang='UK')                 InvalidArgumentError: unk
 ```
 
 Fix: validate in the core. Add `pub fn validate_lang(&str) -> Result<(), Error>` to
-`api` (or a fallible `Transliterate::try_run`, and the same check in `api::slugify`'s
-config), and call it from the Node, Ruby, JNI and C shims where they call `.lang(..)`.
+`api` (or a fallible `Transliterate::try_run`), and call it from the Node, Ruby, JNI and
+C shims where they call `.lang(..)`.
 
 ### S1: `strip_accents` on a singleton decomposition depends on the rest of the string (a, medium)
 
@@ -424,7 +424,6 @@ rejects only negatives): `NaN` becomes 0, `0.9` becomes 0, `2**64` saturates.
 stripZalgo('caf\u00e9', { maxMarks: NaN })      "cafe"
 graphemeTruncate('abcdef', NaN)                 ""
 isZalgo('a\u0301\u0301', { threshold: NaN })    true
-slugify('hello world', { maxLength: 5.5 })      "hello"
 ```
 
 Python raises `TypeError` for a float; Ruby and Java take integers. Fix: in `index.ts`,
@@ -468,7 +467,7 @@ members.
   (`python/disarm/_boundary.py:68-79`) retries with scrubbed arguments; a generator
   consumed by the first attempt would be empty on the retry. Not reachable:
   `find_key_collisions` and `nearest_match` reject a generator before the boundary, and
-  `has_anomalies` and `slugify(stopwords=...)` materialise it first
+  `has_anomalies` materialises it first
   (`repro/python_repro.py`, last block).
 * **Retry running a callback twice.** A `UnicodeEncodeError` raised inside an
   `EmojiProvider.lookup` could trigger the retry; the provider's exceptions are caught and

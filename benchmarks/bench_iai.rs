@@ -29,7 +29,6 @@ use disarm::api::{escape_html, percent_encode, UrlComponent};
 use disarm::api::{find_confusables, is_confusable, normalize_confusables, skeleton_key};
 use disarm::api::{has_anomalies, inspect_anomalies};
 use disarm::api::{normalize, DigitPolicy, NormalizationForm, TargetScript};
-use disarm::api::{try_slugify, SlugConfig};
 use disarm::api::{OnUnknown, Transliterate};
 
 use gungraun::{
@@ -84,15 +83,6 @@ fn transliterate_doc(text: String) -> usize {
             .unwrap(),
     )
     .len()
-}
-
-// Slugify identity/ASCII path and a diacritic-heavy Latin path.
-#[library_benchmark]
-#[bench::ascii(doc("ascii_doc"))]
-#[bench::latin(doc("latin_doc"))]
-fn slugify_doc(text: String) -> usize {
-    let config = SlugConfig::default();
-    black_box(try_slugify(black_box(&text), &config).unwrap()).len()
 }
 
 // Output encoders (#311), fresh-string regime. escape_html on metacharacter-free
@@ -255,7 +245,6 @@ library_benchmark_group!(
     config = LibraryBenchmarkConfig::default().tool(Callgrind::with_args(["--cache-sim=yes"])),
     benchmarks = [
         transliterate_doc,
-        slugify_doc,
         escape_html_doc,
         percent_encode_doc,
         strip_log_injection_doc

@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
 """Differential test: the Lean models against the real library.
 
-    python3 scripts/difftest.py [--only F|S|U|L|E|D] [--exhaustive N] [--random N] [--seed S]
+    python3 scripts/difftest.py [--only F|L|E|D] [--exhaustive N] [--random N] [--seed S]
 
 Needs the model's driver built (`lake build difftest` in `formal/lean/Sanitizers`) and an
 importable `disarm`. Each model is fed the same cases as the library, through the public
 Python surface, and the outputs are compared as strings. Exit status is 0 only when every
-comparison agrees.
+comparison agrees and, for F, every output comes back unchanged (see below).
 
 Model tags (one per line of the driver protocol, see `Main.lean`):
 
-  F  sanitize_filename            S  slugify (ASCII path)
-  U  UniqueSlugifier sequences    L  strip_log_injection
+  F  sanitize_filename            L  strip_log_injection
   E  escape_html / percent_encode D  edit_distance
 
+F compares the library with `sanitizeNow`, the model of the code as it is now, and also
+reports how many cases the model of the code as found at `595fbda` (`sanitize`) and the
+proposed fix (`sanitizeFixed`) answer differently. A separator the library refuses is
+compared as `REJECT`. Besides the grid and the random words, F runs three fixed probes that
+draw nothing from the RNG (so the random cases of F, E and D do not move): the separator
+check, every ASCII character in a few positions, and every reserved name in four casings.
+
+"F outputs" then feeds each distinct (output, arguments) pair of the F cases back through
+the library and `sanitizeNow`, compares the two, and counts how many each returns
+unchanged. With the grid's own comparison and `now_filename_idem`, that makes P9 on the
+grid a statement about the library, not only about the model.
+
 The exhaustive alphabets are the ones `Sanitizers/Bounded.lean` quantifies over, so a
-bounded theorem about the *current* model is also a statement about the library on those
-words. Non-ASCII test data is written as escapes only.
+bounded theorem about `sanitizeNow` is also a statement about the library as it is now on
+those words (and one about `sanitize` was about the library at `595fbda`). Non-ASCII test
+data is written as escapes only.
 """
 
 from __future__ import annotations
@@ -34,6 +46,14 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 EXE = HERE / ".lake" / "build" / "bin" / "difftest"
 
 PLAT = {"u": "universal", "w": "windows", "p": "posix"}
+
+# For the summary line: what the driver's first field is, and what its later fields are.
+# L and E print the model twice, which says nothing, so they get no label.
+MODEL = {"F": "sanitizeNow", "D": "the DP"}
+SECOND = {
+    "F": ("the model as found at 595fbda", "the proposed fix"),
+    "D": ("the specification (lev)",),
+}
 
 
 def enc(s: str) -> str:
@@ -58,40 +78,57 @@ class Runner:
     def __init__(self) -> None:
         self.total = 0
         self.agree = 0
-        self.fix_changed = 0
+        self.changed: list[int] = []
         self.mismatches: list = []
         self.batch: list = []
+        # F: each accepted (output, separator, max_length, platform, preserve) seen.
+        self.outputs: set = set()
+        # F outputs: how many cases the library and the model return unchanged.
+        self.lib_same = 0
+        self.model_same = 0
 
-    def add(self, line: str, expected: str, label) -> None:
-        self.batch.append((line, expected, label))
+    def add(self, line: str, expected: str, label, same: str | None = None) -> None:
+        """`same`, when given, is the input itself, encoded: the case is an output fed
+        back, and the runner counts whether each side returns it unchanged."""
+        self.batch.append((line, expected, label, same))
         if len(self.batch) >= 100_000:
             self.flush()
 
     def flush(self) -> None:
         if not self.batch:
             return
-        inp = "".join(line + "\n" for line, _, _ in self.batch)
+        inp = "".join(line + "\n" for line, _, _, _ in self.batch)
         res = subprocess.run([str(EXE)], input=inp, capture_output=True, text=True, check=True)
         outs = res.stdout.split("\n")
-        for (line, expected, label), out in zip(self.batch, outs[: len(self.batch)], strict=True):
+        for (line, expected, label, same), out in zip(
+            self.batch, outs[: len(self.batch)], strict=True
+        ):
             self.total += 1
-            cur, _, fixed = out.partition("\t")
-            if cur.startswith("ERR"):
-                raise SystemExit(f"driver error {cur} on {line!r}")
-            if cur == expected:
+            model, *others = out.split("\t")
+            if model.startswith("ERR"):
+                raise SystemExit(f"driver error {model} on {line!r}")
+            if model == expected:
                 self.agree += 1
             else:
                 if len(self.mismatches) < 20:
-                    self.mismatches.append(
-                        (
-                            label,
-                            ascii(dec(cur)) if not cur.startswith("#") else cur,
-                            ascii(dec(expected)) if not expected.startswith("#") else expected,
-                        )
-                    )
-            if fixed != cur:
-                self.fix_changed += 1
+                    self.mismatches.append((label, ascii(dec(model)), ascii(dec(expected))))
+            if same is not None:
+                self.lib_same += expected == same
+                self.model_same += model == same
+            if len(self.changed) < len(others):
+                self.changed.extend([0] * (len(others) - len(self.changed)))
+            for i, other in enumerate(others):
+                if other != model:
+                    self.changed[i] += 1
         self.batch = []
+
+    def summary(self, tag: str) -> str:
+        line = f"{tag}: {self.agree} of {self.total} agree"
+        diffs = [
+            f"{name} differs from {MODEL[tag]} on {n}"
+            for name, n in zip(SECOND.get(tag, ()), self.changed, strict=False)
+        ]
+        return "; ".join([line, ", ".join(diffs)]) if diffs else line
 
 
 # ---------------------------------------------------------------- F: sanitize_filename
@@ -111,12 +148,86 @@ F_RAND_ALPHA = list('abcCONnulAUX.. //\\:*?"<>|_-%$1') + [
 ]
 
 
+# Separators for the validation probe: every printable ASCII character and space, and a
+# few the library must refuse or accept as a whole (a control, DEL, a bidi override, a
+# no-break space, a space inside a longer separator, a path separator after a legal one).
+F_SEP_PROBE = [chr(c) for c in range(0x20, 0x7F)] + [
+    "",
+    "\x00",
+    "\t",
+    "\x7f",
+    "\u202e",
+    "\u00a0",
+    "_ ",
+    " _",
+    "  ",
+    "-/",
+    "ab",
+]
+
+
+# Every ASCII character, alone and doubled, inside a stem, before and after a device name,
+# and inside and after an extension.
+F_ASCII_PATTERNS = [
+    "{c}",
+    "{c}{c}",
+    "a{c}b.txt",
+    "x{c}{c}y",
+    "{c}.con",
+    "CON{c}",
+    "a.{c}",
+    "{c}a.{c}b",
+]
+F_ASCII_SEPS = ["_", "", "-", " ", "."]
+
+# Every name in `WINDOWS_RESERVED` (src/filename.rs), in four casings, alone, with an
+# extension, as the extension, and with trailing dots, spaces, separators and letters.
+F_RESERVED = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *[f"COM{i}" for i in range(10)],
+    *[f"LPT{i}" for i in range(10)],
+    "CLOCK$",
+    "KEYBD$",
+    "SCREEN$",
+]
+F_RESERVED_PATTERNS = [
+    "{r}",
+    "{r}.txt",
+    "*.{r}",
+    "_.{r}",
+    "{r}.",
+    "{r} ",
+    "{r} .txt",
+    "{r}*",
+    "{r} _",
+    "{r}x",
+    "{r}.a.b",
+    "{r}.tar.gz",
+]
+F_RESERVED_SEPS = ["_", " ", ""]
+
+
+def casings(name: str) -> list[str]:
+    """The name in upper case, lower case, title case and with only its first letter
+    lowered, each once."""
+    return list(dict.fromkeys([name, name.lower(), name.title(), name[:1].lower() + name[1:]]))
+
+
 def f_case(r: Runner, text: str, sep: str, ml: int, pl: str, pe: bool) -> None:
-    expected = disarm.sanitize_filename(
-        text, separator=sep, max_length=ml, platform=PLAT[pl], preserve_extension=pe
-    )
+    try:
+        out = disarm.sanitize_filename(
+            text, separator=sep, max_length=ml, platform=PLAT[pl], preserve_extension=pe
+        )
+    except disarm.InvalidArgumentError:
+        expected = "REJECT"
+    else:
+        expected = enc(out)
+        r.outputs.add((out, sep, ml, pl, pe))
     line = "\t".join(["F", enc(text), enc(sep), str(ml), pl, "1" if pe else "0"])
-    r.add(line, enc(expected), ("F", text, sep, ml, pl, pe))
+    r.add(line, expected, ("F", text, sep, ml, pl, pe))
 
 
 def run_f(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
@@ -133,123 +244,28 @@ def run_f(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
             rng.choice("uwp"),
             rng.random() < 0.5,
         )
+    # No draws from `rng` below, so the cases above and the other models' are unchanged.
+    for sep, pl, text in itertools.product(F_SEP_PROBE, "uwp", ["a b.c", "con *x"]):
+        f_case(r, text, sep, 0, pl, True)
+    for c, pat in itertools.product(map(chr, range(128)), F_ASCII_PATTERNS):
+        for sep, pl, ml, pe in itertools.product(F_ASCII_SEPS, "uwp", [0, 3, 5], (False, True)):
+            f_case(r, pat.format(c=c), sep, ml, pl, pe)
+    for name, pat in itertools.product(F_RESERVED, F_RESERVED_PATTERNS):
+        for text in (pat.format(r=n) for n in casings(name)):
+            for sep, pl, ml, pe in itertools.product(
+                F_RESERVED_SEPS, "uwp", [0, 3, 4, 5, 6, 8], (False, True)
+            ):
+                f_case(r, text, sep, ml, pl, pe)
 
 
-# ---------------------------------------------------------------- S: slugify (ASCII path)
-
-S_ALPHA = ["a", "B", "1", " ", "-", "!"]
-S_SEPS = ["-", "", "--", "-_", "."]
-S_STOPS = [(), ("a",), ("A", "b1"), ("b",)]
-S_RAND_ALPHA = list("abcABC019 -_.!?/#'\"()[]") + ["\t", "\x7f"]
-
-
-def s_line(text, sep, ml, wb, so, lc, stops) -> str:
-    return "\t".join(
-        [
-            "S",
-            enc(text),
-            enc(sep),
-            str(ml),
-            "1" if wb else "0",
-            "1" if so else "0",
-            "1" if lc else "0",
-            ",".join(enc(w) for w in stops),
-        ]
-    )
-
-
-def s_case(r: Runner, text, sep, ml, wb, so, lc, stops) -> None:
-    expected = disarm.slugify(
-        text,
-        separator=sep,
-        max_length=ml,
-        word_boundary=wb,
-        save_order=so,
-        lowercase=lc,
-        stopwords=list(stops),
-    )
-    r.add(
-        s_line(text, sep, ml, wb, so, lc, stops),
-        enc(expected),
-        ("S", text, sep, ml, wb, so, lc, stops),
-    )
-
-
-def run_s(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
-    for w in words(S_ALPHA, n_exh):
-        for sep, ml, wb, stops in itertools.product(
-            S_SEPS, (0, 1, 2, 3, 4, 5), (False, True), S_STOPS
-        ):
-            s_case(r, w, sep, ml, wb, rng.random() < 0.5, rng.random() < 0.8, stops)
-    for _ in range(n_rand):
-        w = "".join(rng.choice(S_RAND_ALPHA) for _ in range(rng.randint(0, 20)))
-        stops = rng.choice(S_STOPS + [("the", "of"), ("ab", "C")])
-        s_case(
-            r,
-            w,
-            rng.choice(S_SEPS + ["_", "ab", "--_"]),
-            rng.choice([0, 1, 2, 3, 4, 5, 6, 8, 10, 15]),
-            rng.random() < 0.5,
-            rng.random() < 0.5,
-            rng.random() < 0.8,
-            stops,
+def run_f_outputs(r: Runner, outputs: set) -> None:
+    """Each distinct accepted (output, arguments) of the F run, sanitized again."""
+    for out, sep, ml, pl, pe in sorted(outputs):
+        again = disarm.sanitize_filename(
+            out, separator=sep, max_length=ml, platform=PLAT[pl], preserve_extension=pe
         )
-
-
-# ---------------------------------------------------------------- U: UniqueSlugifier
-
-U_TEXTS = ["ab cd", "ab", "ab-1", "!!!", "x", "a b c", "AB CD", "ab c", "abcdef"]
-
-
-def u_case(r: Runner, texts, sep, ml, wb, so, lc, stops) -> None:
-    u = disarm.UniqueSlugifier(
-        separator=sep,
-        max_length=ml,
-        word_boundary=wb,
-        save_order=so,
-        lowercase=lc,
-        stopwords=list(stops),
-    )
-    out = []
-    for t in texts:
-        try:
-            out.append(enc(u(t)))
-        except disarm.DisarmError as e:
-            msg = str(e)
-            out.append(
-                "#M" if "too small" in msg else "#A" if "attempt" in msg.lower() else "#?" + msg
-            )
-    line = "\t".join(
-        [
-            "U",
-            enc(sep),
-            str(ml),
-            "1" if wb else "0",
-            "1" if so else "0",
-            "1" if lc else "0",
-            ",".join(enc(w) for w in stops),
-            ",".join(enc(t) for t in texts),
-        ]
-    )
-    r.add(line, ",".join(out), ("U", texts, sep, ml, wb, so, lc, stops))
-
-
-def run_u(r: Runner, n_exh: int, n_rand: int, rng: random.Random) -> None:
-    for _ in range(max(n_rand // 10, 1000)):
-        texts = [rng.choice(U_TEXTS) for _ in range(rng.randint(1, 12))]
-        u_case(
-            r,
-            texts,
-            rng.choice(["-", "--", "_", "-_"]),
-            rng.choice(range(0, 10)),
-            rng.random() < 0.5,
-            rng.random() < 0.5,
-            rng.random() < 0.8,
-            rng.choice([(), ("ab",), ("x",)]),
-        )
-    # one long run of a single base, across the counter's digit boundaries
-    for ml in (0, 2, 3, 4, 5):
-        u_case(r, ["ab"] * 120, "-", ml, False, False, True, ())
+        line = "\t".join(["F", enc(out), enc(sep), str(ml), pl, "1" if pe else "0"])
+        r.add(line, enc(again), ("F outputs", out, sep, ml, pl, pe), same=enc(out))
 
 
 # ---------------------------------------------------------------- L, H, P, D
@@ -322,12 +338,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1016)
     a = ap.parse_args()
     rng = random.Random(a.seed)
-    tags = a.only or "FSULED"
+    tags = a.only or "FLED"
     ok = True
     for tag, fn in (
         ("F", run_f),
-        ("S", run_s),
-        ("U", run_u),
         ("L", run_l),
         ("E", run_e),
         ("D", run_d),
@@ -337,13 +351,21 @@ def main() -> int:
         r = Runner()
         fn(r, a.exhaustive, a.random, rng)
         r.flush()
-        print(
-            f"{tag}: {r.agree} of {r.total} agree; the fixed model differs from the "
-            f"current one on {r.fix_changed}"
-        )
+        print(r.summary(tag))
         for m in r.mismatches:
             print("   MISMATCH", m)
         ok &= r.agree == r.total
+        if tag == "F":
+            o = Runner()
+            run_f_outputs(o, r.outputs)
+            o.flush()
+            print(
+                f"F outputs: {o.agree} of {o.total} agree; the library returns {o.lib_same} "
+                f"unchanged, sanitizeNow {o.model_same}"
+            )
+            for m in o.mismatches:
+                print("   MISMATCH", m)
+            ok &= o.agree == o.total == o.lib_same == o.model_same
     return 0 if ok else 1
 
 

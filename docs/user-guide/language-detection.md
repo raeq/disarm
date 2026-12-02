@@ -4,7 +4,7 @@ How disarm's `lang="auto"` detection works, from script identification through c
 
 ## Overview
 
-When `lang="auto"` is passed to `transliterate()`, `slugify()`, `catalog_key()`, or any other function that accepts a `lang` parameter, disarm runs a three-stage detection pipeline:
+When `lang="auto"` is passed to `transliterate()`, `catalog_key()`, or any other function that accepts a `lang` parameter, disarm runs a three-stage detection pipeline:
 
 1. **Script identification** — find the dominant non-Latin, non-Common script
 2. **Character-level discrimination** — scan for exclusive characters that uniquely identify a language within ambiguous scripts
@@ -393,25 +393,21 @@ transliterate("Софія", lang="auto")  # Defaults to Russian (no Bulgarian di
 ```python
 from disarm import (
     transliterate,
-    slugify,
     catalog_key,
     search_key,
     sort_key,
     TextPipeline,
-    Slugifier,
     Text,
 )
 
 # Functions
 transliterate("Київ", lang="auto")
-slugify("Київ", lang="auto")
 catalog_key("Москва", lang="auto")
 search_key("Straße", lang="auto")
 sort_key("Війна і мир", lang="auto")
 
 # Classes
 pipe = TextPipeline(transliterate=True, lang="auto")
-slug = Slugifier(lang="auto")
 
 # Text builder
 Text("Київ").transliterate(lang="auto").value

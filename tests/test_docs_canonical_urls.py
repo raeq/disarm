@@ -32,9 +32,9 @@ def _hook():
 SITE = "https://docs.disarm.dev"
 
 #: Left column is what MkDocs writes; right is what Cloudflare answers with 200. The first
-#: three rows were measured against the live site before the hook was written.
+#: three rows have the shapes measured against the live site before the hook was written.
 CASES = [
-    (f"{SITE}/user-guide/slugification.html", f"{SITE}/user-guide/slugification"),
+    (f"{SITE}/user-guide/transliteration.html", f"{SITE}/user-guide/transliteration"),
     (f"{SITE}/index.html", f"{SITE}/"),
     (f"{SITE}/BINDINGS.html", f"{SITE}/BINDINGS"),
     (f"{SITE}/api/transforms.html", f"{SITE}/api/transforms"),
@@ -64,12 +64,12 @@ def test_og_url_is_rewritten_too() -> None:
     the canonical alone left 78 tags pointing at a 308 (#694 review)."""
     hook = _hook()
     page = (
-        f'<link rel="canonical" href="{SITE}/user-guide/slugification.html" />\n'
-        f'<meta property="og:url" content="{SITE}/user-guide/slugification.html" />'
+        f'<link rel="canonical" href="{SITE}/user-guide/transliteration.html" />\n'
+        f'<meta property="og:url" content="{SITE}/user-guide/transliteration.html" />'
     )
     out = hook.on_post_page(page, None, None)
     assert ".html" not in out, out
-    assert out.count(f"{SITE}/user-guide/slugification") == 2
+    assert out.count(f"{SITE}/user-guide/transliteration") == 2
 
 
 def test_the_hook_runs_on_every_build() -> None:

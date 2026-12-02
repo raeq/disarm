@@ -89,7 +89,6 @@ assert transliterate("♠", errors="preserve") == "♠"
 
 Beyond basic transliteration, disarm also provides:
 
-- `slugify()` — URL slug generation
 - `sanitize_filename()` — OS-safe filenames
 - `normalize_confusables()` — homoglyph normalization
 - `TextPipeline` — composable text processing

@@ -31,7 +31,6 @@ import pytest
 from disarm import (
     fold_case,
     sanitize_filename,
-    slugify,
     strip_accents,
     transliterate,
 )
@@ -100,7 +99,6 @@ def test_batch_matches_loop():
 
 def test_documented_example_outputs():
     """The exact outputs shown alongside the speed claims on the page."""
-    assert slugify("Crème Brûlée") == "creme-brulee"
     assert sanitize_filename("my<illegal>:name?.txt") == "my_illegal_name.txt"
     assert fold_case("Straße") == "strasse"
     assert strip_accents("café résumé") == "cafe resume"
@@ -133,17 +131,6 @@ def test_document_scale_faster_than_unidecode():
     ) * 40
     ratio = _speed_ratio(transliterate, unidecode, document, inner=400, reps=5)
     assert ratio > 6, f"document-scale vs Unidecode: {ratio:.1f}x (floor 6x)"
-
-
-@pytest.mark.slow
-def test_slugify_faster_than_python_slugify():
-    """Published ~6–11× vs python-slugify; floor 3×."""
-    py_slugify = pytest.importorskip(
-        "slugify", reason="python-slugify not installed; see requirements/bench.txt"
-    ).slugify
-    title = "Hello, World! Crème Brûlée & Café — a Long-ish Title for Slugging"
-    ratio = _speed_ratio(slugify, py_slugify, title)
-    assert ratio > 3, f"slugify vs python-slugify: {ratio:.1f}x (floor 3x)"
 
 
 @pytest.mark.slow

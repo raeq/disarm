@@ -106,7 +106,6 @@ def main() -> int:
         ("key builder: search_key", lambda: disarm.search_key("  Café  RÉSUMÉ  "), "cafe resume"),
         ("key builder: catalog_key", lambda: disarm.catalog_key("ΩMEGA  café"), "omega cafe"),
         ("transform: transliterate", lambda: disarm.transliterate("Москва"), "Moskva"),
-        ("transform: slugify", lambda: disarm.slugify("Hello, World!"), "hello-world"),
         ("predicate: is_confusable", lambda: disarm.is_confusable("раypal"), True),
         ("detector: has_anomalies", lambda: disarm.has_anomalies("ad\u200bmin"), True),
         ("detector: has_anomalies (clean)", lambda: disarm.has_anomalies("admin"), False),

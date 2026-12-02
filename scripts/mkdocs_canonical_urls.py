@@ -5,8 +5,8 @@
 its own clean-URL behaviour: it answers the extensionless form with 200 and 308s the
 `.html` form to it. Measured on the live site:
 
-    /user-guide/slugification        200
-    /user-guide/slugification.html   308 -> /user-guide/slugification
+    /user-guide/transliteration      200
+    /user-guide/transliteration.html 308 -> /user-guide/transliteration
     /                                200
     /index.html                      308 -> /
 

@@ -1,7 +1,5 @@
 """Type stubs for disarm.Text fluent builder."""
 
-from collections.abc import Iterable
-
 from disarm._enums import Script
 from disarm._types import EmojiProvider, ErrorMode, NormalizationForm, Platform
 
@@ -57,26 +55,6 @@ class Text:
         ...
     def strip_zero_width_chars(self) -> Text:
         """Remove zero-width characters (ZWSP, ZWNJ, ZWJ, word joiner, BOM, ...)."""
-        ...
-    def slugify(
-        self,
-        *,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: Iterable[str] = (),
-        regex_pattern: str | None = None,
-        replacements: Iterable[tuple[str, str]] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        default: str | None = None,
-    ) -> Text:
-        """Generate a URL-safe slug."""
         ...
     def sanitize_filename(
         self,

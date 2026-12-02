@@ -113,7 +113,7 @@ _DOC_NONPUA = re.compile(r"\(([\d,]+) excluding the Private Use")
 
 @pytest.mark.parametrize("name", sorted(set(_EMPTY_KEY_CENSUS) - {"sanitize_filename"}))
 def test_the_docstrings_state_the_census(name: str) -> None:
-    """Item 4, half two: the nine docstrings say what the table says.
+    """Item 4, half two: the eight docstrings say what the table says.
 
     Raised in review on #943 — the test above was named as if it read the docstrings and
     read only the table, so prose and table could drift with the gate green. Both halves

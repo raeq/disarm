@@ -150,18 +150,6 @@ describe('confusables', () => {
   })
 })
 
-describe('slugify', () => {
-  test('sensible defaults', () => {
-    expect(disarm.slugify('Héllo, World!')).toBe('hello-world')
-  })
-  test('separator option', () => {
-    expect(disarm.slugify('a b c', { separator: '_' })).toBe('a_b_c')
-  })
-  test('maxLength with word boundary', () => {
-    expect(disarm.slugify('Very Long Title Here', { maxLength: 10, wordBoundary: true })).toBe('very-long')
-  })
-})
-
 describe('canonicalization', () => {
   test('stripAccents', () => expect(disarm.stripAccents('café')).toBe('cafe'))
   test('foldCase', () => expect(disarm.foldCase('HELLO')).toBe('hello'))
@@ -364,9 +352,6 @@ describe('negative size/threshold validation', () => {
   })
   test('sanitizeFilename rejects a negative maxLength', () => {
     expect(() => disarm.sanitizeFilename('x', { maxLength: -1 })).toThrow(DisarmInvalidArgument)
-  })
-  test('slugify rejects a negative maxLength', () => {
-    expect(() => disarm.slugify('hello', { maxLength: -1 })).toThrow(DisarmInvalidArgument)
   })
 })
 
@@ -764,7 +749,6 @@ describe('B2: an unknown lang is rejected everywhere, as searchKey always did', 
     ['transliterate', () => disarm.transliterate(kyiv, { lang: 'UK' })],
     ['transliterate with a scheme', () => disarm.transliterate(kyiv, { lang: 'UK', scheme: 'gost7034' })],
     ['findUntranslatable', () => disarm.findUntranslatable(kyiv, { lang: 'UK' })],
-    ['slugify', () => disarm.slugify('M\u00fcnchen', { lang: 'dee' })],
     ['searchKey', () => disarm.searchKey('M\u00fcnchen', { lang: 'zz' })],
   ])('%s', (_name, fn) => {
     expect(fn).toThrow(DisarmInvalidArgument)
@@ -772,7 +756,6 @@ describe('B2: an unknown lang is rejected everywhere, as searchKey always did', 
   })
   test('a known lang still works', () => {
     expect(disarm.transliterate(kyiv, { lang: 'uk' })).toBe('Kyiv')
-    expect(disarm.slugify('M\u00fcnchen', { lang: 'de' })).toBe('muenchen')
     expect(disarm.findUntranslatable(kyiv, { lang: 'auto' })).toEqual([])
   })
 })
@@ -801,7 +784,6 @@ describe('N1: sizes are non-negative integers, not coerced', () => {
       () => disarm.stripZalgo('caf\u00e9', { maxMarks: value }),
       () => disarm.isZalgo('a\u0301\u0301', { threshold: value }),
       () => disarm.graphemeTruncate('abcdef', value),
-      () => disarm.slugify('hello world', { maxLength: value }),
       () => disarm.sanitizeFilename('x', { maxLength: value }),
       () => disarm.nearestMatch('a', ['b'], { maxDistance: value }),
     ]
@@ -812,7 +794,7 @@ describe('N1: sizes are non-negative integers, not coerced', () => {
   test('the finding itself: NaN no longer strips the accent', () => {
     expect(() => disarm.stripZalgo('caf\u00e9', { maxMarks: Number.NaN })).toThrow(/non-negative integer/)
     expect(disarm.stripZalgo('caf\u00e9', { maxMarks: 0 })).toBe('cafe')
-    expect(disarm.slugify('hello world', { maxLength: 5 })).toBe('hello')
+    expect(disarm.sanitizeFilename('ab_cd', { maxLength: 3, preserveExtension: false })).toBe('ab')
     expect(disarm.graphemeTruncate('abcdef', 0)).toBe('')
   })
 })

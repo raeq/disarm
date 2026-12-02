@@ -22,5 +22,4 @@ puts "-- B2: an unknown `lang` is accepted silently --"
 kyiv = "\u{41a}\u{438}\u{457}\u{432}"
 show("Disarm.transliterate(kyiv, lang: \"uk\")") { Disarm.transliterate(kyiv, lang: "uk") }
 show("Disarm.transliterate(kyiv, lang: \"UK\")") { Disarm.transliterate(kyiv, lang: "UK") }
-show("Disarm.slugify(\"M\\u00fcnchen\", lang: \"dee\")") { Disarm.slugify("M\u{fc}nchen", lang: "dee") }
 show("Disarm.search_key(\"M\\u00fcnchen\", lang: \"dee\")") { Disarm.search_key("M\u{fc}nchen", lang: "dee") }

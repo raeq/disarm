@@ -24,7 +24,6 @@ The two operations people most often confuse are *visual* confusable folding
 import {
   normalizeConfusables,
   transliterate,
-  slugify,
   isSuspiciousHostname,
 } from 'disarm'
 
@@ -34,7 +33,6 @@ normalizeConfusables('раypal') // => 'paypal'
 // Phonetic romanization — readable ASCII, NOT a security control.
 // A language profile sharpens the output: the uk profile gives Київ → Kyiv.
 transliterate('Київ', { lang: 'uk' }) // => 'Kyiv'
-slugify('Héllo Wörld') // => 'hello-world'
 
 // Hostname / IDN spoof check (a false result is not a safety guarantee)
 isSuspiciousHostname('pаypal.com') // => true

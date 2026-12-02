@@ -60,8 +60,8 @@ def test_it_is_turned_off_with_n_0_not_by_unloading_the_plugin(
 
 def test_a_callers_own_n_still_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     """Forwarded arguments come after ours, and pytest honours the last `-n`."""
-    argv = _argv_for(monkeypatch, ["-n", "2", "-k", "slug"])
-    assert argv[-4:] == ["-n", "2", "-k", "slug"], argv
+    argv = _argv_for(monkeypatch, ["-n", "2", "-k", "translit"])
+    assert argv[-4:] == ["-n", "2", "-k", "translit"], argv
     assert argv.index("0") < len(argv) - 4, argv
 
 

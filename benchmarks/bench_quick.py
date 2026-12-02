@@ -24,7 +24,6 @@ INPUTS = {
     "cyrillic": "Москва — столица России",
     "cjk": "北京是中国的首都",
     "mixed": "Hello café мир 日本 résumé Straße",
-    "slug_title": "My Blog Post — Ünïcödé Édition! #3",
 }
 
 
@@ -43,27 +42,12 @@ def main() -> None:
     # -- Transliteration --
     print("\n--- transliterate ---")
     for name, text in INPUTS.items():
-        if name == "slug_title":
-            continue
         _bench(f"transliterate/{name}", lambda t=text: disarm.transliterate(t))
 
     # ASCII fast path
     _bench(
         "transliterate/ascii_fast_path",
         lambda: disarm.transliterate("pure ascii text no accents"),
-    )
-
-    # -- Slugify --
-    print("\n--- slugify ---")
-    _bench("slugify/default", lambda: disarm.slugify(INPUTS["slug_title"]))
-    _bench(
-        "slugify/with_options",
-        lambda: disarm.slugify(
-            INPUTS["slug_title"],
-            separator="_",
-            max_length=30,
-            word_boundary=True,
-        ),
     )
 
     # -- Case folding --

@@ -45,11 +45,10 @@ vowel signs character by character, which is real work Unidecode does not do.
 | Cyrillic | **~11×** |
 | ASCII passthrough (~57 ns) | returns the original object |
 
-**Slugify and filename sanitisation** (per call, vs the dedicated library):
+**Filename sanitisation** (per call, vs the dedicated library):
 
 | Operation | Comparator | Speedup | Note |
 |---|---|---|---|
-| `slugify` | python-slugify | **~6–11×** | also transliterates accented words; ~390K slugs/sec on titles |
 | `sanitize_filename` | pathvalidate | **~7–11×** | also transliterates, collapses dot-runs, sanitises extensions |
 
 **Unidecode's own four-cell benchmark** — the cross-product of Unidecode's two entry
@@ -114,7 +113,7 @@ comparators from `requirements/bench.txt` installed with `--require-hashes`.
 Short-string ratios are the fresh-string regime (#303), median of 7 interleaved
 repetitions (`benchmarks/bench_ratio.py`); the four-cell figures come from
 `benchmarks/bench_unidecode_own.py`, document-scale throughput from
-`benchmarks/bench_vs_unidecode.py`, and the slugify, filename and "slower" rows
+`benchmarks/bench_vs_unidecode.py`, and the filename and "slower" rows
 from `benchmarks/bench_pyperf.py`, and the list-versus-loop figure from fresh strings
 (pyperf reuses one set of `str` objects, whose cached UTF-8 flatters the loop).
 **Your numbers will differ**; the ratios are the claim.

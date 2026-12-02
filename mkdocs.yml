@@ -90,7 +90,6 @@ nav:
   - Guide:
       - Confusable Detection: user-guide/confusables.md
       - Transliteration: user-guide/transliteration.md
-      - Slugification: user-guide/slugification.md
       - Normalization: user-guide/normalization.md
       - Normalize-First Canonicalization: user-guide/normalize-first.md
       - Filename Sanitization: user-guide/filenames.md
@@ -135,7 +134,6 @@ nav:
       - Why Migrate: migration/index.md
       - From Unidecode: migration/from-unidecode.md
       - "Unidecode → disarm Recipes": migration/unidecode-recipes.md
-      - From python-slugify: migration/from-python-slugify.md
       - From confusable_homoglyphs: migration/from-confusable-homoglyphs.md
       - From pathvalidate: migration/from-pathvalidate.md
       - From anyascii: migration/from-anyascii.md

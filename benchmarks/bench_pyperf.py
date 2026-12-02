@@ -17,7 +17,7 @@ Usage
 
 Dependencies
 ------------
-    pip install pyperf Unidecode text-unidecode anyascii python-slugify pathvalidate
+    pip install pyperf Unidecode text-unidecode anyascii pathvalidate
 """
 
 from __future__ import annotations
@@ -54,14 +54,6 @@ CJK_LONG = (
 
 # Mixed scripts — realistic web content
 MIXED = "Hello café мир 日本 résumé Straße 东京 naïve Zürich"  # 50 chars
-
-# Slug input — typical blog/CMS title
-SLUG_INPUT = "My Blog Post — Ünïcödé Édition! #3 🚀 café & résumé"
-SLUG_LONG = (
-    "Breaking News: Ünïcödé Söftware Cömpany Ànnóunces "
-    "Révölutionary Prödüct für 2024 — «Ça change tout» "
-    "says CEO Müller-Straße at the 日本 tech summit"
-)
 
 # Filename sanitization inputs
 FILENAME_SIMPLE = "my<file>:name?.txt"
@@ -266,46 +258,6 @@ def add_transliteration_benchmarks(runner: pyperf.Runner) -> None:
     )
 
 
-def add_slugify_benchmarks(runner: pyperf.Runner) -> None:
-    """Slugification: disarm vs python-slugify."""
-
-    # -- disarm --
-    runner.timeit(
-        "slugify:disarm:short",
-        "slugify(text)",
-        globals={"slugify": __import__("disarm").slugify, "text": SLUG_INPUT},
-    )
-    runner.timeit(
-        "slugify:disarm:long",
-        "slugify(text)",
-        globals={"slugify": __import__("disarm").slugify, "text": SLUG_LONG},
-    )
-    runner.timeit(
-        "slugify:disarm:options",
-        "slugify(text, separator='_', max_length=30, stopwords=['the', 'a', 'and'])",
-        globals={"slugify": __import__("disarm").slugify, "text": SLUG_LONG},
-    )
-
-    # -- python-slugify --
-    from slugify import slugify as py_slugify
-
-    runner.timeit(
-        "slugify:python_slugify:short",
-        "slugify(text)",
-        globals={"slugify": py_slugify, "text": SLUG_INPUT},
-    )
-    runner.timeit(
-        "slugify:python_slugify:long",
-        "slugify(text)",
-        globals={"slugify": py_slugify, "text": SLUG_LONG},
-    )
-    runner.timeit(
-        "slugify:python_slugify:options",
-        "slugify(text, separator='_', max_length=30, stopwords=['the', 'a', 'and'])",
-        globals={"slugify": py_slugify, "text": SLUG_LONG},
-    )
-
-
 def add_normalize_benchmarks(runner: pyperf.Runner) -> None:
     """Normalization: disarm vs unicodedata (stdlib C extension)."""
     import unicodedata
@@ -453,18 +405,6 @@ def add_list_input_benchmarks(runner: pyperf.Runner) -> None:
         globals={"transliterate": disarm.transliterate, "texts": batch_100},
     )
 
-    # --- slugify(list) vs loop ---
-    runner.timeit(
-        "batch:slugify_list:100",
-        "slugify(texts)",
-        globals={"slugify": disarm.slugify, "texts": batch_100},
-    )
-    runner.timeit(
-        "batch:slugify_loop:100",
-        "[slugify(t) for t in texts]",
-        globals={"slugify": disarm.slugify, "texts": batch_100},
-    )
-
     # --- Unidecode loop baseline for comparison ---
     runner.timeit(
         "batch:Unidecode_loop:100",
@@ -508,7 +448,6 @@ def main() -> None:
     runner = pyperf.Runner()
 
     add_transliteration_benchmarks(runner)
-    add_slugify_benchmarks(runner)
     add_normalize_benchmarks(runner)
     add_filename_benchmarks(runner)
     add_strip_accents_benchmarks(runner)

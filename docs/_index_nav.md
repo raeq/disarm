@@ -8,7 +8,6 @@ Core concepts and usage for each feature area.
 - **Getting Started** — install + quickstart for [Python](python/getting-started.md) · [Rust](rust/getting-started.md) · [Ruby](ruby/getting-started.md) · [Node.js](node/getting-started.md) · [Java & Kotlin](java/getting-started.md)
 - **[Adversarial-Text Defense](security/adversarial-defense.md)** — TR39 visual confusable mapping vs phonetic transliteration, the XMR benchmark, and why it matters
 - **[Transliteration](user-guide/transliteration.md)** — Unicode → ASCII with language profiles, plus reverse (Latin → native script)
-- **[Slugification](user-guide/slugification.md)** — URL-safe slug generation, drop-in python-slugify replacement
 - **[Normalization](user-guide/normalization.md)** — NFC / NFD / NFKC / NFKD Unicode normalization
 - **[Confusable Detection](user-guide/confusables.md)** — TR39 homoglyph detection and normalization, and which sources the bundled table does not cover
 - **[Filename Sanitization](user-guide/filenames.md)** — Cross-platform safe filenames
@@ -31,9 +30,9 @@ Core concepts and usage for each feature area.
 Complete function signatures, parameters, and return types.
 
 - **[Overview](api/index.md)** — API reference index
-- **[Core Transforms](api/transforms.md)** — `transliterate`, `slugify`, `normalize`, `sanitize_filename`, `strip_accents`, `strip_zalgo`, `fold_case`, `collapse_whitespace`, `demojize`, `strip_bidi` (all accept `str` or `list[str]`)
+- **[Core Transforms](api/transforms.md)** — `transliterate`, `normalize`, `sanitize_filename`, `strip_accents`, `strip_zalgo`, `fold_case`, `collapse_whitespace`, `demojize`, `strip_bidi` (all accept `str` or `list[str]`)
 - **[Precompiled Pipelines](api/pipelines.md)** — `canonicalize`, `ml_normalize`, `catalog_key`, `strip_format`, `search_key`, `sort_key`, `canonicalize_strict`, `PRESETS`, `get_pipeline`, `list_profiles`
-- **[Classes](api/classes.md)** — `Text`, `Slugifier`, `UniqueSlugifier`, `TextPipeline`, compatibility aliases
+- **[Classes](api/classes.md)** — `Text`, `TextPipeline`
 - **[Predicates & introspection](api/predicates.md)** — `detect_scripts`, `inspect_auto_lang`, `is_mixed_script`, `is_confusable`, `is_ascii`, `is_normalized`, `is_zalgo`, `is_suspicious_hostname`, `unmapped_confusables`, `find_unmapped_confusables`
 - **[Grapheme Clusters](api/graphemes.md)** — `grapheme_len`, `grapheme_split`, `grapheme_truncate`
 - **[Encoding Detection](api/encoding.md)** — `detect_encoding`, `decode_to_utf8`
@@ -68,7 +67,7 @@ Internal design documentation for contributors and advanced users.
 
 ## Benchmarks
 
-- **[Performance Overview](performance.md)** — Benchmark results: throughput and per-call speedups vs Unidecode, python-slugify, and pathvalidate
+- **[Performance Overview](performance.md)** — Benchmark results: throughput and per-call speedups vs Unidecode and pathvalidate
 - **[Benchmark Suite](benchmarks.md)** — How to run benchmarks, Criterion and timeit configurations
 
 ---
@@ -79,7 +78,6 @@ Parameter-compatible replacements for existing libraries.
 
 - **[Migration Overview](migration/index.md)** — Feature comparison matrix
 - **[From Unidecode / text-unidecode](migration/from-unidecode.md)** — Drop-in `unidecode()` alias
-- **[From python-slugify / awesome-slugify](migration/from-python-slugify.md)** — Parameter-compatible `slugify()`
 - **[From confusable_homoglyphs](migration/from-confusable-homoglyphs.md)** — Script detection and normalization
 - **[From pathvalidate](migration/from-pathvalidate.md)** — Filename sanitization
 - **[From anyascii](migration/from-anyascii.md)** — Language-aware transliteration

@@ -5,8 +5,9 @@ reach, and every place where the binding releases the GIL. It holds TLA+ (PlusCa
 models of those threads, locks and the GIL, TLC results for each model, and one real
 Python reproduction for each counterexample TLC found.
 
-> **Status.** F1-F3 are fixed in #1009, F5 in #1012, and F6 and F8 in #1014, which also
-> documents F4 as outside the startup-only contract. F7 is latent and open.
+> **Status.** F1-F3 are fixed in #1009, F5 in #1012, and F8 in #1014, which also
+> documents F4 as outside the startup-only contract. F6 is withdrawn: #1268 removed the
+> code it covered. F7 is latent and open.
 > `Registration_fixed.cfg` models #1014's registration gate and passes.
 > `run_tlc.sh` checks every verdict against `expected.tsv`.
 
@@ -22,7 +23,7 @@ the GIL (not free-threaded), pyo3 0.29.2, and TLC2 2026.09.22.
 | F3 | The F1 pattern on `TRANSLITERATE_FALLBACK` (`_set_transliterate_fallback`) | self-deadlock | yes, `r3` hangs | low (private API) |
 | F4 | One `transliterate(list)` call does not see one table version. Items differ, and one output **string** can mix two `register_lang` versions | atomicity | yes, `r4`: 20/20 and 5/5 | low (documented as startup-only config) |
 | F5 | `make_cached_transliterator` can keep serving a pre-registration result after `register_*` returns, which contradicts its docstring | atomicity (Python layer) | yes, `r5`: 466/1000 rounds | medium |
-| F6 | `UniqueSlugifier` holds a PyO3 `&mut` borrow across the `check` callback | defined error (`RuntimeError: Already borrowed`), not a deadlock | yes, `r6` | low |
+| F6 | Withdrawn: the code it covered was removed in #1268 | n/a | n/a | n/a |
 | F7 | `recover_lock` attaches to the GIL and calls `warnings.warn` while holding the recovered guard. Inside `py.detach` that is lock-then-GIL, which deadlocks against a GIL-holding writer | latent deadlock | no: no reachable panic poisons these locks today | latent |
 | F8 | `register_lang` checks the cap and the seal, then inserts, using three separate lock acquisitions | TOCTOU | not reachable from Python (the GIL makes it atomic). Model only for the public Rust API | low (Rust API) |
 
@@ -69,7 +70,6 @@ See "Checked and clean" below.
 | `seal_registrations` | `src/tables/mod.rs:167-170` | `Registration.tla` `s` process |
 | `crate::recover_lock`: on poison, `Python::attach` then `warnings.warn` with the guard held | `src/lib.rs:402-441` | `ReplacementTables.tla` `Poisoned` (`r_poison`) |
 | `make_cached_transliterator` and `_registration_generation` | `python/disarm/_api.py:3432-3438, 3693-3716`; bumps at `3475, 3507, 3528, 3540` | `CachedTransliterator.tla` |
-| `_UniqueSlugifier::slugify(&mut self)` calls `check` | `src/py/slugify.rs:397, 464` | not model-checked (PyO3 borrow flag, not a lock); reproduced directly |
 
 ## Specs, invariants and TLC results
 
@@ -291,27 +291,9 @@ def cached(text):
 A result computed from an old table can then only be stored under the old generation,
 which no later call looks up. `CachedTransliterator_fixed.cfg` passes this.
 
-### F6: `UniqueSlugifier` with a `check` callback
+### F6: withdrawn
 
-`_UniqueSlugifier::slugify(&mut self)` (`src/py/slugify.rs:397`) calls `check`
-(`:464`) while PyO3's exclusive borrow is held.
-
-*Reproduction:* `r6_unique_slugifier_borrow.py`.
-
-*Observed:*
-
-* (a) A re-entrant call from inside `check` raises `RuntimeError: Already borrowed`.
-* (b) Four threads share one slugifier whose `check` sleeps 50 ms (standing in for a
-  database lookup): 3 of 4 calls raise `RuntimeError: Already borrowed`.
-
-*Classification:* nothing deadlocks and no state is corrupted; the error is PyO3's
-defined borrow error. The object is simply not usable from more than one thread, and
-the docs do not say so.
-
-*Fix:* document the object as single-threaded. Alternatively, wrap it in a Python
-`threading.Lock` in `UniqueSlugifier.__call__`, or restructure the Rust method so that
-it releases the borrow around `check`: take `&self` for the scan, re-borrow `&mut` to
-insert, and re-check `seen` after `check` returns.
+Withdrawn: the code it covered was removed in #1268.
 
 ### F7: `recover_lock` attaches to the GIL while holding the recovered guard (latent)
 
@@ -321,8 +303,8 @@ contains the guard, then calls `Python::attach` → `warnings.warn`.
 *Consequences:*
 
 * Inside `py.detach` (`apply_replacements` at `tables/mod.rs:690`, `lookup_registered`
-  at `:423`, the slugify automaton cache at `slugify.rs:228/238`), this is a lock-then-GIL
-  order. It deadlocks against any GIL-holding writer (`ReplacementTables_poison.cfg`).
+  at `:423`), this is a lock-then-GIL order. It deadlocks against any GIL-holding writer
+  (`ReplacementTables_poison.cfg`).
 * On the attached writer paths it runs arbitrary Python code (the
   `warnings.showwarning` hook or filters) under a write guard, which is the F1 shape.
 
@@ -331,7 +313,6 @@ The write regions are:
 
 * `GLOBAL_REPLACEMENTS_AC`: `*slot = built` at `mod.rs:130-131`.
 * `LANG_TABLES`: `HashMap::insert` at `mod.rs:561-565`.
-* The slugify caches: `clear`/`insert`.
 
 None of these can panic in practice. The one `.expect` under a write guard is the
 aho-corasick build at `mod.rs:120`, under `GLOBAL_REPLACEMENTS`. It needs more than
@@ -388,17 +369,15 @@ the same write locks when it sets the flag.
 * **Detached closures.**
   * `_normalize_batch` (`src/py/normalize.rs:60`) and `_strip_accents_batch`
     (`src/py/transliterate.rs:487`) touch no lock and no Python object.
-  * `_transliterate_batch` and `_slugify_batch` (`src/py/slugify.rs:162`) take only
-    `GLOBAL_REPLACEMENTS_AC`, `LANG_TABLES` and `REPLACEMENT_AUTOMATON_CACHE`, all for
-    short, non-nested scopes. They never re-attach, except on the F7 poison path, and
-    never call the Python fallback.
+  * `_transliterate_batch` takes only `GLOBAL_REPLACEMENTS_AC` and `LANG_TABLES`, both
+    for short, non-nested scopes. It never re-attaches, except on the F7 poison path, and
+    never calls the Python fallback.
   * Writers wait on those locks while holding the GIL, but the detached holders need no
     GIL to finish, so there is no cycle.
 * **No nested acquisition anywhere.** Every `read()` and `write()` site (`emoji.rs:29,268`;
-  `transliterate.rs:112,170`; `tables/mod.rs:130,185,190,423,488,561,603,645,662,690`;
-  `slugify.rs:67,72,228,238`) holds its guard for a short scope that makes no nested
-  acquisition of the same lock. So the writer-preferring "recursive read" hazard is
-  unreachable.
+  `transliterate.rs:112,170`; `tables/mod.rs:130,185,190,423,488,561,603,645,662,690`)
+  holds its guard for a short scope that makes no nested acquisition of the same lock. So
+  the writer-preferring "recursive read" hazard is unreachable.
 * **`OnceLock` / `LazyLock` initialisers.** These are the context dictionaries
   (`src/context.rs:549-551`), `HANGUL_ROMANIZATIONS`, the contraction automaton and the
   lock statics. They are pure Rust and never call Python, so a detached thread
@@ -412,5 +391,5 @@ the same write locks when it sets the flag.
 * `CachedTransliterator.tla` + `CachedTransliterator{,_fixed}.cfg`
 * `Registration.tla` + `Registration_{python,rust,rust_seal}.cfg`
 * `run_tlc.sh`: runs every config and prints a verdict line for each.
-* `repro/r0` … `repro/r6`: the Python reproductions. Each docstring names its site, the
+* `repro/r0` … `repro/r5`: the Python reproductions. Each docstring names its site, the
   TLC config and the expected exit code.

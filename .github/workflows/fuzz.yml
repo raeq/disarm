@@ -112,7 +112,6 @@ jobs:
           - filename
           - hostname
           - presets
-          - slugify
           - text
           - transliterate
     steps:

@@ -722,15 +722,6 @@ operations:
       java: skeletonKey
       kotlin: skeletonKey
       cabi: skeleton_key
-  - id: slugify
-    names:
-      rust: slugify
-      python: slugify
-      ruby: slugify
-      node: slugify
-      java: slugify
-      kotlin: slugify
-      cabi: null
   - id: sort_key
     names:
       rust: sort_key
@@ -893,15 +884,6 @@ operations:
       java: transliterate
       kotlin: transliterate
       cabi: transliterate
-  - id: try_slugify
-    names:
-      rust: try_slugify
-      python: { provided_via: "slugify" }
-      ruby: { provided_via: "slugify" }
-      node: { provided_via: "slugify" }
-      java: { provided_via: "slugify" }
-      kotlin: { provided_via: "slugify" }
-      cabi: null
   - id: unicode_version
     names:
       rust: unicode_version
@@ -954,66 +936,6 @@ operations:
     names:
       rust: null
       python: remove_accents
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_de
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_de
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_el
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_el
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_filename
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_filename
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_ru
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_ru
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_unicode
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_unicode
-      ruby: null
-      node: null
-      java: null
-      kotlin: null
-      cabi: null
-  - id: slugify_url
-    alias_of: slugify
-    names:
-      rust: null
-      python: slugify_url
       ruby: null
       node: null
       java: null

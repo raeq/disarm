@@ -59,13 +59,8 @@ class FormalFindingsTest {
         TransliterateOptions uk = TransliterateOptions.builder().lang("UK").build();
         assertThrows(DisarmInvalidArgumentException.class, () -> Disarm.transliterate(kyiv, uk));
         assertThrows(DisarmInvalidArgumentException.class, () -> Disarm.findUntranslatable(kyiv, uk));
-        assertThrows(
-                DisarmInvalidArgumentException.class,
-                () -> Disarm.slugify("M\u00fcnchen", SlugOptions.builder().lang("dee").build()));
         assertEquals(
                 "Kyiv", Disarm.transliterate(kyiv, TransliterateOptions.builder().lang("uk").build()));
-        assertEquals(
-                "muenchen", Disarm.slugify("M\u00fcnchen", SlugOptions.builder().lang("de").build()));
     }
 
     /** S1: strip_accents is per character. */

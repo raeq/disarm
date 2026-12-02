@@ -10,7 +10,7 @@
 //!
 //! Personas: ascii_doc | mixed_web | latin_doc | cyrillic_doc | greek_doc |
 //!           arabic_doc | devanagari_doc | cjk_doc | hangul_doc
-//! Ops:      transliterate | lang | slugify | fold_case | strip_accents | strict_scan
+//! Ops:      transliterate | lang | fold_case | strip_accents | strict_scan
 //!           ("lang" maps cyrillic_doc→ru, arabic_doc→ar, else exits)
 //!
 //! Prints an accumulated checksum so the optimizer cannot elide the work.
@@ -20,7 +20,7 @@ use std::hint::black_box;
 
 use disarm::api::fold_case;
 use disarm::api::strip_accents;
-use disarm::api::{try_slugify, OnUnknown, SlugConfig, Transliterate};
+use disarm::api::{OnUnknown, Transliterate};
 
 #[path = "../benchmarks/persona_corpus.rs"]
 mod persona_corpus;
@@ -83,7 +83,6 @@ fn main() {
         }
         _ => None,
     };
-    let config = SlugConfig::default();
 
     let mut checksum: u64 = 0;
     for _ in 0..iters {
@@ -95,7 +94,6 @@ fn main() {
                 }
                 b.try_run(black_box(&doc)).unwrap().len()
             }
-            "slugify" => try_slugify(black_box(&doc), &config).unwrap().len(),
             "fold_case" => fold_case(black_box(&doc)).len(),
             "strip_accents" => strip_accents(black_box(&doc)).len(),
             "strict_scan" => Transliterate::new()

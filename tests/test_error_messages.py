@@ -2,12 +2,18 @@
 
 - Unknown lang / encoding get a "did you mean …?" hint for a near miss (and
   none for a wildly-wrong input).
-- A failed regex echoes the offending pattern.
+- An error that wraps an underlying failure, such as a corrupt context dictionary,
+  chains it as `__cause__` (#188).
 - The reverse unsupported-lang message quotes the lang plainly ('xx', not the
   `{:?}` `"xx"`).
 """
 
 from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -40,12 +46,6 @@ class TestDidYouMean:
 
 
 class TestEnrichedDetail:
-    def test_regex_error_echoes_pattern(self) -> None:
-        with pytest.raises(InvalidArgumentError) as exc:
-            disarm.slugify("x", regex_pattern="[")
-        msg = str(exc.value)
-        assert 'regex_pattern "["' in msg  # the offending pattern is echoed
-
     def test_reverse_unsupported_lang_quotes_plainly(self) -> None:
         with pytest.raises(UnsupportedError) as exc:
             disarm.transliterate("x", target="zz")
@@ -58,13 +58,29 @@ class TestCauseChains:
     """#188: an error that wraps an underlying failure surfaces it as __cause__,
     instead of only flattening it into the message."""
 
-    def test_regex_compile_chains_cause(self) -> None:
-        with pytest.raises(InvalidArgumentError) as exc:
-            disarm.slugify("x", regex_pattern="[")
-        cause = exc.value.__cause__
-        assert cause is not None, "expected a chained cause"
-        assert isinstance(cause, ValueError)
-        assert "regex parse error" in str(cause)
+    def test_corrupt_context_dictionary_chains_cause(self, tmp_path: Path) -> None:
+        (tmp_path / "arabic_dict.bin").write_bytes(b"not a dictionary")
+        code = (
+            "import disarm\n"
+            "text = ''.join(map(chr, (0x643, 0x62A, 0x628)))\n"
+            "try:\n"
+            "    disarm.transliterate(text, lang='ar', context=True)\n"
+            "except disarm.DisarmError as exc:\n"
+            "    cause = exc.__cause__\n"
+            "    print(type(cause).__name__, '|', cause)\n"
+        )
+        env = {**os.environ, "DISARM_DICT_DIR": str(tmp_path)}
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        assert out.stdout.startswith("ValueError |"), out.stdout + out.stderr
+        assert "is corrupt" in out.stdout
+        assert str(tmp_path) in out.stdout, out.stdout
 
     def test_non_wrapping_error_has_no_cause(self) -> None:
         # A plain validation error wraps nothing — no spurious __cause__.

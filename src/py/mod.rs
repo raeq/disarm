@@ -24,7 +24,6 @@ pub mod pipeline;
 pub mod presets;
 pub mod reverse;
 pub mod scripts;
-pub mod slugify;
 pub mod transliterate;
 pub mod whitespace;
 pub mod width;

@@ -103,7 +103,6 @@ even more machine-specific than wall-clock).
 | `DEFAULT_BMP` two-level trie + interning | `doc_transliterate/default/{latin,cyrillic,greek}_doc` | L1d-miss % |
 | `replace_longest_match` length-sort per call (→ Aho-Corasick) | `replacements/registered_no_match`, `replacements/registered_with_matches` | wall time |
 | Strict-mode collect-all + double pass | `strict_scan/find_untranslatable/*` | wall time |
-| Slugify ASCII-identity copies | `slugify_doc/default/ascii_doc` | wall time, allocations |
 | Scalar `_strip_accents` ASCII fast path | `strip_accents/scalar/ascii_doc` | wall time |
 | Pipeline step-chain buffer reuse | `presets_doc/{canonicalize,search_key}` | wall time, allocations |
 | Per-call constants / FFI-adjacent | `short_per_call/*`, plus `benchmarks/bench_pyperf.py` | wall time |

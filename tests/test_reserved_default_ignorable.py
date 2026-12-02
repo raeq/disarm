@@ -51,8 +51,8 @@ DEFAULT_IGNORABLE = [
 #: The six `canonicalize` keeps by decision: `docs/limitations.md`, #770.
 KEPT_BY_CANONICALIZE = {0x17B4, 0x17B5, 0x180B, 0x180C, 0x180D, 0x180F}
 
-#: What removes them. `transliterate`, `slugify`, `sanitize_filename` and the four ASCII
-#: profiles removed them before this, and are not the subject.
+#: What removes them. `transliterate`, `sanitize_filename` and the four ASCII profiles
+#: removed them before this, and are not the subject.
 SURFACES = {
     "strip_format": disarm.strip_format,
     "canonicalize": disarm.canonicalize,

@@ -23,7 +23,6 @@ show(
     "transliterate(kyiv, lang='UK')",
     lambda: disarm.transliterate("\u041a\u0438\u0457\u0432", lang="UK"),
 )
-show("slugify('M\\u00fcnchen', lang='dee')", lambda: disarm.slugify("M\u00fcnchen", lang="dee"))
 
 print("-- not confirmed: the surrogate retry re-reading an exhausted iterator --")
 vals = ["Paypal", "paypal", "x\ud800"]
@@ -49,11 +48,3 @@ show(
     lambda: disarm.has_anomalies("fr33 x\ud800", (w for w in ["free"])),
 )
 show("has_anomalies('fr33 x\\ud800', list)", lambda: disarm.has_anomalies("fr33 x\ud800", ["free"]))
-show(
-    "slugify('a the b\\ud800', stopwords=generator)",
-    lambda: disarm.slugify("a the b\ud800", stopwords=(w for w in ["the"])),
-)
-show(
-    "slugify('a the b\\ud800', stopwords=list)",
-    lambda: disarm.slugify("a the b\ud800", stopwords=["the"]),
-)

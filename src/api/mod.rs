@@ -124,23 +124,6 @@ pub trait DisarmStr: AsRef<str> {
     fn grapheme_len(&self) -> usize {
         grapheme_len(self.as_ref())
     }
-    /// See [`slugify`]; deprecated with it since 0.17, use
-    /// [`DisarmStr::try_slugify`]; removed in 1.0.
-    #[deprecated(
-        since = "0.17.0",
-        note = "use `try_slugify`, which rejects an unknown `config.lang`; removed in 1.0"
-    )]
-    #[must_use]
-    fn slugify(&self, config: &SlugConfig) -> String {
-        crate::slugify::slugify_impl(self.as_ref(), config)
-    }
-    /// See [`try_slugify`].
-    ///
-    /// # Errors
-    /// Propagates [`try_slugify`]'s error.
-    fn try_slugify(&self, config: &SlugConfig) -> Result<String, Error> {
-        try_slugify(self.as_ref(), config)
-    }
     /// See [`strip_format`].
     #[must_use]
     fn strip_format(&self) -> Cow<'_, str> {
@@ -319,20 +302,6 @@ mod tests {
         let err = strip_log_injection("x", "\r", false).unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
         assert_eq!(err.code(), "invalid_log_replacement");
-    }
-
-    #[test]
-    fn slugify_with_config() {
-        assert_eq!(
-            try_slugify("Héllo Wörld", &SlugConfig::default()).unwrap(),
-            "hello-world"
-        );
-        let bounded = SlugConfig {
-            max_length: 5,
-            word_boundary: true,
-            ..SlugConfig::default()
-        };
-        assert_eq!(try_slugify("hello world", &bounded).unwrap(), "hello");
     }
 
     #[test]

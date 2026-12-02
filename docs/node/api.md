@@ -126,20 +126,6 @@ isConfusable('pаypal') // => true
 isConfusable('paypal') // => false
 ```
 
-## Slugs
-
-### `slugify(text, options?)`
-
-Generate a URL-safe slug. Mirrors the core's `SlugConfig` defaults; every option
-is optional (`separator`, `lowercase`, `maxLength`, `wordBoundary`, `saveOrder`,
-`stopwords`, `allowUnicode`, `lang`, `entities`, `decimal`, `hexadecimal`,
-`safeChars`). An unknown `lang` throws `DisarmInvalidArgument`.
-
-```ts
-slugify('Héllo Wörld') // => 'hello-world'
-slugify('café au lait') // => 'cafe-au-lait'
-```
-
 ## Canonicalization primitives
 
 ### `stripAccents(text)` · `foldCase(text)` · `demojize(text, options?)`

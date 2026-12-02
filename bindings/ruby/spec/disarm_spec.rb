@@ -167,29 +167,6 @@ RSpec.describe Disarm do
     end
   end
 
-  describe ".slugify" do
-    it "produces a URL-safe slug with sensible defaults" do
-      expect(Disarm.slugify("Héllo, World!")).to eq("hello-world")
-    end
-
-    it "honours the separator keyword" do
-      expect(Disarm.slugify("a b c", separator: "_")).to eq("a_b_c")
-    end
-
-    it "honours max_length with word boundaries" do
-      expect(Disarm.slugify("Very Long Title Here", max_length: 10, word_boundary: true))
-        .to eq("very-long")
-    end
-
-    it "can preserve case" do
-      expect(Disarm.slugify("Hello", lowercase: false)).to eq("Hello")
-    end
-
-    it "tolerates stopwords: nil" do
-      expect(Disarm.slugify("hello world", stopwords: nil)).to eq("hello-world")
-    end
-  end
-
   describe ".demojize" do
     it "names emoji" do
       expect(Disarm.demojize("hi 👍")).to eq("hi thumbs up")

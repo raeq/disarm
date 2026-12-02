@@ -1,6 +1,5 @@
 //! Layer 2 (part of [`crate::api`]) — text measurement (width, graphemes),
-//! whitespace / zalgo / case / normalization cleanup, output encoders, slugify,
-//! and emoji.
+//! whitespace / zalgo / case / normalization cleanup, output encoders, and emoji.
 
 use std::borrow::Cow;
 
@@ -495,51 +494,6 @@ impl std::str::FromStr for UrlComponent {
 pub fn percent_encode(text: &str, component: UrlComponent) -> String {
     crate::encoders::percent_encode_str(text, component.as_str())
         .expect("UrlComponent always names a known component")
-}
-
-// ── Slugification ────────────────────────────────────────────────────────────
-
-pub use crate::slugify::SlugConfig;
-
-/// Generate a URL-safe slug from `text` according to `config` (separator, max
-/// length, case folding, stopwords, custom regex, HTML-entity handling, …).
-///
-/// Build a [`SlugConfig`] with [`SlugConfig::new`] and the `with_*` setters.
-///
-/// Infallible by design — and therefore **`config.lang` is not validated**: an
-/// unknown language code falls back to the default transliterator. Deprecated since
-/// 0.17 for that reason: use [`try_slugify`], which rejects it the way Python's
-/// `slugify` and every other binding do; removed in 1.0.
-#[deprecated(
-    since = "0.17.0",
-    note = "use `try_slugify`, which rejects an unknown `config.lang`; removed in 1.0"
-)]
-#[must_use]
-pub fn slugify(text: &str, config: &SlugConfig) -> String {
-    crate::slugify::slugify_impl(text, config)
-}
-
-/// Generate a URL-safe slug from `text` according to `config`, rejecting a
-/// `config.lang` that [`validate_lang`](crate::api::validate_lang) does not accept
-/// instead of falling back to the default tables. What every binding's `slugify` calls
-/// (`formal/bindings`, B2), and what replaces the deprecated [`slugify`].
-///
-/// Build a [`SlugConfig`] with [`SlugConfig::new`] and the `with_*` setters.
-///
-/// # Errors
-///
-/// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
-/// `config.lang`.
-///
-/// ```
-/// use disarm::api::{try_slugify, SlugConfig};
-/// let de = SlugConfig::default().with_lang("de");
-/// assert_eq!(try_slugify("M\u{fc}nchen", &de).unwrap(), "muenchen");
-/// assert!(try_slugify("M\u{fc}nchen", &SlugConfig::default().with_lang("dee")).is_err());
-/// ```
-pub fn try_slugify(text: &str, config: &SlugConfig) -> Result<String, crate::Error> {
-    crate::transliterate::validate_lang(config.lang.as_deref())?;
-    Ok(crate::slugify::slugify_impl(text, config))
 }
 
 // ── Emoji ────────────────────────────────────────────────────────────────────

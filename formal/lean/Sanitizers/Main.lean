@@ -2,22 +2,20 @@ import Sanitizers
 
 /-!
 Differential-test driver. Reads one case per line on stdin, fields separated by TAB.
-Strings are encoded as `.`-separated decimal code points (the empty string is empty), and
-lists of strings as `,`-separated encoded strings, so no escaping is needed in either
-direction.
+Strings are encoded as `.`-separated decimal code points (the empty string is empty), so
+no escaping is needed in either direction.
 
     F <text> <sep> <maxLen> <u|w|p> <0|1 preserve>            sanitize_filename
-    S <text> <sep> <maxLen> <wb> <saveOrder> <lower> <stops>  slugify (ASCII path)
-    U <sep> <maxLen> <wb> <saveOrder> <lower> <stops> <texts> UniqueSlugifier, one instance
     L <text> <replacement> <0|1 keepTab>                      strip_log_injection
     H <text>                                                  escape_html
     P <path|segment|query|form> <text>                        percent_encode
     D <a> <b>                                                 edit_distance
 
-Prints, per case, `<model output>` TAB `<second output>`: the fixed model's output where
-there is one (F, S, U), the specification's where there is one (D: `lev`), and the model
-output again otherwise. For U the outputs are `,`-joined, an error as `#M`
-(`UniqueSlugMaxLengthTooSmall`) or `#A` (`UniqueSlugAttemptsExceeded`).
+Prints, per case, `<model output>` TAB `<second output>`: the specification's where there
+is one (D: `lev`), and the model output again otherwise. F prints three fields: the model of
+the code as it is now (`sanitizeNow`, or `REJECT` where `validate_separator` refuses the
+separator), the model of the code as found at `595fbda` (`sanitize`), and the proposed fix
+(`sanitizeFixed`).
 -/
 
 open Sanitizers
@@ -28,9 +26,6 @@ def decodeStr (s : String) : Option (List Char) :=
 
 def encodeStr (l : List Char) : String :=
   ".".intercalate (l.map (fun c => toString c.toNat))
-
-def decodeList (s : String) : Option (List (List Char)) :=
-  if s.isEmpty then some [] else (s.splitOn ",").mapM decodeStr
 
 def platformOf : String → Option Filename.Platform
   | "u" => some .universal
@@ -45,19 +40,7 @@ def componentOf : String → Option Enc.Component
   | "form" => some .form
   | _ => none
 
-def encodeRes : Except Unique.Err (List Char) → String
-  | .ok c => encodeStr c
-  | .error .maxLengthTooSmall => "#M"
-  | .error .attemptsExceeded => "#A"
-
 def utf8 (l : List Char) : List Nat := (String.ofList l).toUTF8.toList.map (·.toNat)
-
-def slugCfg (sep ml wb so lc stops : String) : Option Slug.Config :=
-  match decodeStr sep, ml.toNat?, decodeList stops with
-  | some sep, some ml, some stops =>
-    some { sep, maxLen := ml, wordBoundary := wb == "1", saveOrder := so == "1",
-           lowercase := lc == "1", stopwords := stops }
-  | _, _, _ => none
 
 def both (s : String) : String := s!"{s}\t{s}"
 
@@ -67,19 +50,11 @@ def runCase (fields : List String) : String :=
     match decodeStr t, decodeStr sep, ml.toNat?, platformOf pl with
     | some t, some sep, some ml, some p =>
       let pe := pe == "1"
-      s!"{encodeStr (Filename.sanitize t sep ml p pe)}\t{encodeStr (Filename.sanitizeFixed t sep ml p pe)}"
+      let now := match Filename.sanitizeChecked t sep ml p pe with
+        | some o => encodeStr o
+        | none => "REJECT"
+      s!"{now}\t{encodeStr (Filename.sanitize t sep ml p pe)}\t{encodeStr (Filename.sanitizeFixed t sep ml p pe)}"
     | _, _, _, _ => "ERR parse"
-  | ["S", t, sep, ml, wb, so, lc, stops] =>
-    match decodeStr t, slugCfg sep ml wb so lc stops with
-    | some t, some cfg => s!"{encodeStr (Slug.slugify cfg t)}\t{encodeStr (Slug.slugifyFixed cfg t)}"
-    | _, _ => "ERR parse"
-  | ["U", sep, ml, wb, so, lc, stops, texts] =>
-    match slugCfg sep ml wb so lc stops, decodeList texts with
-    | some cfg, some ts =>
-      let cur := ",".intercalate ((Unique.run cfg 10000 ts).map encodeRes)
-      let fixed := ",".intercalate ((Unique.runFixed cfg ts).map encodeRes)
-      s!"{cur}\t{fixed}"
-    | _, _ => "ERR parse"
   | ["L", t, rep, kt] =>
     match decodeStr t, decodeStr rep with
     | some t, some rep => both (encodeStr (Log.strip rep (kt == "1") t))

@@ -1,9 +1,9 @@
-//! Fast Unicode transliteration, slugification, and text normalization.
+//! Fast Unicode transliteration and text normalization.
 //!
 //! `disarm` is a pure-Rust core (no Python, no pyo3 in the default build) for
 //! Unicode text-security and canonicalization: TR39 confusable folding, bidi /
 //! zero-width / zalgo neutralization, normalization, grapheme/width measurement,
-//! slugification, and standards-based transliteration.
+//! and standards-based transliteration.
 //!
 //! The public Rust API lives in [`mod@crate::api`]; the error types are
 //! [`Error`], [`ErrorKind`], and [`ErrorMode`]. Everything else is an internal
@@ -139,7 +139,6 @@ pub(crate) mod presets;
 pub(crate) mod punctuation;
 pub(crate) mod reverse;
 pub(crate) mod scripts;
-pub(crate) mod slugify;
 pub(crate) mod smuggled;
 pub(crate) mod unicode_ranges;
 pub(crate) mod whitespace;
@@ -232,7 +231,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         py::transliterate::_registrations_sealed,
         m
     )?)?;
-    m.add_function(wrap_pyfunction!(py::slugify::_slugify, m)?)?;
     m.add_function(wrap_pyfunction!(
         py::log_injection::_strip_log_injection,
         m
@@ -288,12 +286,9 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         py::transliterate::_strip_accents_batch,
         m
     )?)?;
-    m.add_function(wrap_pyfunction!(py::slugify::_slugify_batch, m)?)?;
     m.add_function(wrap_pyfunction!(py::normalize::_normalize_batch, m)?)?;
 
     // Stateful classes
-    m.add_class::<py::slugify::_Slugifier>()?;
-    m.add_class::<py::slugify::_UniqueSlugifier>()?;
     m.add_class::<py::pipeline::_TextPipeline>()?;
     m.add_function(wrap_pyfunction!(py::pipeline::_get_pipeline, m)?)?;
     m.add_function(wrap_pyfunction!(py::pipeline::_list_profiles, m)?)?;
@@ -423,7 +418,7 @@ pub(crate) fn recover_lock<T>(result: std::sync::LockResult<T>, table_name: &str
         tl_error!("lock poisoned, recovered: table={table_name:?}");
         // H3: `{table_name:?}` (not plain `{}`) so a dynamic name could never inject
         // CR/LF into this warning; all current callers pass static literals, and the
-        // debug quoting reads cleanly (`lock for "REGEX_CACHE"`).
+        // debug quoting reads cleanly (`lock for "LANG_TABLES"`).
         let msg = format!(
             "disarm: lock for {table_name:?} poisoned (a thread panicked while holding the \
              lock). Recovering from poisoned state — data may be inconsistent. This is a bug; \
@@ -515,8 +510,9 @@ pyo3::create_exception!(
     disarm,
     ResourceLimitError,
     DisarmError,
-    "A configured resource limit was exceeded (batch size, registration cap,\n\
-     regex length, unique-slug attempts). Subclass of ``disarm.DisarmError``."
+    "A configured resource limit was exceeded (batch size, ``grapheme_split``\n\
+     input length, output size, registration cap). Subclass of\n\
+     ``disarm.DisarmError``."
 );
 
 #[cfg(feature = "extension-module")]

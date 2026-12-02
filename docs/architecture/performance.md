@@ -55,7 +55,7 @@ This heuristic eliminates reallocations for the two most common workload shapes.
 
 ## Optimization 6: List input (batch processing)
 
-`transliterate()`, `slugify()`, `normalize()`, and `strip_accents()` accept a `list[str]` and process all strings in a single PyO3 boundary crossing, with the GIL released for the compute loop. `transliterate` borrows each item's UTF-8 and hands an unchanged item back as the original object (#1069). Because a single call is already one cheap crossing, the list form saves the per-call overhead, not the work:
+`transliterate()`, `normalize()`, and `strip_accents()` accept a `list[str]` and process all strings in a single PyO3 boundary crossing, with the GIL released for the compute loop. `transliterate` borrows each item's UTF-8 and hands an unchanged item back as the original object (#1069). Because a single call is already one cheap crossing, the list form saves the per-call overhead, not the work:
 
 | `transliterate`, 100 fresh strings | List | Loop | Speedup |
 |---|---|---|---|
@@ -88,4 +88,4 @@ Two operations are inherently slower than their CPython C-builtin counterparts:
 - **Normalization**: `unicodedata.normalize()` operates on CPython's internal string buffer without copying. disarm uses Rust for all normalization (consistency over speed — see Optimization 7).
 - **Case folding**: `str.casefold()` is a CPython C builtin with zero allocation overhead. On a short string `fold_case()` is ~1.7× slower, the gap being the boundary crossing; on a paragraph it is ~1.9× faster, since #1066 answers an already-folded character from a bitmap instead of a table probe.
 
-These gaps are acceptable because normalization and case folding are rarely the bottleneck in real workloads — transliteration and slugification dominate processing time, and disarm is ~6–11× faster than python-slugify and 2.4–116× faster than Unidecode, by script, for those.
+These gaps are acceptable because normalization and case folding are rarely the bottleneck in real workloads — transliteration dominates processing time, and disarm is 2.4–116× faster than Unidecode at it, by script.

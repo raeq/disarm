@@ -50,8 +50,6 @@ RUNS=(
     "hangul_doc:transliterate"
     "cyrillic_doc:lang"
     "arabic_doc:lang"
-    "ascii_doc:slugify"
-    "mixed_web:slugify"
     "ascii_doc:strip_accents"
     "latin_doc:strip_accents"
     "ascii_doc:fold_case"

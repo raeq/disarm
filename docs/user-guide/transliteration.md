@@ -225,11 +225,10 @@ Full coverage of:
 Chinese characters are mapped to toneless pinyin from the Unicode Unihan database:
 
 ```python
-from disarm import slugify
+from disarm import transliterate
 
 assert transliterate("北京市") == "bei jing shi"
 assert transliterate("中国人民") == "zhong guo ren min"
-assert slugify("北京烤鸭") == "bei-jing-kao-ya"
 ```
 
 Korean Hangul syllables are decomposed algorithmically into jamo components and romanized using the Revised Romanization standard:
@@ -237,7 +236,6 @@ Korean Hangul syllables are decomposed algorithmically into jamo components and 
 ```python
 assert transliterate("서울") == "seo ul"
 assert transliterate("대한민국") == "dae han min gug"
-assert slugify("대한민국") == "dae-han-min-gug"
 ```
 
 Japanese hiragana and katakana use Modified Hepburn romanization. Kanji (shared with Chinese) fall back to Chinese pinyin readings:

@@ -352,48 +352,6 @@ fn find_key_collisions(
         .collect())
 }
 
-/// `Disarm._slugify(text, …)` — the full slug option surface, positional. The
-/// Ruby layer maps its keyword arguments (with the core's documented defaults)
-/// onto this order. `regex_pattern` and `replacements` are intentionally not
-/// surfaced yet (they need non-scalar Ruby↔Rust conversion); everything else the
-/// core's `SlugConfig` exposes is reachable.
-#[allow(clippy::too_many_arguments)]
-fn slugify(
-    text: Wtf8Text,
-    separator: String,
-    lowercase: bool,
-    max_length: usize,
-    word_boundary: bool,
-    save_order: bool,
-    stopwords: Vec<String>,
-    allow_unicode: bool,
-    lang: Option<String>,
-    entities: bool,
-    decimal: bool,
-    hexadecimal: bool,
-    safe_chars: String,
-) -> Result<String, Error> {
-    let mut config = api::SlugConfig::default()
-        .with_separator(separator)
-        .with_lowercase(lowercase)
-        .with_max_length(max_length)
-        .with_word_boundary(word_boundary)
-        .with_save_order(save_order)
-        .with_stopwords(stopwords)
-        .with_allow_unicode(allow_unicode)
-        .with_safe_chars(safe_chars);
-    if let Some(lang) = lang {
-        config = config.with_lang(lang);
-    }
-    // `entities`/`decimal`/`hexadecimal` have no chainable setter; the fields are
-    // public, so set them directly (the core defaults all three to `true`).
-    config.entities = entities;
-    config.decimal = decimal;
-    config.hexadecimal = hexadecimal;
-    // `try_slugify` rejects an unknown `lang` rather than falling back (B2).
-    api::try_slugify(&text, &config).map_err(|e| map_err(&e))
-}
-
 /// `Disarm._replace_emoji(text, replacement)` — every emoji replaced, verbatim (#972).
 fn replace_emoji(text: Wtf8Text, replacement: String) -> String {
     api::replace_emoji(&text, &replacement)
@@ -1000,7 +958,6 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
         function!(normalize_confusables, 3),
     )?;
     module.define_singleton_method("_confusable?", function!(is_confusable, 2))?;
-    module.define_singleton_method("_slugify", function!(slugify, 13))?;
     module.define_singleton_method("_demojize", function!(demojize, 2))?;
     module.define_singleton_method("_replace_emoji", function!(replace_emoji, 2))?;
     module.define_singleton_method("_canonicalize_strict", function!(canonicalize_strict, 2))?;

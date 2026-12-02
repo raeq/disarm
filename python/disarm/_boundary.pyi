@@ -249,15 +249,6 @@ from disarm._core import (
     _skeleton_key as _skeleton_key,
 )
 from disarm._core import (
-    _Slugifier as _Slugifier,
-)
-from disarm._core import (
-    _slugify as _slugify,
-)
-from disarm._core import (
-    _slugify_batch as _slugify_batch,
-)
-from disarm._core import (
     _sort_key as _sort_key,
 )
 from disarm._core import (
@@ -319,9 +310,6 @@ from disarm._core import (
 )
 from disarm._core import (
     _transliterate_entry as _transliterate_entry,
-)
-from disarm._core import (
-    _UniqueSlugifier as _UniqueSlugifier,
 )
 from disarm._core import (
     _unmapped_confusables as _unmapped_confusables,

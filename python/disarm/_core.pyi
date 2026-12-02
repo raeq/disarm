@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from typing import Any
 
 # Imported from the single source of truth so the stub cannot drift from the
@@ -88,53 +88,6 @@ class SurrogateSafe:
     def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
     def __get__(self, obj: object, owner: type | None = None) -> Any: ...
 
-class _Slugifier:
-    separator: str
-    lang: str | None
-
-    def __init__(
-        self,
-        *,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: tuple[str, ...] = (),
-        regex_pattern: str | None = None,
-        replacements: tuple[tuple[str, str], ...] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        safe_chars: str = "",
-    ) -> None: ...
-    def slugify(self, text: str) -> str: ...
-
-class _UniqueSlugifier:
-    def __init__(
-        self,
-        *,
-        check: object | None = None,
-        separator: str = "-",
-        lowercase: bool = True,
-        max_length: int = 0,
-        word_boundary: bool = False,
-        save_order: bool = False,
-        stopwords: tuple[str, ...] = (),
-        regex_pattern: str | None = None,
-        replacements: tuple[tuple[str, str], ...] = (),
-        allow_unicode: bool = False,
-        lang: str | None = None,
-        entities: bool = True,
-        decimal: bool = True,
-        hexadecimal: bool = True,
-        safe_chars: str = "",
-    ) -> None: ...
-    def slugify(self, text: str) -> str: ...
-    def reset(self) -> None: ...
-
 class _TextPipeline:
     def __init__(
         self,
@@ -215,23 +168,6 @@ def _transliterate_entry(
     tones: bool = ...,
     context: bool = ...,
 ) -> Any: ...
-def _slugify(
-    text: str,
-    *,
-    separator: str = "-",
-    lowercase: bool = True,
-    max_length: int = 0,
-    word_boundary: bool = False,
-    save_order: bool = False,
-    stopwords: Sequence[str] = ...,
-    regex_pattern: str | None = None,
-    replacements: Sequence[tuple[str, str]] = ...,
-    allow_unicode: bool = False,
-    lang: str | None = None,
-    entities: bool = True,
-    decimal: bool = True,
-    hexadecimal: bool = True,
-) -> str: ...
 def _normalize(text: str, *, form: NormalizationForm = ...) -> str: ...
 def _normalize_confusables(
     text: str, *, target_script: str = ..., digit_policy: str = ...
@@ -360,23 +296,6 @@ def _transliterate_batch(
     strict_iso9: bool = ...,
     gost7034: bool = ...,
     tones: bool = ...,
-) -> list[str]: ...
-def _slugify_batch(
-    texts: list[str],
-    *,
-    separator: str = "-",
-    lowercase: bool = True,
-    max_length: int = 0,
-    word_boundary: bool = False,
-    save_order: bool = False,
-    stopwords: Sequence[str] = ...,
-    regex_pattern: str | None = None,
-    replacements: Sequence[tuple[str, str]] = ...,
-    allow_unicode: bool = False,
-    lang: str | None = None,
-    entities: bool = True,
-    decimal: bool = True,
-    hexadecimal: bool = True,
 ) -> list[str]: ...
 def _normalize_batch(texts: list[str], *, form: NormalizationForm = ...) -> list[str]: ...
 def _strip_accents_batch(texts: list[str]) -> list[str]: ...

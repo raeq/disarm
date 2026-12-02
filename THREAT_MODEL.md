@@ -21,7 +21,7 @@ binding's *sink* (disarm itself still does no I/O), and default-level records
 (ERROR/WARN/INFO/DEBUG) carry only metadata — lengths, language, mode, flags,
 counts, durations, and `Error::code` — **never** the input or output text.
 Content samples are reachable only via the louder `log-content` feature at TRACE,
-truncated by the same 80-byte `truncate_error_text` cap used for error messages.
+truncated to an 80-byte cap (`truncate_error_text`) on a character boundary.
 
 **disarm is an *input-normalization* layer, not an *output sanitizer*.** It neutralizes
 character-level Unicode manipulation; it does **not** make text safe to emit into any
@@ -149,10 +149,7 @@ and the detector reports the control. A caller whose reviewers read in a termina
 - Transliteration output is ASCII (enforced at compile time).
 - No transform panics on any input. The confusable / normalization / bidi-stripping
   transforms are table-driven and linear-time (no regex). `unsafe` is forbidden
-  crate-wide (`unsafe_code = "forbid"`). (Note: `slugify` accepts a *caller-supplied*
-  separator regex — bounded by a cap on the **regex pattern length** plus compiled-program
-  and match-time DFA size limits, not a cap on the input text — which is the one regex path
-  and is not part of the security transforms; see the DoS item under *Out of scope*.)
+  crate-wide (`unsafe_code = "forbid"`).
 
 > **Output encoders are the narrow, context-pinned exception to "disarm is not an output
 > sanitizer."** `escape_html` and `percent_encode` are *terminal* encoders, applied at the

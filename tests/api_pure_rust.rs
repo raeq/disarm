@@ -109,14 +109,6 @@ fn encoding_fallible() {
 }
 
 #[test]
-fn slugification() {
-    assert_eq!(
-        api::try_slugify("Héllo Wörld", &api::SlugConfig::default()).unwrap(),
-        "hello-world"
-    );
-}
-
-#[test]
 fn transliteration() {
     use api::{OnUnknown, Scheme, Transliterate};
     // Free-function convenience (all defaults).

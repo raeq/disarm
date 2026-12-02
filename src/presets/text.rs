@@ -312,10 +312,11 @@ pub(crate) fn strip_format(text: &str) -> Cow<'_, str> {
             // 1. Strip bidi overrides, isolates, marks, and soft hyphens
             Step::StripBidi,
             // 1b. Strip the #413 smuggling / non-interchange classes, with the rendering
-            //     policy: keep well-formed emoji flags, keep VS15/VS16 after a base, and
-            //     PRESERVE the Private Use Area (icon fonts) rather than deleting it. CGJ
-            //     and noncharacters are still stripped. No NFC pass: strip_format does no
-            //     NFKC, so any base+mark left decomposed stays decomposed (idempotent).
+            //     policy: keep well-formed emoji flags, keep VS15/VS16 after a base Unicode
+            //     registers them for (#1135), and PRESERVE the Private Use Area (icon fonts)
+            //     rather than deleting it. CGJ and noncharacters are still stripped. No NFC
+            //     pass: strip_format does no NFKC, so any base+mark left decomposed stays
+            //     decomposed (idempotent).
             Step::StripInvisible(RENDERING_STRIP),
             // 2. Strip non-whitespace controls + zero-width, then fold whitespace (#433).
             Step::StripControl,

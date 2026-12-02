@@ -77,6 +77,7 @@ def sShow : Whitespace.C → String
 def iTok (s : String) : Option Invisibles.I :=
   match s.toList with
   | ['a'] => some (.plain 0) | ['b'] => some (.plain 1) | ['F'] => some .flag
+  | ['#'] => some (.reg true) | ['h'] => some (.reg false) | ['k'] => some .keycap
   | ['t', c] => some (.tagL c) | ['X'] => some .cancel
   | ['o', '1'] => some (.tagO 0) | ['o', 'A'] => some (.tagO 1) | ['o', '_'] => some (.tagO 2)
   | ['J'] => some .cgj | ['Q'] => some .nonch | ['P'] => some .pua
@@ -88,6 +89,7 @@ def iTok (s : String) : Option Invisibles.I :=
 
 def iShow : Invisibles.I → String
   | .plain 0 => "a" | .plain 1 => "b" | .flag => "F" | .tagL c => "t" ++ c.toString
+  | .reg true => "#" | .reg false => "h" | .keycap => "k"
   | .cancel => "X" | .tagO 0 => "o1" | .tagO 1 => "oA" | .tagO 2 => "o_" | .cgj => "J"
   | .nonch => "Q" | .pua => "P" | .vs 0 => "v1" | .vs 1 => "v17" | .vs15 => "V15"
   | .vs16 => "V16" | .difmt => "M" | .zw => "z" | .ws 0 => "_" | .ws 1 => "n"

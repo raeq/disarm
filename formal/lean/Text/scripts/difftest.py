@@ -240,6 +240,9 @@ def i_char(tok: str) -> str:
     fixed = {
         "a": "a",
         "b": "b",
+        "#": "#",
+        "h": "\u2764",
+        "k": "\u20e3",
         "F": "\U0001f3f4",
         "X": "\U000e007f",
         "o1": "\U000e0001",
@@ -274,12 +277,63 @@ FLAGS = [
 ]
 
 
+#: `src/tables/data/variation_sequences.tsv`, the table `tables::is_registered_variation` reads.
+VARIATION_TSV = HERE.parent.parent.parent / "src" / "tables" / "data" / "variation_sequences.tsv"
+PRESENTATION = ("\ufe0e", "\ufe0f")
+KEYCAP_BASES = "0123456789#*"
+
+
+def registered_bases() -> dict[str, set[str]]:
+    """Each base the table registers a presentation selector for, with those selectors."""
+    table: dict[str, set[str]] = {}
+    for line in VARIATION_TSV.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        base, sel = (chr(int(f, 16)) for f in line.split("\t")[:2])
+        if sel in PRESENTATION:
+            table.setdefault(base, set()).add(sel)
+    return table
+
+
+def premises() -> list[Tally]:
+    """What the `reg` tokens stand for, checked on every base they stand for.
+
+    The model gives each base one token, so each registered base must take both selectors,
+    and `strip_format` must return every registered pair whole: the base and the selector
+    both survive the steps after `StripInvisible`, which is #1178's claim that no later step
+    removes a registered base. Under `canonicalize`, a registered base that the preset leaves
+    alone must lose a following `U+FE0F` `U+20E3` exactly when it is a keycap base, so a
+    change to `emoji::is_keycap_base` in either direction shows here. 18 registered bases are
+    themselves changed by `canonicalize` (NFKC or the confusable fold), and are skipped.
+    """
+    table = registered_bases()
+    t_reg = Tally("premise: every registered base takes both selectors and keeps them")
+    for base, sels in sorted(table.items()):
+        for sel in PRESENTATION:
+            text = base + sel
+            out = disarm.strip_format(text)
+            t_reg.check(
+                sel in sels and out == text, (f"U+{ord(base):04X}", f"U+{ord(sel):04X}", ascii(out))
+            )
+    t_key = Tally("premise: a registered base loses its U+FE0F U+20E3 iff it is a keycap base")
+    for base in sorted(table):
+        if disarm.canonicalize(base) != base:
+            continue
+        real = disarm.canonicalize(base + "\ufe0f\u20e3")
+        want = base if base in KEYCAP_BASES else base + "\u20e3"
+        t_key.check(real == want, (f"U+{ord(base):04X}", ascii(real)))
+    return [t_reg, t_key]
+
+
 def invisibles(rng: random.Random, quick: bool) -> list[Tally]:
-    small = ["a", "F", "tg", "X", "V16", "P", "_", "z"]
+    small = ["a", "#", "h", "F", "tg", "X", "V15", "V16", "P", "_", "z", "k"]
     cases = [list(w) for w in words(small, 5 if quick else 6)]
     singles = [
         "a",
         "b",
+        "#",
+        "h",
+        "k",
         "F",
         "X",
         "o1",
@@ -332,7 +386,7 @@ def invisibles(rng: random.Random, quick: bool) -> list[Tally]:
         t_fmt.check(real == conc[1], (c, ascii(real), ascii(conc[1])))
         real = disarm.canonicalize(text)
         t_cmp.check(real == conc[4], (c, ascii(real), ascii(conc[4])))
-    return [t_tags, t_fmt, t_cmp]
+    return [*premises(), t_tags, t_fmt, t_cmp]
 
 
 # ---------------------------------------------------------------------------------------

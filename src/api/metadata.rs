@@ -429,8 +429,9 @@ pub fn unicode_version() -> &'static str {
 /// the selector. `strip_format` moves on 65: a registered base keeps its selector across a
 /// control or zero-width character. `search_key`, `catalog_key`, `strip_obfuscation`,
 /// `normalize_confusables`, `fold_case`, `ml_normalize` and every profile move on none. None of
-/// the 23,388 rows moved, so 7 were added, for a control, a zero-width, a tag, a selector and a
-/// noncharacter in either position; 17 of their cells differ from the tree before.
+/// the 23,388 rows moved, so 9 were added: a control or a zero-width character before the
+/// selector, and a control, a tag, a selector, a noncharacter, a private-use character or a
+/// format character after it. 22 of their cells differ from the tree before.
 pub const KEY_SCHEMA_VERSION: u32 = 17;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
@@ -466,7 +467,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 17;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "504c19c936f15eb63dca4193356eb6998422232a06aec910e42d4ab7dd7abf94";
+    "a50904f66d4b715d698e07a73b2984298f7486bdf7ceec684dc3eb0f8504ffcd";
 
 /// The key-schema counter, as a function (#645).
 ///

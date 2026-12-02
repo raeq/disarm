@@ -14,11 +14,13 @@ Each row places one such character in one position, in two adjacent keycaps, sin
 keycap alone does not report. A cleaner must not add a kind the input did not report, and a
 key must equal the key of the same text without the character.
 
-Two cases are not this defect and are left out. `BS` and `DEL` resolve as a terminal draws
-them (#1252), so a `BS` erases the base itself. And `strip_format` keeps `U+FE0E` directly
-after `1`, so `1` `U+FE0E` `U+FE0F` `U+20E3` becomes `1` `U+FE0E` `U+20E3`, which renders the
-same (the first selector wins) but which the detector flags, because its keycap exemption
-reads only `U+FE0F`.
+Three cases are not this defect, and the lists below hold none of them. `BS` and `DEL`
+resolve as a terminal draws them (#1252), so a `BS` erases the base itself. `strip_format`
+keeps `U+FE0E` directly after `1`, so `1` `U+FE0E` `U+FE0F` `U+20E3` becomes `1` `U+FE0E`
+`U+20E3`, which renders the same (the first selector wins) but which the detector flags,
+because its keycap exemption reads only `U+FE0F`. And `sort_key` alone removes 449 code
+points in its own transliteration step (Cyrillic hard and soft signs, Hebrew accents), which
+runs after the invisibles step, so they still hide a base there.
 
 Characters are spelled with `chr`, so this file holds no invisible character of its own.
 """
@@ -56,7 +58,9 @@ BEFORE = CONTROLS + ZERO_WIDTH
 #: Everything the comparison presets remove: it may stand after the selector.
 AFTER = CONTROLS + ZERO_WIDTH + TAGS + SELECTORS + NONCHARACTERS + OTHERS
 
-CLEANERS = ["canonicalize", "canonicalize_strict", "strip_obfuscation"]
+#: `strip_obfuscation` is not here: its `Zalgo(0)` removes the `U+20E3` before any of this
+#: matters, so it passes on the code before the fix too.
+CLEANERS = ["canonicalize", "canonicalize_strict"]
 KEYS = ["canonicalize", "canonicalize_strict", "sort_key", "skeleton_key"]
 
 
@@ -102,8 +106,6 @@ def test_a_cleaner_adds_no_kind(name: str, where: str, make, chars: list[str]) -
 def test_strip_format_adds_no_kind(where: str, make, chars: list[str]) -> None:
     added = {}
     for x in chars:
-        if x == FE0E and where == "before":
-            continue
         text = make(x)
         new = kinds(disarm.strip_format(text)) - kinds(text)
         if new:

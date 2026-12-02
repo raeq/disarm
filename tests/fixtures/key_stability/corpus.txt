@@ -23393,3 +23393,5 @@ xＡ\x08\x08Y
 1\ufe0f\U000e0041\u20e3
 1\ufe0f\ufe00\u20e3
 1\ufe0f\ufffe\u20e3
+1\ufe0f\ue000\u20e3
+1\ufe0f\U0001d173\u20e3

@@ -23386,3 +23386,12 @@ ab\x08\u0cc0
 👨\u200d👩\x08X
 🇺🇸\x08X
 xＡ\x08\x08Y
+1\x00\ufe0f\u20e32\x00\ufe0f\u20e3
+1\u200b\ufe0f\u20e3
+*\x01\ufe0f\u20e3
+1\ufe0f\x00\u20e3
+1\ufe0f\U000e0041\u20e3
+1\ufe0f\ufe00\u20e3
+1\ufe0f\ufffe\u20e3
+1\ufe0f\ue000\u20e3
+1\ufe0f\U0001d173\u20e3

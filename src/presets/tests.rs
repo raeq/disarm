@@ -1591,6 +1591,41 @@ fn step_arrays_names_the_enclosing_function() {
     );
 }
 
+/// The selector rules in `strip_invisible_classes_into` treat a control and a zero-width
+/// character as already removed (#1273), which is true only in a preset that removes them.
+/// Every step list that strips invisibles must also strip both, before or after. They do not
+/// skip a bidi control or `U+00AD`, because `StripBidi` has removed those already: it must
+/// come first.
+#[test]
+fn every_list_that_strips_invisibles_strips_controls_and_zero_width() {
+    let lists = step_arrays(concat!(include_str!("text.rs"), include_str!("keys.rs")));
+    let with_invisible: Vec<&(&str, &str)> = lists
+        .iter()
+        .filter(|(_, body)| body.contains("Step::StripInvisible"))
+        .collect();
+    // canonicalize, canonicalize_strict, strip_format, strip_obfuscation and the four
+    // key builders: a gate that silently stopped covering one would still pass.
+    assert!(
+        with_invisible.len() >= 8,
+        "only {} lists found",
+        with_invisible.len()
+    );
+    for (name, body) in with_invisible {
+        for step in ["Step::StripControl", "Step::StripZeroWidth"] {
+            assert!(
+                body.contains(step),
+                "{name} strips invisibles but not {step}"
+            );
+        }
+        let bidi = body.find("Step::StripBidi");
+        let invisible = body.find("Step::StripInvisible");
+        assert!(
+            bidi.is_some_and(|b| invisible.is_some_and(|i| b < i)),
+            "{name} must strip bidi controls before invisibles"
+        );
+    }
+}
+
 #[test]
 fn test_sort_key_idempotent_on_invisible_separated_mark() {
     // #416 / #411: sort_key now preserves the accent, so the same decomposed

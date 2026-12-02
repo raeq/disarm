@@ -40,7 +40,7 @@ character.
 > agree on all 416,842 width comparisons, over an alphabet that adds `U+0CBF`, `U+0CD5`,
 > `U+0CC0` and `U+00E1`. `gw` and `gwFixed` stay as they were, for the findings. The zalgo
 > and `fold_punctuation` sections of `scripts/difftest.py` still compare the code as found,
-> and the whole run agrees on 24,704,699 of 25,300,411 comparisons. The fixed zalgo model
+> and the whole run agrees on 26,442,284 of 27,037,996 comparisons. The fixed zalgo model
 > (`isZalgoFixed`, `stripFixed`) agrees on all 5,043,200 zalgo inputs, and every
 > `fold_punctuation` disagreement involves a character D3 added.
 >
@@ -51,17 +51,22 @@ character.
 > disagreed. The model now has a registered keycap base (`#`), a registered base that is not
 > a keycap base (`U+2764`) and `U+20E3`. The rendering rule reads a registration predicate,
 > and the comparison policy removes `U+FE0F` `U+20E3` after a keycap base as a pair (#1158).
-> `strip_tags`, `strip_format` and `canonicalize` each agree on 3,557,437 of 3,557,437:
-> every word of length <= 6 over 12 tokens, and 300,000 random words. A premise sweep checks
+> `strip_tags`, `strip_format` and `canonicalize` each agree on 4,136,632 of 4,136,632:
+> every word of length <= 6 over 12 tokens, every word of length <= 5 over 14 tokens around a
+> keycap (579,195, added for #1273), and 300,000 random words. A premise sweep checks
 > the library on every base the tokens stand for: `strip_format` keeps all 371 registered
 > bases with both selectors (742 pairs), and the 353 that `canonicalize` leaves alone lose
 > `U+FE0F` `U+20E3` exactly when they are keycap bases. `vsWellPlaced` reads the registration
 > predicate; `tags_props` and `inv_props` run over 3,257,437 words of 12 tokens, and
 > `format_props` and `compare_idem` over 5,229,043 words of 13 tokens, which takes
 > `BoundedInv.lean` from about 11 s to 36 s. The section "Invisibles and `strip_format`"
-> and the invisibles rows of the tables below still describe `595fbda`. The model also
-> reproduces #1273, a library defect: a character a preset removes, between a keycap base and
-> its selector or between the selector and `U+20E3`, leaves a bare keycap.
+> and the invisibles rows of the tables below still describe `595fbda`.
+>
+> #1273 changed the library and the model with it. A selector's base is the last character
+> written that the preset keeps (`selBase` skips the control and zero-width tokens), and the
+> comparison rule pairs `U+FE0F` with the next `U+20E3` past every token the preset removes
+> (`dropped`), one mark per run. Before it, such a character between a keycap base and its
+> selector, or between the selector and the mark, left a bare `U+20E3`.
 
 ## Findings at a glance
 

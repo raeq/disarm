@@ -414,7 +414,25 @@ pub fn unicode_version() -> &'static str {
 /// column, and the Hangul fillers still overwrite, now as wide as a terminal draws them. None
 /// of the 23,376 rows moved, so 12 rows were added, for a wide character after a `BS`, a `TAB`
 /// stop and a cluster that starts after a `BS`.
-pub const KEY_SCHEMA_VERSION: u32 = 16;
+///
+/// Bumped to 17 by #1273: a character a preset removes no longer hides a keycap's base or mark
+/// from the selector rules of `StripInvisible`. A control or zero-width character between a
+/// keycap base and its `U+FE0F`, or anything the preset removes between that `U+FE0F` and its
+/// `U+20E3`, left the base and a bare `U+20E3`, which reports `enclosing_mark`:
+/// `canonicalize("1\u{0}\u{FE0F}\u{20E3}")` was `1\u{20E3}` and is `1`. Measured against the
+/// tree before it over every scalar value in three contexts (`1`, the character, `U+FE0F`,
+/// `U+20E3`; `1`, `U+FE0F`, the character, `U+20E3`; `#`, the character, `U+FE0F`) through the
+/// fixture's eight functions, `skeleton_key`, `ml_normalize`, `strip_format` and every profile.
+/// `canonicalize`, `sort_key` and `skeleton_key` move on 141,731 code points: 63 before the
+/// selector (53 controls, 10 zero-width) and the rest after it, 137,468 of them private use.
+/// `canonicalize_strict`, which strips controls and zero-width first, moves on 137,918, all after
+/// the selector. `strip_format` moves on 65: a registered base keeps its selector across a
+/// control or zero-width character. `search_key`, `catalog_key`, `strip_obfuscation`,
+/// `normalize_confusables`, `fold_case`, `ml_normalize` and every profile move on none. None of
+/// the 23,388 rows moved, so 9 were added: a control or a zero-width character before the
+/// selector, and a control, a tag, a selector, a noncharacter, a private-use character or a
+/// format character after it. 22 of their cells differ from the tree before.
+pub const KEY_SCHEMA_VERSION: u32 = 17;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
 ///
@@ -449,7 +467,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 16;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "bd2dd1ba1ac3602da770a42e075e9e015787434bc959494212872d0b6f5856b5";
+    "a50904f66d4b715d698e07a73b2984298f7486bdf7ceec684dc3eb0f8504ffcd";
 
 /// The key-schema counter, as a function (#645).
 ///

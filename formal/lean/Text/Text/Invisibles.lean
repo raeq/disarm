@@ -1,10 +1,13 @@
 /-!
-# The invisible classes (`src/invisibles.rs`), `strip_bidi` (`src/presets.rs` L1017-1059)
-# and the `strip_format` composition (`src/presets.rs` L1739-1766)
+# The invisible classes (`src/invisibles.rs`), `strip_bidi` (`src/presets/bidi.rs` L17-35)
+# and the `strip_format` composition (`src/presets/text.rs` L299-339)
 
 | Token | Rust predicate | Character in the differential test |
 |---|---|---|
 | `plain i` | none | `a`, `b` |
+| `reg true` | `tables::is_registered_variation` and `emoji::is_keycap_base` | `#` |
+| `reg false` | `tables::is_registered_variation`, not a keycap base | `U+2764` |
+| `keycap` | `emoji::KEYCAP` | `U+20E3` |
 | `flag` | `FLAG_BASE` | `U+1F3F4` |
 | `tagL c` | `is_tag_letter` | `U+E0061`-`U+E007A` (`c` is the letter) |
 | `cancel` | `CANCEL_TAG` | `U+E007F` |
@@ -20,12 +23,21 @@
 | `blank` | `is_blank_render` | `U+2800` |
 | `ctl` | a control that is not fold whitespace | NUL |
 | `bidi` | `is_bidi_or_format` | `U+202E`, `U+00AD` |
+
+`reg` stands for a base that Unicode registers presentation selectors for. One token per base
+is exact only because of a fact about the data: in `src/tables/data/variation_sequences.tsv`
+(UCD 18.0.0), the 371 bases that register `U+FE0E` are the 371 that register `U+FE0F`. A UCD
+that registered one selector without the other would need the token to carry which. Every
+keycap base is registered, so `reg false` is the only way to tell the two predicates apart;
+the differential test's premise sweep checks all 371 bases against the library.
 -/
 
 namespace Text.Invisibles
 
 inductive I where
   | plain (i : Nat)
+  | reg (keycap : Bool)
+  | keycap
   | flag
   | tagL (c : Char)
   | cancel
@@ -48,7 +60,7 @@ def isTag : I → Bool
   | .tagL _ | .cancel | .tagO _ => true
   | _ => false
 
-/-- `VALID_SUBDIVISION_FLAGS` (L179). The functions below take the allowlist as a
+/-- `VALID_SUBDIVISION_FLAGS` (L223). The functions below take the allowlist as a
 parameter defaulting to this one, so the bounded checks can use a two-letter payload and
 reach the valid-flag path with short words: the code only ever compares the payload with
 the list, so the structural properties do not depend on which strings are in it. -/
@@ -61,7 +73,7 @@ def takeLetters : List I → List Char × List I
   | .tagL c :: r => let (ls, rest) := takeLetters r; (c :: ls, rest)
   | r => ([], r)
 
-/-- `consume_flag_tail` (L181-203): `some (letters, rest)` for a valid flag, where `rest`
+/-- `consume_flag_tail` (L225-247): `some (letters, rest)` for a valid flag, where `rest`
 follows the terminator; `none` with the letters consumed otherwise. -/
 def flagTail (vf : List (List Char)) (r : List I) : Option (List Char) × List I :=
   let (ls, rest) := takeLetters r
@@ -78,8 +90,14 @@ def isWs : I → Bool
   | .ws _ => true
   | _ => false
 
-/-- `is_presentation_base` (L212-217). -/
-def presBase (c : I) : Bool := !(isWs c || c == .ctl || c == .blank || isZeroWidth c)
+/-- `tables::is_registered_variation(base, ch)` for `ch` in `U+FE0E`, `U+FE0F`. Per base, not per
+pair: see the module doc. -/
+def registered : I → Bool
+  | .reg _ => true
+  | _ => false
+
+/-- `emoji::is_keycap_base`: `0`-`9`, `#`, `*`, all of them registered. -/
+def keycapBase (c : I) : Bool := c == .reg true
 
 structure Policy where
   stripPua : Bool
@@ -89,9 +107,16 @@ structure Policy where
 def comparison : Policy := { stripPua := true, keepVs := false }
 def rendering : Policy := { stripPua := false, keepVs := true }
 
-/-- The main loop of `strip_invisible_classes_into` (L276-314) over the remaining input,
+/-- The main loop of `strip_invisible_classes_into` (L356-409) over the remaining input,
 with the output so far (in order). `fuel` bounds the recursion; `stripInv` passes the
-input length, and every step consumes at least one scalar. -/
+input length, and every step consumes at least one scalar.
+
+A presentation selector finds its base in the last character *written*, not in the input:
+the rendering policy keeps it after a registered base (#1135), and the comparison policy,
+which keeps no selector, removes `U+FE0F` together with the next *input* character when that
+is `U+20E3` and a keycap base was written last (#1158). `U+FE0E` never starts that pair. A
+character removed between either pair of positions hides the base or the mark; that is
+#1273, and the model reproduces it. -/
 def invGo (vf : List (List Char)) (pol : Policy) : Nat → List I → List I → List I
   | 0, out, _ => out
   | _ + 1, out, [] => out
@@ -105,14 +130,21 @@ def invGo (vf : List (List Char)) (pol : Policy) : Nat → List I → List I →
     | .pua => invGo vf pol f (if pol.stripPua then out else out ++ [c]) r
     | .vs _ => invGo vf pol f out r
     | .vs15 | .vs16 =>
-      let keep := pol.keepVs && (out.getLast?.map presBase == some true)
-      invGo vf pol f (if keep then out ++ [c] else out) r
+      if pol.keepVs then
+        let keep := out.getLast?.map registered == some true
+        invGo vf pol f (if keep then out ++ [c] else out) r
+      else
+        match c, r with
+        | .vs16, .keycap :: r' =>
+          if out.getLast?.map keycapBase == some true then invGo vf pol f out r'
+          else invGo vf pol f out r
+        | _, _ => invGo vf pol f out r
     | _ => invGo vf pol f (out ++ [c]) r
 
 def stripInv (pol : Policy) (s : List I) (vf : List (List Char) := realFlags) : List I :=
   invGo vf pol (s.length + 1) [] s
 
-/-- `strip_tags` (L221-241). -/
+/-- `strip_tags` (L251-271). -/
 def tagsGo (vf : List (List Char)) : Nat → List I → List I → List I
   | 0, out, _ => out
   | _ + 1, out, [] => out
@@ -175,7 +207,7 @@ def dropValidFlags (vf : List (List Char)) : Nat → List I → List I
 def noStrayTags (s : List I) (vf : List (List Char) := realFlags) : Bool :=
   (dropValidFlags vf (s.length + 1) s).all (fun c => !isTag c)
 
-/-- Every kept presentation selector directly follows a presentation base. -/
+/-- Every kept presentation selector directly follows a registered base. -/
 def vsWellPlaced : List I → Bool
   | [] => true
   | c :: r =>
@@ -185,7 +217,7 @@ where
     | [] => true
     | c :: r =>
       (match c with
-       | .vs15 | .vs16 => presBase prev
+       | .vs15 | .vs16 => registered prev
        | .vs _ => false
        | _ => true) && vsTail c r
 

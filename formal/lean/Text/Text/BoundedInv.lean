@@ -15,14 +15,17 @@ namespace Text.Invisibles
 
 def vfSmall : List (List Char) := ["gb".toList]
 
-/-- Tags, flags, and the classes the invisible strip handles. -/
+/-- Tags, flags, and the classes the invisible strip handles, with a registered keycap base and
+`U+20E3`, so both selector rules are reached. -/
 def alphaTags : List I :=
-  [.plain 0, .flag, .tagL 'g', .tagL 'b', .cancel, .tagO 1, .cgj, .pua, .vs 0, .vs16]
+  [.plain 0, .flag, .tagL 'g', .tagL 'b', .cancel, .tagO 1, .cgj, .pua, .vs 0, .vs16,
+   .reg true, .keycap]
 
-/-- What `strip_format` reads: the flag machinery, a selector, and every class a later step
-removes or folds. -/
+/-- What `strip_format` reads: the flag machinery, a selector with a registered keycap base and
+`U+20E3`, and every class a later step removes or folds. -/
 def alphaFmt : List I :=
-  [.plain 0, .flag, .tagL 'g', .tagL 'b', .cancel, .vs16, .difmt, .ws 0, .ctl, .bidi 0, .blank]
+  [.plain 0, .flag, .tagL 'g', .tagL 'b', .cancel, .vs16, .reg true, .keycap, .difmt, .ws 0,
+   .ctl, .bidi 0, .blank]
 
 abbrev N : Nat := 6
 

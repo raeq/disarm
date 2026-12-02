@@ -13,8 +13,13 @@ name was ``translit-rs 0.8.1``.
 Rename notes (see https://github.com/raeq/disarm/issues/264):
   * ``TranslitError`` -> ``DisarmError`` (aliased below for back-compat).
   * the env var ``TRANSLIT_DICT_DIR`` -> ``DISARM_DICT_DIR``.
-The transform API (``transliterate``, ``normalize``, ``slugify``, ...) is
-unchanged.
+
+This shim depends on ``disarm>=0.9.0,<1``, and disarm has removed names since
+0.9.0, so 14 names that ``translit-rs 0.8.1`` exported are not importable here:
+``is_safe_hostname``, ``SafeHostnameDetails`` and ``sanitize_user_input``
+(removed in disarm 0.9.1), and ``slugify`` with its ten related names (removed
+in disarm 0.21.0). README.md gives the replacement for each, and
+https://docs.disarm.dev/upgrading/ lists every rename and removal.
 """
 
 from __future__ import annotations

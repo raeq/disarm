@@ -416,7 +416,7 @@ pub(crate) fn transliterate_impl<'a>(
     // Metadata only — lengths/flags/duration, never the input or output text.
     #[cfg(feature = "log")]
     if let Some(start) = start {
-        // H2: `lang` is the one default-level field that is fully caller-
+        // H2: `lang` is the one logged field that is fully caller-
         // controlled, so route it through our own log-injection primitive
         // (belt-and-suspenders over `{:?}`'s escaping — consistent with #358).
         // O5: `in_bytes` is a sufficient size signal; the extra `chars().count()`

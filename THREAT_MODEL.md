@@ -17,11 +17,11 @@ disarm is a pure, in-process text-transformation library: no network access, no
 filesystem writes, no code execution, no runtime dependencies.
 
 The opt-in `log` feature (#208) does not change this: emission is the consuming
-binding's *sink* (disarm itself still does no I/O), and default-level records
-(ERROR/WARN/INFO/DEBUG) carry only metadata — lengths, language, mode, flags,
-counts, durations, and `Error::code` — **never** the input or output text.
-Content samples are reachable only via the louder `log-content` feature at TRACE,
-truncated to an 80-byte cap (`truncate_error_text`) on a character boundary.
+binding's *sink* (disarm itself still does no I/O), and records at every level,
+TRACE included, carry only metadata — lengths, language, mode, flags, counts,
+durations, and `Error::code` — **never** the input or output text. No feature
+turns content logging on; `tests/logging.rs` enables TRACE, drives the
+boundaries that see the input, and fails if any record they emit contains it.
 
 **disarm is an *input-normalization* layer, not an *output sanitizer*.** It neutralizes
 character-level Unicode manipulation; it does **not** make text safe to emit into any

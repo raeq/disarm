@@ -84,6 +84,10 @@ Rust `api::slugify`, `api::try_slugify`, `api::SlugConfig`, `DisarmStr::slugify`
 | `slugify_el` | none: removed | 0.21.0 | removed | none |
 | `disarm slugify` / `disarm s` (CLI) | none: removed | 0.21.0 | removed | none |
 
+Since 0.21.0, the Rust crate has no `log-content` feature. It never emitted a record that `log`
+did not, so replace `features = ["log-content"]` with `features = ["log"]`; the output does not
+change.
+
 ### Two-hop path: `sanitize_user_input`
 
 Upgrading from **0.9.0** across both the 0.9.1 and 0.11 renames, `sanitize_user_input` moved

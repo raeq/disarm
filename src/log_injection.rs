@@ -19,11 +19,13 @@
 //! Layer 1 (pure-Rust core): no pyo3. Shim in `src/py/log_injection.rs`;
 //! crates.io surface is `crate::api::strip_log_injection`.
 //!
-//! **Anti-recursion invariant.** The diagnostic logger (`tl_trace_content!`,
-//! #208) dogfoods [`strip_log_injection_str`] to neutralize the samples it
-//! emits. Nothing in this module may therefore emit a `tl_*!` / `log::` record:
-//! a logger that sanitized its own line by calling code that logs would recurse.
-//! `tests/log_injection_no_recursion.rs` enforces this with a source scan.
+//! **Anti-recursion invariant.** A log sink can pass every record through
+//! `strip_log_injection` before it writes the line, which is the job this
+//! module documents. If anything here emitted a `tl_*!` / `log::` record (#208),
+//! such a sink would log again on every record, without end. Nothing in this
+//! module may log; `tests/log_injection_no_recursion.rs` enforces this with a
+//! source scan. (The `transliterate` DEBUG record also passes the caller's
+//! `lang` through [`strip_log_injection_str`], in `src/transliterate.rs`.)
 
 use std::borrow::Cow;
 

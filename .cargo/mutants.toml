@@ -20,7 +20,7 @@ exclude_re = [
     # Formatting impls (Display / Debug) and the logging macros carry no behaviour a
     # caller depends on, and a surviving mutant there is noise in the report.
     "<impl (std::fmt::)?(Display|Debug) for ",
-    "tl_(trace|debug|info|warn)",
+    "tl_(debug|info|warn)",
 ]
 
 # A mutant can turn a loop that terminates into one that does not. The default timeout

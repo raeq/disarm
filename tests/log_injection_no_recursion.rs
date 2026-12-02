@@ -1,8 +1,8 @@
-//! #208 anti-recursion guard: the diagnostic logger (`tl_trace_content!`)
-//! dogfoods `strip_log_injection_str` to neutralize the samples it emits, so the
-//! log-injection module MUST NOT itself log — a sanitizer that logged would
-//! recurse on a single record. This is an always-on source scan (independent of
-//! the `log` feature): if anyone adds a `tl_*!` or a direct `log::` call to
+//! #208 anti-recursion guard: a log sink can pass every record through
+//! `strip_log_injection` before it writes the line, so the log-injection module
+//! MUST NOT itself log — with such a sink, one record would produce another,
+//! without end. This is an always-on source scan (independent of the `log`
+//! feature): if anyone adds a `tl_*!` or a direct `log::` call to
 //! `src/log_injection.rs`, this test fails.
 
 use std::path::Path;
@@ -25,8 +25,8 @@ fn log_injection_module_does_not_log() {
     assert!(
         !code.contains("tl_"),
         "a logging macro (tl_*!) appears in src/log_injection.rs — the log-injection \
-         sanitizer is on the logger's own path (tl_trace_content! dogfoods it), so it \
-         must never log or a single record would recurse (#208)."
+         sanitizer is what a log sink calls on each record, so it must never log or \
+         a sink that sanitizes its records would recurse (#208)."
     );
     assert!(
         !code.contains("log::"),

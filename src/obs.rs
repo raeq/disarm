@@ -19,15 +19,12 @@
 //! ever appears in this path.
 //!
 //! ## Redaction (hard requirement, enforced here in core)
-//! Default-level records (ERROR/WARN/INFO/DEBUG) carry **only metadata** — never
-//! input or output content: function name, `lang`, `errors` mode, flags, input
-//! length (bytes + chars), output length, counts, durations, and `Error::code`.
-//! Content logging is a separate, louder gate ([`tl_trace_content!`], behind
-//! `log-content` + TRACE) and even then routes the sample through
-//! `crate::error::truncate_error_text` (80-byte, char-boundary) — the macro
-//! enforces the truncation, callers cannot bypass it. A sentinel test
-//! (`tests/logging.rs`) fails the build if any default-level record contains the
-//! input.
+//! Records carry **only metadata**, at every level — never input or output
+//! content: function name, `lang`, `errors` mode, flags, input length (bytes +
+//! chars), output length, counts, durations, and `Error::code`. There is no
+//! content-logging macro. A sentinel test (`tests/logging.rs`) enables TRACE,
+//! drives the boundaries that see the input, and fails the build if any record
+//! they emit contains it.
 
 /// `target` every disarm record is tagged with, so a sink can filter on it.
 #[cfg(feature = "log")]
@@ -61,42 +58,5 @@ macro_rules! tl_debug {
     ($($arg:tt)+) => {{
         #[cfg(feature = "log")]
         log::debug!(target: $crate::obs::TARGET, $($arg)+);
-    }};
-}
-
-/// TRACE-level **content** record — behind `log-content` only, documented unsafe
-/// for production and never reachable on a default build. Takes a static `label`
-/// and a `text` value; the macro **always** routes `text` through
-/// `crate::error::truncate_error_text` (80-byte, char-boundary) *and then*
-/// through our own [`crate::log_injection::strip_log_injection_str`], so a caller
-/// can neither emit untruncated content nor let a sample forge a log line.
-///
-/// We dogfood the library's own log-injection primitive here rather than lean on
-/// `{:?}`'s escaping alone: `strip_log_injection_str` deterministically
-/// neutralizes the full log-forging set (CR/LF + NEL U+0085, LS U+2028, PS U+2029
-/// and the C0/C1 controls) per `THREAT_MODEL.md`, whereas `Debug`'s escaping is a
-/// printability heuristic that does not *guarantee* those line separators are
-/// rendered inert. (`{:?}` still wraps and escapes the residue so the sample is a
-/// single, quoted token.) Tabs are kept — harmless inside a quoted sample.
-///
-/// Anti-recursion invariant: `strip_log_injection_str` is on this logging path,
-/// so it (and everything in `src/log_injection.rs`) MUST NOT itself log, or a
-/// single record would recurse. `tests/log_injection_no_recursion.rs` enforces it.
-///
-/// `tl_trace_content!("transliterate.in", text)`
-#[allow(unused_macros)]
-macro_rules! tl_trace_content {
-    ($label:expr, $text:expr $(,)?) => {{
-        #[cfg(feature = "log-content")]
-        log::trace!(
-            target: $crate::obs::TARGET,
-            "{}: {:?}",
-            $label,
-            $crate::log_injection::strip_log_injection_str(
-                &$crate::error::truncate_error_text($text),
-                "\u{FFFD}",
-                true,
-            ),
-        );
     }};
 }

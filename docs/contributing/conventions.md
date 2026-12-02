@@ -40,12 +40,11 @@ it.
 Diagnostic logging lives behind the opt-in `log` feature via the `tl_*!` macros
 in `src/obs.rs`. Two hard rules, enforced by tests:
 
-- **Never log content.** Default-level records (ERROR/WARN/INFO/DEBUG) carry only
+- **Never log content.** Records at every level, TRACE included, carry only
   metadata — lengths, language, mode, flags, counts, durations, `Error::code` —
-  never input or output text. A sentinel test (`tests/logging.rs`) fails the
-  build if any default-level record contains the input. Truncated content
-  samples are reachable only via `tl_trace_content!` (the `log-content` feature,
-  TRACE).
+  never input or output text. A sentinel test (`tests/logging.rs`) enables TRACE,
+  drives the boundaries that see the input, and fails the build if any record
+  they emit contains it. No macro or feature logs content (#1270).
 - **Never log in an inner loop.** Instrument core *boundaries* only. The
   per-codepoint loop in `transliterate_impl_inner` and the per-token loop in
   `context::resolve` must contain no `tl_*!`/`log::` call — guarded by

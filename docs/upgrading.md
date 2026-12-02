@@ -70,6 +70,10 @@ Rust `api::slugify`, `api::try_slugify`, `api::SlugConfig`, `DisarmStr::slugify`
 | `security_clean` | `canonicalize` | 0.11.0 | rename only (old name over-promised safety) | deprecated alias |
 | `display_clean` | `strip_format` | 0.11.0 | rename only | deprecated alias |
 | `normalize_user_input` | `canonicalize_strict` | 0.11.0 | rename only | deprecated alias |
+
+Since 0.21.0, the Rust crate has no `log-content` feature. It never emitted a record that `log`
+did not, so replace `features = ["log-content"]` with `features = ["log"]`; the output does not
+change.
 | `slugify` | none: removed | 0.21.0 | removed | none |
 | `Slugifier` | none: removed | 0.21.0 | removed | none |
 | `UniqueSlugifier` | none: removed | 0.21.0 | removed | none |

@@ -1,6 +1,7 @@
 //! #208 logging behaviour — built only with `--features log`. Proves the
-//! redaction contract (default-level records carry NO input/output content) and
-//! that the instrumented boundaries emit at the expected levels.
+//! redaction contract (no record, at any level up to TRACE, carries input or
+//! output content) and that the instrumented boundaries emit at the expected
+//! levels.
 #![cfg(feature = "log")]
 
 use std::collections::HashMap;
@@ -42,7 +43,7 @@ fn redaction_and_boundaries() {
     init();
     let _ = drain();
 
-    // A sentinel that must NEVER appear in any default-level record — it is the
+    // A sentinel that must NEVER appear in any record — it is the
     // input text, a register_lang *value*, and a register_replacements *key*, so
     // the test fails if the instrumentation logs any of that content.
     let sentinel = "SENTINEL_café";
@@ -53,6 +54,9 @@ fn redaction_and_boundaries() {
 
     // DEBUG: transliterate completion (the wrapper boundary, not the hot loop).
     let _ = disarm::api::transliterate(&input);
+
+    // DEBUG: inspect_anomalies completion, the other boundary that sees the input.
+    let _ = disarm::api::inspect_anomalies(&input, &std::collections::HashSet::new());
 
     // INFO: config/state mutations. The mapping value / replacement key carry the
     // sentinel; the records must log only the code + counts.
@@ -96,6 +100,11 @@ fn redaction_and_boundaries() {
         recs.iter()
             .any(|(l, m)| *l == Level::Debug && m.starts_with("transliterate:")),
         "missing transliterate DEBUG record"
+    );
+    assert!(
+        recs.iter()
+            .any(|(l, m)| *l == Level::Debug && m.starts_with("inspect_anomalies:")),
+        "missing inspect_anomalies DEBUG record"
     );
     assert!(
         recs.iter()

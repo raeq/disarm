@@ -199,13 +199,12 @@ jobs:
           fi
           echo "OK: no log in the default dependency tree"
 
-      - name: Logging build + tests (#208, --features log / log-content)
-        # The opt-in logging facade compiles under every feature combo, the hot
-        # loops stay log-free (guard test), and default-level records carry no
-        # content (redaction sentinel test).
+      - name: Logging build + tests (#208, --features log)
+        # The opt-in logging facade compiles, the hot loops stay log-free (guard
+        # test), and no record at any level, TRACE included, carries content
+        # (redaction sentinel test).
         run: |
           cargo clippy --all-targets --no-default-features --features log -- -D warnings
-          cargo build --no-default-features --features log-content
           cargo test --no-default-features --features log --test logging --test hot_path_guard
 
       - name: Cargo package — crates.io publish dry-run (#42)

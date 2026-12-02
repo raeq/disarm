@@ -18,34 +18,6 @@
 
 use thiserror::Error;
 
-/// Maximum length (bytes) of a content sample in a `log-content` TRACE record.
-#[cfg(any(test, feature = "log-content"))]
-const MAX_ERROR_INPUT_BYTES: usize = 80;
-
-/// Truncates a content sample for the `log-content` TRACE escape hatch
-/// (`tl_trace_content!`, #208) to `MAX_ERROR_INPUT_BYTES` on a char boundary, with an
-/// ellipsis; a shorter sample passes through borrowed and unchanged. Error messages
-/// used it until #1268 (#200). It is compiled only where that macro can expand to a
-/// call, and for its own tests. No code invokes the macro yet, hence the allow.
-#[cfg(any(test, feature = "log-content"))]
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "reached only through `tl_trace_content!`, which nothing calls yet"
-    )
-)]
-pub(crate) fn truncate_error_text(text: &str) -> std::borrow::Cow<'_, str> {
-    if text.len() <= MAX_ERROR_INPUT_BYTES {
-        return std::borrow::Cow::Borrowed(text);
-    }
-    let mut end = MAX_ERROR_INPUT_BYTES;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    std::borrow::Cow::Owned(format!("{}…", &text[..end]))
-}
-
 /// Internal error type for the disarm core.
 ///
 /// One variant per distinct error currently constructed across the core.
@@ -775,23 +747,7 @@ impl From<Error> for pyo3::PyErr {
 
 #[cfg(test)]
 mod tests {
-    use super::{truncate_error_text, Error, ErrorKind, ErrorRepr, MAX_ERROR_INPUT_BYTES};
-
-    #[test]
-    fn truncate_error_text_bounds_long_input() {
-        let long = "a".repeat(500);
-        let out = truncate_error_text(&long);
-        // Bounded to the cap plus the multi-byte ellipsis, never the full input.
-        assert!(out.len() < long.len());
-        assert!(out.starts_with("aaaa"));
-        assert!(out.ends_with('…'));
-        assert!(out.len() <= MAX_ERROR_INPUT_BYTES + '…'.len_utf8());
-    }
-
-    #[test]
-    fn truncate_error_text_passes_short_input_through() {
-        assert_eq!(truncate_error_text("short"), "short");
-    }
+    use super::{Error, ErrorKind, ErrorRepr};
 
     #[test]
     fn checked_max_length_rejects_a_negative_and_passes_the_rest() {
@@ -856,16 +812,6 @@ mod tests {
             // source() never leaks an inner error.
             assert!(std::error::Error::source(&err).is_none());
         }
-    }
-
-    #[test]
-    fn truncate_error_text_cuts_on_char_boundary() {
-        // Multi-byte chars straddling the cap must not panic or split a char.
-        let s = "é".repeat(100); // 200 bytes
-        let out = truncate_error_text(&s);
-        assert!(out.ends_with('…'));
-        // The Owned branch produced valid UTF-8 (would have panicked otherwise).
-        assert!(out.chars().count() > 1);
     }
 
     /// `code()` is stable and exhaustive: every variant returns a non-empty,

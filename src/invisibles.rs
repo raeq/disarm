@@ -351,8 +351,53 @@ pub(crate) fn strip_invisible_marks_into(text: &str, out: &mut String) {
     }
 }
 
+/// Whether a step that every preset running [`strip_invisible_classes_into`] runs too removes
+/// `ch` wherever it stands: `StripControl` takes the controls that are not fold whitespace, and
+/// `StripZeroWidth` the zero-width set. Some presets run those steps before this one and some
+/// after, so the selector rules below treat these characters as already gone (#1273).
+/// `src/presets/tests.rs` checks that every step list with `StripInvisible` has both steps.
+#[inline]
+fn removed_by_every_preset(ch: char) -> bool {
+    (ch.is_control() && !crate::whitespace::is_fold_whitespace(ch))
+        || crate::whitespace::is_zero_width(ch)
+}
+
+/// Whether the comparison policy's preset drops `ch` wherever it stands: this step under
+/// `policy`, which removes every variation selector, or a step that always runs with it.
+#[inline]
+fn dropped_under_comparison(ch: char, policy: StripPolicy) -> bool {
+    is_tag(ch)
+        || ch == CGJ
+        || is_noncharacter(ch)
+        || is_other_default_ignorable(ch)
+        || (policy.strip_pua && is_pua(ch))
+        || is_variation_selector(ch)
+        || removed_by_every_preset(ch)
+}
+
+/// The character a presentation selector attaches to: the last one written to `out` that the
+/// preset keeps. `seen` is how much of `out` an earlier call read, so each byte is read once
+/// and a run of selectors after a run of controls stays linear.
+fn selector_base(out: &str, seen: &mut usize, base: &mut Option<char>) -> Option<char> {
+    if let Some(ch) = out[*seen..]
+        .chars()
+        .rev()
+        .find(|&c| !removed_by_every_preset(c))
+    {
+        *base = Some(ch);
+    }
+    *seen = out.len();
+    *base
+}
+
 /// `strip_invisible_classes`, writing into a caller-owned buffer (ping-pong form).
 /// Clears `out` first, like every other `*_into` leaf.
+///
+/// The selector rules read what the preset will output, not the raw neighbours. A selector's
+/// base is the last character written that the preset keeps, and the keycap rule's `U+20E3`
+/// is the next input character the preset keeps. A control, a zero-width character, a tag, a
+/// noncharacter or another selector between them used to hide the base or the mark, and left
+/// a bare keycap that reports `enclosing_mark` (#1273).
 pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out: &mut String) {
     out.clear();
     // Fast path: every class handled here (tags, CGJ, noncharacters, PUA,
@@ -363,8 +408,21 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
         return;
     }
     out.reserve(text.len());
+    let mut base = None;
+    let mut base_seen = 0;
+    // For the current run of characters the comparison preset drops: whether the character
+    // after the run is `U+20E3`. Cached so a run of selectors scans the run once.
+    let mut keycap_ahead: Option<bool> = None;
+    // Set when a keycap's `U+FE0F` went: the `U+20E3` that ends the run goes with it.
+    let mut drop_keycap = false;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
+        if (drop_keycap || keycap_ahead.is_some()) && !dropped_under_comparison(ch, policy) {
+            keycap_ahead = None;
+            if std::mem::take(&mut drop_keycap) && ch == crate::emoji::KEYCAP {
+                continue;
+            }
+        }
         // Emoji subdivision flag: preserve the whole well-formed sequence.
         if ch == FLAG_BASE {
             out.push(FLAG_BASE);
@@ -380,27 +438,31 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             continue;
         }
         if is_variation_selector(ch) {
-            // Rendering carve-out: keep VS15/VS16 directly after a base Unicode registers for
-            // it, where it changes the glyph. After `a` it changes nothing, which is what makes
-            // it a free channel (#1135). No registered base is removed by a later strip, so
-            // the selector is never orphaned and the preset stays a fixed point.
+            let base = selector_base(out, &mut base_seen, &mut base);
+            // Rendering carve-out: keep VS15/VS16 after a base Unicode registers for it, where
+            // it changes the glyph. After `a` it changes nothing, which is what makes it a free
+            // channel (#1135). No registered base is removed by a later strip, and the base
+            // skips what a later strip removes, so the selector ends up directly after it and
+            // the preset stays a fixed point.
             let keep = policy.keep_presentation_vs
                 && matches!(ch, '\u{FE0E}' | '\u{FE0F}')
-                && out
-                    .chars()
-                    .next_back()
-                    .is_some_and(|base| crate::tables::is_registered_variation(base, ch));
+                && base.is_some_and(|b| crate::tables::is_registered_variation(b, ch));
             if keep {
                 out.push(ch);
             } else if !policy.keep_presentation_vs
-                && chars.peek() == Some(&crate::emoji::KEYCAP)
                 && ch == '\u{FE0F}'
-                && out.ends_with(crate::emoji::is_keycap_base)
+                && base.is_some_and(crate::emoji::is_keycap_base)
+                && *keycap_ahead.get_or_insert_with(|| {
+                    chars
+                        .clone()
+                        .find(|&c| !dropped_under_comparison(c, policy))
+                        == Some(crate::emoji::KEYCAP)
+                })
             {
                 // A keycap's selector and mark go together (#1158). Removing the selector
                 // alone left `1` + `U+20E3`, a bare enclosing mark, so the output of a
                 // sanitizer reported what its input did not.
-                chars.next();
+                drop_keycap = true;
             }
             continue;
         }
@@ -484,6 +546,49 @@ mod tests {
             strip_invisible_classes("1\u{FE0F}\u{20E3}", rendering()),
             "1\u{FE0F}\u{20E3}"
         );
+    }
+
+    #[test]
+    fn a_removed_character_does_not_hide_a_keycap_base_or_mark() {
+        // #1273: the selector rules read what the preset outputs. A control or zero-width
+        // character is still in this step's output, because `StripControl` and
+        // `StripZeroWidth` remove it; a tag, a noncharacter or another selector is not.
+        for (text, want) in [
+            ("1\u{0}\u{FE0F}\u{20E3}", "1\u{0}"),
+            ("1\u{200B}\u{FE0F}\u{20E3}", "1\u{200B}"),
+            ("#\u{1}\u{0}\u{FE0F}\u{20E3}", "#\u{1}\u{0}"),
+            ("1\u{FE0F}\u{0}\u{20E3}", "1\u{0}"),
+            ("1\u{FE0F}\u{E0041}\u{20E3}", "1"),
+            ("1\u{FE0F}\u{FE00}\u{20E3}", "1"),
+            ("1\u{FE0F}\u{FFFE}\u{20E3}", "1"),
+            ("1\u{FE0F}\u{34F}\u{200B}\u{20E3}", "1\u{200B}"),
+            // A kept character ends the search either way.
+            ("1\u{FE0F}a\u{20E3}", "1a\u{20E3}"),
+            ("1a\u{FE0F}\u{20E3}", "1a\u{20E3}"),
+            ("1 \u{FE0F}\u{20E3}", "1 \u{20E3}"),
+            // Only a keycap base, and only `U+FE0F`, start the pair.
+            ("x\u{0}\u{FE0F}\u{20E3}", "x\u{0}\u{20E3}"),
+            ("1\u{0}\u{FE0E}\u{20E3}", "1\u{0}\u{20E3}"),
+            // One mark goes with one selector: the next `U+20E3` is not part of the pair.
+            ("1\u{FE0F}\u{20E3}\u{20E3}", "1\u{20E3}"),
+            ("1\u{FE0F}\u{FE0F}\u{20E3}", "1"),
+        ] {
+            assert_eq!(
+                strip_invisible_classes(text, comparison()),
+                want,
+                "{text:?}"
+            );
+        }
+        for (text, want) in [
+            ("#\u{0}\u{FE0F}", "#\u{0}\u{FE0F}"),
+            ("\u{2764}\u{200B}\u{FE0E}", "\u{2764}\u{200B}\u{FE0E}"),
+            ("1\u{0}\u{FE0F}\u{20E3}", "1\u{0}\u{FE0F}\u{20E3}"),
+            ("a\u{0}\u{FE0F}", "a\u{0}"),
+            ("#\u{E0041}\u{FE0F}", "#\u{FE0F}"),
+            ("# \u{FE0F}", "# "),
+        ] {
+            assert_eq!(strip_invisible_classes(text, rendering()), want, "{text:?}");
+        }
     }
 
     #[test]

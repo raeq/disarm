@@ -69,6 +69,9 @@ SHAPES: list[tuple[str, str, str]] = [
     ("Cyrillic confusables", "", chr(0x430) + "b" + chr(0x435)),
     ("fullwidth", "", chr(0xFF21) + chr(0xFF11)),
     ("regional indicators", "", chr(0x1F1E6) + chr(0x1F1FF)),
+    # Each selector looks back past the controls for its base and ahead past them for a
+    # keycap's mark (#1273); both searches must stay linear over the whole run.
+    ("keycap selectors split by controls", "1", chr(0) + chr(0xFE0F)),
 ]
 
 #: How to call each public function that does not take a text alone.

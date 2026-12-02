@@ -328,6 +328,11 @@ def premises() -> list[Tally]:
 def invisibles(rng: random.Random, quick: bool) -> list[Tally]:
     small = ["a", "#", "h", "F", "tg", "X", "V15", "V16", "P", "_", "z", "k"]
     cases = [list(w) for w in words(small, 5 if quick else 6)]
+    # A keycap's neighbourhood: every class a preset removes, beside the keycap tokens, so a
+    # removed character between a base and its selector, or between the selector and the
+    # mark, is reached in every arrangement (#1273).
+    near = ["#", "h", "a", "V15", "V16", "k", "0", "z", "tg", "v1", "Q", "J", "P", "M"]
+    cases += [list(w) for w in words(near, 4 if quick else 5)]
     singles = [
         "a",
         "b",

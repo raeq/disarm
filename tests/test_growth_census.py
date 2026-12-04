@@ -70,7 +70,9 @@ SHAPES: list[tuple[str, str, str]] = [
     ("fullwidth", "", chr(0xFF21) + chr(0xFF11)),
     ("regional indicators", "", chr(0x1F1E6) + chr(0x1F1FF)),
     # Each selector looks back past the controls for its base and ahead past them for a
-    # keycap's mark (#1273); both searches must stay linear over the whole run.
+    # keycap's mark (#1273); both searches must stay linear over the whole run. In
+    # `strip_invisible_marks` only the first selector stays, and each later one reads back past
+    # every control written since it (#1279).
     ("keycap selectors split by controls", "1", chr(0) + chr(0xFE0F)),
 ]
 
@@ -205,6 +207,25 @@ def test_public_function_is_linear(name: str) -> None:
 def test_profile_is_linear(profile: str) -> None:
     """Every named profile, from `list_profiles`, so a new one is probed too."""
     _assert_linear(profile, disarm.get_pipeline(profile))
+
+
+#: Hand-built pipelines, for a step no profile runs. `strip_invisible_marks` reads a selector's
+#: base past what the strips after it remove, so it is probed with all five of them (#1279).
+PIPELINES: dict[str, Callable[[str], object]] = {
+    "strip_invisible_marks and the strips after it": disarm.TextPipeline(
+        strip_invisible_marks=True,
+        strip_bidi=True,
+        strip_plane14=True,
+        strip_control=True,
+        strip_zero_width=True,
+        strip_pua=True,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(PIPELINES))
+def test_composed_pipeline_is_linear(name: str) -> None:
+    _assert_linear(name, PIPELINES[name])
 
 
 def test_check_positions_are_linear_in_the_findings() -> None:

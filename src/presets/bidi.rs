@@ -35,7 +35,7 @@ pub(crate) fn strip_bidi_into(text: &str, out: &mut String) {
 }
 
 #[inline]
-pub(super) fn is_bidi_or_format(ch: char) -> bool {
+pub(crate) fn is_bidi_or_format(ch: char) -> bool {
     // ── UAX #9 §3.3.2 bidi formatting characters ───────
     // Defined once, in `crate::scripts::is_bidi_control`, so this set and the
     // hostname screen (#603) cannot drift apart.

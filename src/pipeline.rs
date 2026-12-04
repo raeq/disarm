@@ -198,6 +198,37 @@ const STEP_ORDER: &[(PipelineSteps, &str)] = &[
     (PipelineSteps::COLLAPSE_WS, "collapse_whitespace"),
 ];
 
+/// The strips that run after [`PipelineSteps::STRIP_INVISIBLE_MARKS`] and remove a character
+/// wherever it stands (#1279).
+///
+/// That step keeps a selector only after a base, and reads the base past what these remove: a
+/// NUL between `#` and `U+FE0F` is gone by the end of a pipeline with `strip_control`, so the
+/// selector follows `#` in the output and stays. Read as the raw last character, the NUL hid
+/// the base, the selector went, and a keycap left bare reported `enclosing_mark`. The step stays
+/// where #1137 put it in [`STEP_ORDER`], and `later_strips_run_after_the_marks_step` holds the
+/// order this set depends on.
+const LATER_STRIPS: PipelineSteps = PipelineSteps::STRIP_BIDI
+    .union(PipelineSteps::STRIP_PLANE14)
+    .union(PipelineSteps::STRIP_CONTROL)
+    .union(PipelineSteps::STRIP_ZERO_WIDTH)
+    .union(PipelineSteps::STRIP_PUA);
+
+/// Whether a step in `later`, a subset of [`LATER_STRIPS`], removes `ch`: each by the predicate
+/// that step filters with in `apply_step_into`, never a restatement of it.
+///
+/// `strip_plane14` keeps the tags of the three subdivision flags, and only those. Reading past
+/// them finds the flag base `U+1F3F4` where the output ends in `U+E007F`; neither has a
+/// registered selector and neither is a Mongolian letter, so the step decides the same, which
+/// `later_strips_run_after_the_marks_step` checks.
+#[inline]
+fn removed_later(later: PipelineSteps, ch: char) -> bool {
+    (later.contains(PipelineSteps::STRIP_BIDI) && crate::presets::is_bidi_or_format(ch))
+        || (later.contains(PipelineSteps::STRIP_PLANE14) && crate::invisibles::is_tag(ch))
+        || (later.contains(PipelineSteps::STRIP_CONTROL) && whitespace::is_stripped_control(ch))
+        || (later.contains(PipelineSteps::STRIP_ZERO_WIDTH) && whitespace::is_zero_width(ch))
+        || (later.contains(PipelineSteps::STRIP_PUA) && crate::invisibles::is_pua(ch))
+}
+
 /// Composable, pre-compiled text cleaning pipeline (pure core).
 ///
 /// Built via [`Pipeline::new`]; the PyO3 `_TextPipeline` shim (`src/py/pipeline.rs`)
@@ -593,7 +624,14 @@ impl Pipeline {
                 None => Ok(false),
             }
         } else if step == PipelineSteps::STRIP_INVISIBLE_MARKS {
-            crate::invisibles::strip_invisible_marks_into(input, out);
+            // A selector's base is read past what a later strip of this pipeline removes
+            // (#1279). With none of them on, nothing is skipped.
+            let later = self.steps & LATER_STRIPS;
+            crate::invisibles::strip_invisible_marks_into(
+                input,
+                |ch| removed_later(later, ch),
+                out,
+            );
             Ok(true)
         } else if step == PipelineSteps::STRIP_ZALGO {
             zalgo::strip_zalgo_into(input, self.zalgo_max_marks.unwrap_or(0), out);
@@ -1193,6 +1231,111 @@ mod tests {
     //
     // These lock the structural guarantee that `steps()` (reporting) and
     // `process()` (execution) cannot drift apart, the #141-class bug class.
+
+    /// Each of the five later strips, with one character it removes.
+    const LATER_WITNESSES: [(PipelineSteps, char); 5] = [
+        (PipelineSteps::STRIP_BIDI, '\u{202E}'),
+        (PipelineSteps::STRIP_PLANE14, '\u{E0041}'),
+        (PipelineSteps::STRIP_CONTROL, '\u{0}'),
+        (PipelineSteps::STRIP_ZERO_WIDTH, '\u{200B}'),
+        (PipelineSteps::STRIP_PUA, '\u{E000}'),
+    ];
+
+    #[test]
+    fn the_marks_step_reads_its_base_past_what_a_later_strip_removes() {
+        // #1279: `#` X `U+FE0F` keeps its selector when a later strip of the same pipeline
+        // takes X, and loses it when none does, which is the step on its own.
+        for (flag, x) in LATER_WITNESSES {
+            let both = pipeline(PipelineSteps::STRIP_INVISIBLE_MARKS | flag, None);
+            let alone = pipeline(PipelineSteps::STRIP_INVISIBLE_MARKS, None);
+            let text = format!("#{x}\u{FE0F}");
+            assert_eq!(both.process(&text).unwrap(), "#\u{FE0F}", "{flag:?}");
+            assert_eq!(alone.process(&text).unwrap(), format!("#{x}"), "{flag:?}");
+            let keycap = format!("1{x}\u{FE0F}\u{20E3}");
+            assert_eq!(
+                both.process(&keycap).unwrap(),
+                "1\u{FE0F}\u{20E3}",
+                "{flag:?}"
+            );
+            // A strip that does not take X leaves the base hidden.
+            let other = if flag == PipelineSteps::STRIP_CONTROL {
+                PipelineSteps::STRIP_PUA
+            } else {
+                PipelineSteps::STRIP_CONTROL
+            };
+            let unrelated = pipeline(PipelineSteps::STRIP_INVISIBLE_MARKS | other, None);
+            assert!(
+                !unrelated.process(&text).unwrap().contains('\u{FE0F}'),
+                "{flag:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn later_strips_run_after_the_marks_step() {
+        let position = |flag| STEP_ORDER.iter().position(|(f, _)| *f == flag).unwrap();
+        let marks = position(PipelineSteps::STRIP_INVISIBLE_MARKS);
+        for (flag, name) in STEP_ORDER {
+            if LATER_STRIPS.contains(*flag) {
+                assert!(
+                    position(*flag) > marks,
+                    "{name} runs before strip_invisible_marks"
+                );
+            }
+        }
+        assert_eq!(LATER_STRIPS.iter().count(), LATER_WITNESSES.len());
+        // `removed_later` is each step's own predicate: a step deletes a lone character
+        // exactly when the predicate says so. The ranges hold every class the five remove
+        // and the code points either side of each.
+        let ranges = [
+            0..=0x2100,
+            0xE000..=0xE010,
+            0xF8F0..=0xF900,
+            0xFE00..=0xFFFF,
+            0x1BC9F..=0x1BCA4,
+            0x1D172..=0x1D17B,
+            0xE0000..=0xE0100,
+            0xEFFFE..=0xF0002,
+            0xFFFFC..=0x10_0002,
+            0x10_FFFC..=0x10_FFFF,
+        ];
+        for (flag, _) in LATER_WITNESSES {
+            let p = pipeline(flag, None);
+            for ch in ranges
+                .clone()
+                .into_iter()
+                .flatten()
+                .filter_map(char::from_u32)
+            {
+                assert_eq!(
+                    p.process(ch.encode_utf8(&mut [0; 4])).unwrap().is_empty(),
+                    removed_later(flag, ch),
+                    "{flag:?} U+{:04X}",
+                    ch as u32
+                );
+            }
+        }
+        // No later strip removes a registered base, so a kept selector ends up directly after
+        // its base. `strip_plane14` keeps a subdivision flag's tags, and reading past them
+        // lands on the flag base, which decides like the `U+E007F` it ends in: no registered
+        // selector, no Mongolian letter.
+        let table = include_str!("tables/data/variation_sequences.tsv");
+        let mut bases = 0;
+        for line in table.lines().filter(|l| !l.starts_with('#')) {
+            let mut cols = line.split('\t');
+            let base = u32::from_str_radix(cols.next().unwrap(), 16).unwrap();
+            let base = char::from_u32(base).unwrap();
+            assert!(!removed_later(LATER_STRIPS, base), "U+{:04X}", base as u32);
+            bases += 1;
+        }
+        assert!(bases > 1000, "{bases}");
+        for base in ['\u{1F3F4}', '\u{E007F}'] {
+            for selector in ['\u{FE0E}', '\u{FE0F}'] {
+                assert!(!crate::tables::is_registered_variation(base, selector));
+            }
+            assert!(!base.is_alphabetic());
+        }
+    }
 
     #[test]
     fn step_order_lists_every_flag_exactly_once() {

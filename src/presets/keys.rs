@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::guard::Actionable;
 use super::runner::{check_growth, run_static, run_static_policy_fixed};
 use super::steps::{apply_into, static_steps, PresetCtx, Step};
-use super::COMPARISON_STRIP;
+use super::{COMPARISON_STRIP, SKELETON_KEY_STRIP, SORT_KEY_STRIP};
 use crate::transliterate;
 
 /// Library catalog key generation pipeline.
@@ -369,7 +369,7 @@ pub(crate) fn sort_key_with<'a>(
             //     and by a plane-15 PUA code point; `sort_key` additionally by a variation
             //     selector and by CGJ. BMP PUA was already handled, which is what made the
             //     gap look narrower than it was.
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(SORT_KEY_STRIP),
             // 3. Unicode case folding FIRST (#419). A cased letter whose *folded* form is
             //    in the transliteration table but whose original form is not — e.g. a
             //    Georgian Mtavruli capital `Ჱ` (U+1CB1), absent from the table, folds to
@@ -519,7 +519,7 @@ pub(crate) fn skeleton_key<'a>(
             //    these steps remove, so running them first loses nothing. Found by the
             //    Lean model in `formal/lean/Confusables` (F1).
             Step::StripBidi,
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(SKELETON_KEY_STRIP),
             Step::StripControl,
             Step::StripZeroWidth,
             // 2. NFKC, so a compatibility spelling reaches the fold as its base form.

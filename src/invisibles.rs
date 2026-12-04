@@ -23,6 +23,11 @@ pub(crate) struct StripPolicy {
     /// follow a base character — a rendering-context carve-out. Comparison
     /// presets strip every variation selector.
     pub keep_presentation_vs: bool,
+    /// This preset's bit in [`crate::tables::keycap_later_steps`], or `0`: which characters
+    /// a later step of the preset folds into a keycap base (the bit) or removes (the bit
+    /// shifted left by 4), so the keycap rule can read the keycap the preset will output
+    /// (#1280, #1281).
+    pub later: u32,
 }
 
 /// Unicode Tags block (`U+E0000`–`U+E007F`) — the "ASCII smuggling" channel.
@@ -362,8 +367,26 @@ fn removed_by_every_preset(ch: char) -> bool {
         || crate::whitespace::is_zero_width(ch)
 }
 
+/// Whether a later step of `policy`'s preset removes `ch`: every preset's control and
+/// zero-width strips, and the removals the preset makes on its own after this step, such as
+/// `sort_key`'s transliteration (#1281).
+#[inline]
+fn removed_later(ch: char, policy: StripPolicy) -> bool {
+    removed_by_every_preset(ch)
+        || (policy.later != 0 && crate::tables::keycap_later_steps(ch) & (policy.later << 4) != 0)
+}
+
+/// Whether the keycap the preset outputs has `base` as its base: a keycap base itself, or a
+/// character a later step of the preset folds into one, such as `skeleton_key`'s `Nfkc` on a
+/// fullwidth digit (#1280).
+#[inline]
+fn keycap_base(base: char, policy: StripPolicy) -> bool {
+    crate::emoji::is_keycap_base(base)
+        || (policy.later != 0 && crate::tables::keycap_later_steps(base) & policy.later != 0)
+}
+
 /// Whether the comparison policy's preset drops `ch` wherever it stands: this step under
-/// `policy`, which removes every variation selector, or a step that always runs with it.
+/// `policy`, which removes every variation selector, or a later step of the preset.
 #[inline]
 fn dropped_under_comparison(ch: char, policy: StripPolicy) -> bool {
     is_tag(ch)
@@ -372,17 +395,22 @@ fn dropped_under_comparison(ch: char, policy: StripPolicy) -> bool {
         || is_other_default_ignorable(ch)
         || (policy.strip_pua && is_pua(ch))
         || is_variation_selector(ch)
-        || removed_by_every_preset(ch)
+        || removed_later(ch, policy)
 }
 
 /// The character a presentation selector attaches to: the last one written to `out` that the
 /// preset keeps. `seen` is how much of `out` an earlier call read, so each byte is read once
 /// and a run of selectors after a run of controls stays linear.
-fn selector_base(out: &str, seen: &mut usize, base: &mut Option<char>) -> Option<char> {
+fn selector_base(
+    out: &str,
+    seen: &mut usize,
+    base: &mut Option<char>,
+    policy: StripPolicy,
+) -> Option<char> {
     if let Some(ch) = out[*seen..]
         .chars()
         .rev()
-        .find(|&c| !removed_by_every_preset(c))
+        .find(|&c| !removed_later(c, policy))
     {
         *base = Some(ch);
     }
@@ -438,7 +466,7 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             continue;
         }
         if is_variation_selector(ch) {
-            let base = selector_base(out, &mut base_seen, &mut base);
+            let base = selector_base(out, &mut base_seen, &mut base, policy);
             // Rendering carve-out: keep VS15/VS16 after a base Unicode registers for it, where
             // it changes the glyph. After `a` it changes nothing, which is what makes it a free
             // channel (#1135). No registered base is removed by a later strip, and the base
@@ -450,8 +478,8 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             if keep {
                 out.push(ch);
             } else if !policy.keep_presentation_vs
-                && ch == '\u{FE0F}'
-                && base.is_some_and(crate::emoji::is_keycap_base)
+                && matches!(ch, '\u{FE0E}' | '\u{FE0F}')
+                && base.is_some_and(|b| keycap_base(b, policy))
                 && *keycap_ahead.get_or_insert_with(|| {
                     chars
                         .clone()
@@ -461,7 +489,9 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             {
                 // A keycap's selector and mark go together (#1158). Removing the selector
                 // alone left `1` + `U+20E3`, a bare enclosing mark, so the output of a
-                // sanitizer reported what its input did not.
+                // sanitizer reported what its input did not. Either presentation selector:
+                // `U+FE0E` writes the same keycap in a text font, and the detector exempts
+                // both (#1282).
                 drop_keycap = true;
             }
             continue;
@@ -516,12 +546,14 @@ mod tests {
         StripPolicy {
             strip_pua: true,
             keep_presentation_vs: false,
+            later: 0,
         }
     }
     fn rendering() -> StripPolicy {
         StripPolicy {
             strip_pua: false,
             keep_presentation_vs: true,
+            later: 0,
         }
     }
 
@@ -566,9 +598,10 @@ mod tests {
             ("1\u{FE0F}a\u{20E3}", "1a\u{20E3}"),
             ("1a\u{FE0F}\u{20E3}", "1a\u{20E3}"),
             ("1 \u{FE0F}\u{20E3}", "1 \u{20E3}"),
-            // Only a keycap base, and only `U+FE0F`, start the pair.
+            // Only a keycap base starts the pair, with either selector (#1282).
             ("x\u{0}\u{FE0F}\u{20E3}", "x\u{0}\u{20E3}"),
-            ("1\u{0}\u{FE0E}\u{20E3}", "1\u{0}\u{20E3}"),
+            ("1\u{0}\u{FE0E}\u{20E3}", "1\u{0}"),
+            ("1\u{FE0E}\u{FE0F}\u{20E3}", "1"),
             // One mark goes with one selector: the next `U+20E3` is not part of the pair.
             ("1\u{FE0F}\u{20E3}\u{20E3}", "1\u{20E3}"),
             ("1\u{FE0F}\u{FE0F}\u{20E3}", "1"),
@@ -588,6 +621,35 @@ mod tests {
             ("# \u{FE0F}", "# "),
         ] {
             assert_eq!(strip_invisible_classes(text, rendering()), want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_presets_later_steps_decide_what_a_keycap_base_is() {
+        // #1280: `sort_key` transliterates `U+0660` to `0` and `skeleton_key` runs `Nfkc` on a
+        // fullwidth `U+FF11` after this step, so under their policies those are keycap bases.
+        // Under the plain comparison policy they are not.
+        let with = |later| StripPolicy {
+            later,
+            ..comparison()
+        };
+        for (text, later, want) in [
+            ("\u{660}\u{FE0F}\u{20E3}", 0x04, "\u{660}"),
+            ("\u{660}\u{FE0F}\u{20E3}", 0, "\u{660}\u{20E3}"),
+            ("\u{FF11}\u{FE0F}\u{20E3}", 0x08, "\u{FF11}"),
+            ("\u{FF11}\u{FE0F}\u{20E3}", 0, "\u{FF11}\u{20E3}"),
+            ("\u{1A7}\u{FE0F}\u{20E3}", 0x01, "\u{1A7}"),
+            // #1281: `sort_key` removes the hard sign later, so it hides neither the base nor
+            // the mark under that policy, and stays in this step's output for it to remove.
+            ("1\u{44A}\u{FE0F}\u{20E3}", 0x04, "1\u{44A}"),
+            ("1\u{FE0F}\u{44A}\u{20E3}", 0x04, "1\u{44A}"),
+            ("1\u{44A}\u{FE0F}\u{20E3}", 0x01, "1\u{44A}\u{20E3}"),
+        ] {
+            assert_eq!(
+                strip_invisible_classes(text, with(later)),
+                want,
+                "{text:?} under {later:#x}"
+            );
         }
     }
 

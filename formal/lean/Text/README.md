@@ -66,7 +66,11 @@ character.
 > written that the preset keeps (`selBase` skips the control and zero-width tokens), and the
 > comparison rule pairs `U+FE0F` with the next `U+20E3` past every token the preset removes
 > (`dropped`), one mark per run. Before it, such a character between a keycap base and its
-> selector, or between the selector and the mark, left a bare `U+20E3`.
+> selector, or between the selector and the mark, left a bare `U+20E3`. Since #1282 `U+FE0E`
+> starts the pair too, as the same keycap in a text font. #1280 and #1281 gave four presets a
+> table of the bases a later step folds a character into and the characters a later step
+> removes; no token of this alphabet is in it, so the model needs none of it, and the
+> difftest still agrees on all 4,136,632 cases of each surface.
 
 ## Findings at a glance
 

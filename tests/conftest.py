@@ -382,7 +382,17 @@ def _step_tuple(name: str, payload: str) -> tuple[str, str | None]:
             f"fixed_point(confusables({target}) -> normalize(NFC)) -> strip_cross_script_marks",
         )
     if name == "StripInvisible":
-        return ("strip_invisibles", {"COMPARISON_STRIP": "comparison"}.get(payload, "rendering"))
+        # Every comparison policy, including the per-preset ones of #1280 and #1281, reads as
+        # "comparison"; an unknown policy fails here rather than passing as "rendering".
+        policies = {
+            "COMPARISON_STRIP": "comparison",
+            "CANONICALIZE_STRIP": "comparison",
+            "CANONICALIZE_STRICT_STRIP": "comparison",
+            "SORT_KEY_STRIP": "comparison",
+            "SKELETON_KEY_STRIP": "comparison",
+            "RENDERING_STRIP": "rendering",
+        }
+        return ("strip_invisibles", policies[payload])
     if name == "Zalgo":
         return ("strip_zalgo", "max_marks=0" if payload == "0" else None)
     if name == "ZalgoIfOver":

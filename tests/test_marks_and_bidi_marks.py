@@ -218,12 +218,19 @@ def test_every_base_the_fold_reads_is_a_keycap_to_the_detector(base: str) -> Non
 
 @pytest.mark.parametrize("base", [*"a\u0661\uff11\u00b9\u2460@"])
 def test_a_base_the_fold_does_not_read_is_no_keycap_to_the_detector(base: str) -> None:
-    """Both halves read one definition, so a non-ASCII digit is no keycap to either."""
+    """The detector reads one definition, so a non-ASCII digit is no keycap to it.
+
+    `canonicalize` reads the keycap it will output (#1280): it folds `U+0661` to `1`, and the
+    compatibility digits through NFKC, so their keycaps go with the selector there. Its output
+    is cleaner than its input, never the reverse, which is the direction #1195 guards.
+    """
     text = _keycap(base) + _keycap(base)
     assert "enclosing_mark" in _kinds(text), ascii(text)
-    if base in "a\u0661@":
-        # The others are compatibility digits, which NFKC folds to a digit first.
+    if base in "a@":
         assert "\u20e3" in disarm.canonicalize(_keycap(base)), ascii(text)
+    else:
+        assert "\u20e3" not in disarm.canonicalize(_keycap(base)), ascii(text)
+        assert not set(_kinds(disarm.canonicalize(text))) - set(_kinds(text)), ascii(text)
 
 
 def test_the_keycap_bases_are_written_down_once() -> None:

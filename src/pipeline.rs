@@ -213,13 +213,15 @@ const LATER_STRIPS: PipelineSteps = PipelineSteps::STRIP_BIDI
     .union(PipelineSteps::STRIP_ZERO_WIDTH)
     .union(PipelineSteps::STRIP_PUA);
 
-/// Whether a step in `later`, a subset of [`LATER_STRIPS`], removes `ch`: each by the predicate
-/// that step filters with in `apply_step_into`, never a restatement of it.
+/// Whether a step in `later`, a subset of [`LATER_STRIPS`], removes `ch`. Four of the five are
+/// the per-character predicate that step filters with in `apply_step_into`, never a restatement
+/// of it.
 ///
-/// `strip_plane14` keeps the tags of the three subdivision flags, and only those. Reading past
-/// them finds the flag base `U+1F3F4` where the output ends in `U+E007F`; neither has a
-/// registered selector and neither is a Mongolian letter, so the step decides the same, which
-/// `later_strips_run_after_the_marks_step` checks.
+/// `strip_plane14` is the exception, and this is a superset of it: the step runs `strip_tags`,
+/// which keeps the tags of a valid subdivision flag by context, while this counts every tag as
+/// removed. Reading past a flag's tags finds the flag base `U+1F3F4` where the output ends in
+/// `U+E007F`; neither has a registered selector and neither is a Mongolian letter, so the step
+/// decides the same, which `later_strips_run_after_the_marks_step` checks.
 #[inline]
 fn removed_later(later: PipelineSteps, ch: char) -> bool {
     (later.contains(PipelineSteps::STRIP_BIDI) && crate::presets::is_bidi_or_format(ch))

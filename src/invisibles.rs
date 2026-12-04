@@ -327,8 +327,9 @@ fn is_mongolian_selector(ch: char) -> bool {
 ///
 /// An ideographic selector goes even after an ideograph, registered or not: a caller naming this
 /// step gives up the variant, and a carrier that keeps to registered sequences is still a carrier.
-/// Reading the base from `out` is what makes this a fixed point: a removed selector is not a base,
-/// and a selector that stayed is not one either.
+/// Reading the base from `out` is what makes this a fixed point: a removed selector is never a
+/// base, and a selector that stayed is the base of the next one, which no character registers a
+/// selector after, so the first selector wins and a second pass keeps what the first kept.
 pub(crate) fn strip_invisible_marks_into(
     text: &str,
     removed_later: impl Fn(char) -> bool,

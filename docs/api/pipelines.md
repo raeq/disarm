@@ -370,7 +370,10 @@ Returns a fresh `TextPipeline` configured for the named profile. Raises `DisarmE
 every other mark, which `strip_zalgo=0` and `strip_accents=True` do not. Three stay, directly after
 a base where they mean something: `U+FE0E` and `U+FE0F` after a base Unicode registers them for,
 and a Mongolian free variation selector after a Mongolian letter. An ideographic selector goes even
-after an ideograph, registered or not, since naming this step gives up the variant. `strip_plane14`
+after an ideograph, registered or not, since naming this step gives up the variant. The base is the
+last character the pipeline keeps: what `strip_bidi`, `strip_plane14`, `strip_control`,
+`strip_zero_width` or `strip_pua` removes later in the same pipeline does not hide it, so with
+`strip_control=True` the text `#` NUL `U+FE0F` becomes `#` `U+FE0F` (#1279). `strip_plane14`
 owns the TAG block, so this step leaves it. With `normalize` set, the pipeline normalizes again
 after this step, because removing a joiner from before a mark leaves text that is not in normal
 form.

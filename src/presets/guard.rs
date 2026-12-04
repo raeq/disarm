@@ -284,7 +284,7 @@ pub(super) fn acts_on_nonascii(
     // proptest and the tier-3 exhaustive non-ASCII audit pin the result invariant.
     (m.marks && unicode_normalization::char::is_combining_mark(ch))
         // StripControl removes the C1 controls (U+0080–U+009F) too, not just C0.
-        || (m.controls && ch.is_control() && !whitespace::is_fold_whitespace(ch))
+        || (m.controls && whitespace::is_stripped_control(ch))
         // CollapseWs folds non-ASCII whitespace (NEL, NBSP, the Unicode spaces) and
         // the blank-render set (U+2800, Hangul fillers) to a space.
         || (m.collapse_ws

@@ -344,34 +344,46 @@ fn is_mongolian_selector(ch: char) -> bool {
 /// `strip_zalgo(0)` and `strip_accents` remove these too, and take every diacritic with them, so
 /// a pipeline that has to keep accents had no way to do it. Three of them stay, directly after a
 /// base where they mean something:
-/// * `U+FE0E` and `U+FE0F` after a base Unicode registers them for, the rule #1135 gave
-///   `strip_format`;
+/// * `U+FE0E` and `U+FE0F` after a base Unicode registers them for;
 /// * a Mongolian selector after a Mongolian letter, which is the reason the comparison presets
 ///   give for keeping them everywhere.
 ///
+/// A selector's base is the last character written to `out` that `removed_later` does not take.
+/// The pipeline passes what its strips that run after this step remove wherever it stands
+/// (`strip_bidi`, `strip_plane14`, `strip_control`, `strip_zero_width`, `strip_pua`), so the
+/// selector rules read the pipeline's output rather than this step's. Read as the raw last
+/// character, a NUL before `U+FE0F` hid the base `#` under `strip_control`: the selector went
+/// here and the NUL went later, and a keycap that lost its selector this way reported
+/// `enclosing_mark` (#1279). With nothing removed later, the base is the raw last character.
+///
 /// An ideographic selector goes even after an ideograph, registered or not: a caller naming this
 /// step gives up the variant, and a carrier that keeps to registered sequences is still a carrier.
-/// Reading the base from `out` is what makes this a fixed point: a removed selector is not a base,
-/// and a selector that stayed is not one either.
-pub(crate) fn strip_invisible_marks_into(text: &str, out: &mut String) {
+/// Reading the base from `out` is what makes this a fixed point: a removed selector is never a
+/// base, and a selector that stayed is the base of the next one, which no character registers a
+/// selector after, so the first selector wins and a second pass keeps what the first kept.
+pub(crate) fn strip_invisible_marks_into(
+    text: &str,
+    removed_later: impl Fn(char) -> bool,
+    out: &mut String,
+) {
     out.clear();
     if text.is_ascii() {
         out.push_str(text);
         return;
     }
     out.reserve(text.len());
+    let mut base = None;
+    let mut base_seen = 0;
     for ch in text.chars() {
         let keep = if ch == CGJ {
             false
         } else if is_mongolian_selector(ch) {
-            out.chars().next_back().is_some_and(|base| {
+            selector_base(out, &mut base_seen, &mut base, &removed_later).is_some_and(|base| {
                 base.is_alphabetic() && crate::scripts::detect_char_script(base) == "Mongolian"
             })
         } else if is_variation_selector(ch) {
             matches!(ch, '\u{FE0E}' | '\u{FE0F}')
-                && out
-                    .chars()
-                    .next_back()
+                && selector_base(out, &mut base_seen, &mut base, &removed_later)
                     .is_some_and(|base| crate::tables::is_registered_variation(base, ch))
         } else {
             true
@@ -389,8 +401,7 @@ pub(crate) fn strip_invisible_marks_into(text: &str, out: &mut String) {
 /// `src/presets/tests.rs` checks that every step list with `StripInvisible` has both steps.
 #[inline]
 fn removed_by_every_preset(ch: char) -> bool {
-    (ch.is_control() && !crate::whitespace::is_fold_whitespace(ch))
-        || crate::whitespace::is_zero_width(ch)
+    crate::whitespace::is_stripped_control(ch) || crate::whitespace::is_zero_width(ch)
 }
 
 /// Whether a later step of `policy`'s preset removes `ch`: every preset's control and
@@ -424,20 +435,19 @@ fn dropped_under_comparison(ch: char, policy: StripPolicy) -> bool {
         || removed_later(ch, policy)
 }
 
-/// The character a presentation selector attaches to: the last one written to `out` that the
-/// preset keeps. `seen` is how much of `out` an earlier call read, so each byte is read once
-/// and a run of selectors after a run of controls stays linear.
+/// The character a selector attaches to: the last one written to `out` that `removed` does not
+/// take, because a step that runs later deletes it. `seen` is how much of `out` an earlier call
+/// read and `base` what it found, so each byte is read once and a run of selectors after a run
+/// of removed characters stays linear. The preset step below passes what its preset removes later
+/// (`removed_later` under its policy), and [`strip_invisible_marks_into`] what its pipeline
+/// removes later.
 fn selector_base(
     out: &str,
     seen: &mut usize,
     base: &mut Option<char>,
-    policy: StripPolicy,
+    removed: impl Fn(char) -> bool,
 ) -> Option<char> {
-    if let Some(ch) = out[*seen..]
-        .chars()
-        .rev()
-        .find(|&c| !removed_later(c, policy))
-    {
+    if let Some(ch) = out[*seen..].chars().rev().find(|&c| !removed(c)) {
         *base = Some(ch);
     }
     *seen = out.len();
@@ -492,7 +502,7 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             continue;
         }
         if is_variation_selector(ch) {
-            let base = selector_base(out, &mut base_seen, &mut base, policy);
+            let base = selector_base(out, &mut base_seen, &mut base, |c| removed_later(c, policy));
             // Rendering carve-out: keep VS15/VS16 after a base Unicode registers for it, where
             // it changes the glyph. After `a` it changes nothing, which is what makes it a free
             // channel (#1135). No registered base is removed by a later strip, and the base
@@ -727,8 +737,49 @@ mod tests {
             ("\u{1810}\u{180B}", "\u{1810}"),
         ] {
             let mut out = String::new();
-            strip_invisible_marks_into(text, &mut out);
+            strip_invisible_marks_into(text, |_| false, &mut out);
             assert_eq!(out, want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_character_a_later_step_removes_does_not_hide_a_selector_base() {
+        // #1279: the base is the last character written that `removed_later` does not take.
+        // `want` is with controls and PUA removed later, `bare` with nothing removed later,
+        // where the raw last character is the base, as it was before.
+        let later = |c: char| crate::whitespace::is_stripped_control(c) || is_pua(c);
+        for (text, want, bare) in [
+            ("#\u{0}\u{FE0F}", "#\u{0}\u{FE0F}", "#\u{0}"),
+            ("#\u{E000}\u{FE0E}", "#\u{E000}\u{FE0E}", "#\u{E000}"),
+            (
+                "1\u{0}\u{1}\u{FE0F}\u{20E3}",
+                "1\u{0}\u{1}\u{FE0F}\u{20E3}",
+                "1\u{0}\u{1}\u{20E3}",
+            ),
+            (
+                "\u{1820}\u{0}\u{180B}",
+                "\u{1820}\u{0}\u{180B}",
+                "\u{1820}\u{0}",
+            ),
+            // A base with no registered selector, or a character no later step removes, still
+            // ends with the selector gone.
+            ("a\u{0}\u{FE0F}", "a\u{0}", "a\u{0}"),
+            ("\u{1810}\u{0}\u{180B}", "\u{1810}\u{0}", "\u{1810}\u{0}"),
+            ("# \u{FE0F}", "# ", "# "),
+            ("#\u{200B}\u{FE0F}", "#\u{200B}", "#\u{200B}"),
+            // A selector that stayed is the next one's base, so the first one wins.
+            (
+                "#\u{0}\u{FE0F}\u{0}\u{FE0F}",
+                "#\u{0}\u{FE0F}\u{0}",
+                "#\u{0}\u{0}",
+            ),
+            ("#\u{FE0E}\u{0}\u{FE0F}", "#\u{FE0E}\u{0}", "#\u{FE0E}\u{0}"),
+        ] {
+            let mut out = String::new();
+            strip_invisible_marks_into(text, later, &mut out);
+            assert_eq!(out, want, "{text:?}");
+            strip_invisible_marks_into(text, |_| false, &mut out);
+            assert_eq!(out, bare, "{text:?}");
         }
     }
 

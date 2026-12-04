@@ -15,7 +15,7 @@ mod steps;
 mod text;
 mod verify;
 
-pub(crate) use bidi::{strip_bidi, strip_bidi_into};
+pub(crate) use bidi::{is_bidi_or_format, strip_bidi, strip_bidi_into};
 pub(crate) use keys::{
     catalog_key, catalog_key_with, search_key, search_key_with, skeleton_key, sort_key,
     sort_key_with,

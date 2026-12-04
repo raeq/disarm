@@ -57,16 +57,20 @@ character.
 > the library on every base the tokens stand for: `strip_format` keeps all 371 registered
 > bases with both selectors (742 pairs), and the 353 that `canonicalize` leaves alone lose
 > `U+FE0F` `U+20E3` exactly when they are keycap bases. `vsWellPlaced` reads the registration
-> predicate; `tags_props` and `inv_props` run over 3,257,437 words of 12 tokens, and
-> `format_props` and `compare_idem` over 5,229,043 words of 13 tokens, which takes
-> `BoundedInv.lean` from about 11 s to 36 s. The section "Invisibles and `strip_format`"
+> predicate; `tags_props` and `inv_props` run over 5,229,043 words of 13 tokens (both
+> selectors since #1282), and `format_props` and `compare_idem` over 5,229,043 words of 13
+> tokens, which takes `BoundedInv.lean` from about 11 s to 25-36 s. The section "Invisibles and `strip_format`"
 > and the invisibles rows of the tables below still describe `595fbda`.
 >
 > #1273 changed the library and the model with it. A selector's base is the last character
 > written that the preset keeps (`selBase` skips the control and zero-width tokens), and the
 > comparison rule pairs `U+FE0F` with the next `U+20E3` past every token the preset removes
 > (`dropped`), one mark per run. Before it, such a character between a keycap base and its
-> selector, or between the selector and the mark, left a bare `U+20E3`.
+> selector, or between the selector and the mark, left a bare `U+20E3`. Since #1282 `U+FE0E`
+> starts the pair too, as the same keycap in a text font. #1280 and #1281 gave four presets a
+> table of the bases a later step folds a character into and the characters a later step
+> removes; no token of this alphabet is in it, so the model needs none of it, and the
+> difftest still agrees on all 4,136,632 cases of each surface.
 
 ## Findings at a glance
 

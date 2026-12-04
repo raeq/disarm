@@ -773,6 +773,13 @@ fn main() {
         &out_dir.join("variation_sequences.rs"),
         "VARIATION_SEQUENCES",
     );
+    // #1280/#1281: the characters a preset folds into a keycap base, or removes, after its
+    // `StripInvisible` has read the keycap. `(code point, preset bits)`, in the same shape.
+    generate_range_set(
+        &data_dir.join("keycap_later_steps.tsv"),
+        &out_dir.join("keycap_later_steps.rs"),
+        "KEYCAP_LATER_STEPS",
+    );
     // #1196: the same question of a selector after an ideograph, answered by the IVD.
     generate_ideographic_sequences(
         &data_dir.join("ideographic_variation_sequences.tsv"),

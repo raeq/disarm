@@ -432,7 +432,28 @@ pub fn unicode_version() -> &'static str {
 /// the 23,388 rows moved, so 9 were added: a control or a zero-width character before the
 /// selector, and a control, a tag, a selector, a noncharacter, a private-use character or a
 /// format character after it. 22 of their cells differ from the tree before.
-pub const KEY_SCHEMA_VERSION: u32 = 17;
+///
+/// Bumped to 18 by #1280, #1281 and #1282: the keycap rule reads the keycap the preset will
+/// output, and takes either presentation selector. A later step of four presets can fold a
+/// character into a keycap base (`skeleton_key`'s `Nfkc` turns `U+FF11` into `1`, and
+/// `canonicalize` folds `U+01A7` to `2`), or remove one beside a keycap (`sort_key`'s
+/// transliteration takes 445 code points, the Cyrillic hard sign among them). The rule ran
+/// before those steps, so the selector went alone and the output kept a bare `U+20E3`:
+/// `canonicalize("\u{1A7}\u{FE0F}\u{20E3}")` was `2\u{20E3}` and is `2`. The answers come
+/// from `src/tables/data/keycap_later_steps.tsv`, which `scripts/gen_keycap_later_steps.py`
+/// measures from the presets for each `digit_policy`; `sort_key`'s `lang` is not measured. And
+/// `U+FE0E` now starts the pair as `U+FE0F` does, because the detector exempts the text-style
+/// keycap too. Measured against the tree before it, under the default digit policy, over every
+/// scalar value in five contexts (the character, then `U+FE0F` or `U+FE0E`, then `U+20E3`;
+/// `1` before it; `1`, `U+FE0F`, the character, `U+20E3`) through the fixture's eight
+/// functions, `skeleton_key`, `ml_normalize`, `strip_format` and every profile:
+/// `canonicalize` and `canonicalize_strict` move on 142,050 code points, `skeleton_key` on
+/// 142,054 and `sort_key` on 142,817, almost all of them a removed character before a
+/// text-style selector (137,468 private use and the 4 noncharacters of planes 15 and 16). `search_key`, `catalog_key`, `strip_obfuscation`,
+/// `normalize_confusables`, `fold_case`, `ml_normalize`, `strip_format` and every profile move
+/// on none. 9 rows were added, for a folded base, a `sort_key` removal in either position and
+/// the text-style keycap; 13 of their cells differ from the tree before.
+pub const KEY_SCHEMA_VERSION: u32 = 18;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
 ///
@@ -467,7 +488,7 @@ pub const KEY_SCHEMA_VERSION: u32 = 17;
 /// difference was `# generated against disarm 0.14.1` becoming `0.15.0`. The rows are
 /// the semantic anchor: they change when, and only when, a key moved.
 pub const KEY_FIXTURE_SHA256: &str =
-    "a50904f66d4b715d698e07a73b2984298f7486bdf7ceec684dc3eb0f8504ffcd";
+    "3bad2ae398bab240539b48e1633d4cabf74d4b364e21bbeb4e1eb54df577eafc";
 
 /// The key-schema counter, as a function (#645).
 ///

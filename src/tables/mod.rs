@@ -866,6 +866,8 @@ include!(concat!(env!("OUT_DIR"), "/emoji_property_ranges.rs"));
 include!(concat!(env!("OUT_DIR"), "/emoji_yes_ranges.rs"));
 // `(base, selector)` pairs in `generate_range_set`'s shape, sorted (#1135).
 include!(concat!(env!("OUT_DIR"), "/variation_sequences.rs"));
+// `(code point, preset bits)` in the same shape, sorted (#1280, #1281).
+include!(concat!(env!("OUT_DIR"), "/keycap_later_steps.rs"));
 include!(concat!(
     env!("OUT_DIR"),
     "/ideographic_variation_sequences.rs"
@@ -918,6 +920,18 @@ pub(crate) fn is_emoji_property(ch: char) -> bool {
 #[inline]
 pub(crate) fn is_emoji_yes(ch: char) -> bool {
     in_range_set(EMOJI_YES_RANGES, ch as u32)
+}
+
+/// What the comparison presets do to `ch` after their `StripInvisible` has read a keycap, as
+/// the bits `scripts/gen_keycap_later_steps.py` writes: `1 << (3k + p)` where preset `k` under
+/// digit policy `p` folds `ch` to text ending in a keycap base, and `1 << (12 + 3k + p)` where
+/// it removes `ch` between two digits (#1280, #1281). `0` for a character no preset changes
+/// that way.
+#[inline]
+pub(crate) fn keycap_later_steps(ch: char) -> u32 {
+    KEYCAP_LATER_STEPS
+        .binary_search_by_key(&(ch as u32), |&(cp, _)| cp)
+        .map_or(0, |i| KEYCAP_LATER_STEPS[i].1)
 }
 
 /// Whether Unicode registers `selector` after `base`: `emoji-variation-sequences.txt` or

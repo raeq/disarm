@@ -32,7 +32,26 @@ pub(crate) use verify::is_canonical;
 const COMPARISON_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: true,
     keep_presentation_vs: false,
+    later: 0,
 };
+
+/// The comparison policy for a preset whose later steps fold a character into a keycap base
+/// or remove one beside a keycap: its bit in `tables::keycap_later_steps` (#1280, #1281).
+/// `search_key`, `catalog_key` and `strip_obfuscation` keep `COMPARISON_STRIP`: their later
+/// steps take the `U+20E3` too, so no keycap they output depends on it.
+const fn comparison_with_later(later: u32) -> invisibles::StripPolicy {
+    invisibles::StripPolicy {
+        later,
+        ..COMPARISON_STRIP
+    }
+}
+const CANONICALIZE_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE);
+const CANONICALIZE_STRICT_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE_STRICT);
+const SORT_KEY_STRIP: invisibles::StripPolicy = comparison_with_later(invisibles::LATER_SORT_KEY);
+const SKELETON_KEY_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_SKELETON_KEY);
 
 /// #413 strip policy for the rendering preset (`strip_format`): preserve the
 /// Private Use Area (icon fonts) and keep the VS15/VS16 presentation selectors
@@ -40,6 +59,7 @@ const COMPARISON_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
 const RENDERING_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: false,
     keep_presentation_vs: true,
+    later: 0,
 };
 
 /// Safety bound on the confusables fixed-point loop (#434). A single

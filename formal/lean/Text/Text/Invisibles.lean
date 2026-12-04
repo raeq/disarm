@@ -127,11 +127,13 @@ input length, and every step consumes at least one scalar.
 
 A presentation selector finds its base in the last character *written* that the preset keeps,
 `selBase`: the rendering policy keeps it after a registered base (#1135), and the comparison
-policy, which keeps no selector, removes `U+FE0F` together with the next *input* character the
-preset keeps when that is `U+20E3` and the base is a keycap base (#1158). `U+FE0E` never starts
-that pair, and a run of characters the preset removes pairs with one mark at most: the
-selectors before the mark in that run go without one, as the library's single `drop_keycap`
-flag does. Reading past the characters the preset removes is #1273: before it, a control or a
+policy, which keeps no selector, removes either selector together with the next *input*
+character the preset keeps when that is `U+20E3` and the base is a keycap base (#1158; `U+FE0E`
+since #1282, which writes the same keycap in a text font). A run of characters the preset
+removes pairs with one mark at most: the selectors before the mark in that run go without one,
+as the library's single `drop_keycap` flag does. The per-preset table of #1280 and #1281 (bases
+a later fold creates, characters a later step removes) is the identity on this alphabet: no
+token folds into a keycap base, and no token is removed only by a later step. Reading past the characters the preset removes is #1273: before it, a control or a
 zero-width character before the selector hid the base, and anything removed between the
 selector and the mark hid the mark, leaving a bare `U+20E3`. -/
 def invGo (vf : List (List Char)) (pol : Policy) : Nat → List I → List I → List I
@@ -152,9 +154,10 @@ def invGo (vf : List (List Char)) (pol : Policy) : Nat → List I → List I →
         invGo vf pol f (if keep then out ++ [c] else out) r
       else
         match c, r.dropWhile (dropped pol) with
-        | .vs16, .keycap :: rest =>
+        | .vs15, .keycap :: rest | .vs16, .keycap :: rest =>
           if (selBase out).map keycapBase == some true then
-            invGo vf pol f out ((r.takeWhile (dropped pol)).filter (· != .vs16) ++ rest)
+            invGo vf pol f out
+              ((r.takeWhile (dropped pol)).filter (fun x => x != .vs15 && x != .vs16) ++ rest)
           else invGo vf pol f out r
         | _, _ => invGo vf pol f out r
     | _ => invGo vf pol f (out ++ [c]) r

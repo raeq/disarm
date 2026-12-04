@@ -441,14 +441,15 @@ pub fn unicode_version() -> &'static str {
 /// before those steps, so the selector went alone and the output kept a bare `U+20E3`:
 /// `canonicalize("\u{1A7}\u{FE0F}\u{20E3}")` was `2\u{20E3}` and is `2`. The answers come
 /// from `src/tables/data/keycap_later_steps.tsv`, which `scripts/gen_keycap_later_steps.py`
-/// measures from the presets. And `U+FE0E` now starts the pair as `U+FE0F` does, because the
-/// detector exempts the text-style keycap too. Measured against the tree before it over every
+/// measures from the presets for each `digit_policy`; `sort_key`'s `lang` is not measured. And
+/// `U+FE0E` now starts the pair as `U+FE0F` does, because the detector exempts the text-style
+/// keycap too. Measured against the tree before it, under the default digit policy, over every
 /// scalar value in five contexts (the character, then `U+FE0F` or `U+FE0E`, then `U+20E3`;
 /// `1` before it; `1`, `U+FE0F`, the character, `U+20E3`) through the fixture's eight
 /// functions, `skeleton_key`, `ml_normalize`, `strip_format` and every profile:
 /// `canonicalize` and `canonicalize_strict` move on 142,050 code points, `skeleton_key` on
 /// 142,054 and `sort_key` on 142,817, almost all of them a removed character before a
-/// text-style selector (137,472 private use). `search_key`, `catalog_key`, `strip_obfuscation`,
+/// text-style selector (137,468 private use and the 4 noncharacters of planes 15 and 16). `search_key`, `catalog_key`, `strip_obfuscation`,
 /// `normalize_confusables`, `fold_case`, `ml_normalize`, `strip_format` and every profile move
 /// on none. 9 rows were added, for a folded base, a `sort_key` removal in either position and
 /// the text-style keycap; 13 of their cells differ from the tree before.

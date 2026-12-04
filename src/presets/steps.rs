@@ -359,7 +359,9 @@ pub(super) fn apply_into(
             Ok(true)
         }
         Step::StripInvisible(policy) => {
-            invisibles::strip_invisible_classes_into(input, policy, out);
+            // The keycap table differs by digit policy (#1280), and the policy rides on the
+            // context, so the step reads its bit for this call here.
+            invisibles::strip_invisible_classes_into(input, policy.under(ctx.digit_policy), out);
             Ok(true)
         }
         Step::StripControl => {

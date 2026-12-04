@@ -23,11 +23,37 @@ pub(crate) struct StripPolicy {
     /// follow a base character — a rendering-context carve-out. Comparison
     /// presets strip every variation selector.
     pub keep_presentation_vs: bool,
-    /// This preset's bit in [`crate::tables::keycap_later_steps`], or `0`: which characters
-    /// a later step of the preset folds into a keycap base (the bit) or removes (the bit
-    /// shifted left by 4), so the keycap rule can read the keycap the preset will output
-    /// (#1280, #1281).
+    /// This preset's bit in [`crate::tables::keycap_later_steps`] under `digit_policy="numeric"`
+    /// (one of the `LATER_*` constants), or `0`: which characters a later step of the preset
+    /// folds into a keycap base (the bit) or removes (the bit shifted left by 12), so the keycap
+    /// rule can read the keycap the preset will output (#1280, #1281). [`StripPolicy::under`]
+    /// moves it to the call's digit policy.
     pub later: u32,
+}
+
+/// The `later` bits of the four presets whose later steps move a keycap, under the `numeric`
+/// digit policy. `tr39` is the next bit up and `preserve` the one after, as
+/// `scripts/gen_keycap_later_steps.py` writes them.
+pub(crate) const LATER_CANONICALIZE: u32 = 1;
+pub(crate) const LATER_CANONICALIZE_STRICT: u32 = 1 << 3;
+pub(crate) const LATER_SORT_KEY: u32 = 1 << 6;
+pub(crate) const LATER_SKELETON_KEY: u32 = 1 << 9;
+
+impl StripPolicy {
+    /// The policy for a call under `digits`: a preset folds and removes different characters
+    /// under each digit policy (`tr39` folds `0` to `O`, so fewer bases end in a digit).
+    #[must_use]
+    pub(crate) const fn under(self, digits: crate::confusables::DigitPolicy) -> Self {
+        let shift = match digits {
+            crate::confusables::DigitPolicy::Numeric => 0,
+            crate::confusables::DigitPolicy::Tr39 => 1,
+            crate::confusables::DigitPolicy::Preserve => 2,
+        };
+        Self {
+            later: self.later << shift,
+            ..self
+        }
+    }
 }
 
 /// Unicode Tags block (`U+E0000`–`U+E007F`) — the "ASCII smuggling" channel.
@@ -373,7 +399,7 @@ fn removed_by_every_preset(ch: char) -> bool {
 #[inline]
 fn removed_later(ch: char, policy: StripPolicy) -> bool {
     removed_by_every_preset(ch)
-        || (policy.later != 0 && crate::tables::keycap_later_steps(ch) & (policy.later << 4) != 0)
+        || (policy.later != 0 && crate::tables::keycap_later_steps(ch) & (policy.later << 12) != 0)
 }
 
 /// Whether the keycap the preset outputs has `base` as its base: a keycap base itself, or a
@@ -441,7 +467,7 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
     // For the current run of characters the comparison preset drops: whether the character
     // after the run is `U+20E3`. Cached so a run of selectors scans the run once.
     let mut keycap_ahead: Option<bool> = None;
-    // Set when a keycap's `U+FE0F` went: the `U+20E3` that ends the run goes with it.
+    // Set when a keycap's selector went: the `U+20E3` that ends the run goes with it.
     let mut drop_keycap = false;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -634,16 +660,20 @@ mod tests {
             ..comparison()
         };
         for (text, later, want) in [
-            ("\u{660}\u{FE0F}\u{20E3}", 0x04, "\u{660}"),
+            ("\u{660}\u{FE0F}\u{20E3}", LATER_SORT_KEY, "\u{660}"),
             ("\u{660}\u{FE0F}\u{20E3}", 0, "\u{660}\u{20E3}"),
-            ("\u{FF11}\u{FE0F}\u{20E3}", 0x08, "\u{FF11}"),
+            ("\u{FF11}\u{FE0F}\u{20E3}", LATER_SKELETON_KEY, "\u{FF11}"),
             ("\u{FF11}\u{FE0F}\u{20E3}", 0, "\u{FF11}\u{20E3}"),
-            ("\u{1A7}\u{FE0F}\u{20E3}", 0x01, "\u{1A7}"),
+            ("\u{1A7}\u{FE0F}\u{20E3}", LATER_CANONICALIZE, "\u{1A7}"),
             // #1281: `sort_key` removes the hard sign later, so it hides neither the base nor
             // the mark under that policy, and stays in this step's output for it to remove.
-            ("1\u{44A}\u{FE0F}\u{20E3}", 0x04, "1\u{44A}"),
-            ("1\u{FE0F}\u{44A}\u{20E3}", 0x04, "1\u{44A}"),
-            ("1\u{44A}\u{FE0F}\u{20E3}", 0x01, "1\u{44A}\u{20E3}"),
+            ("1\u{44A}\u{FE0F}\u{20E3}", LATER_SORT_KEY, "1\u{44A}"),
+            ("1\u{FE0F}\u{44A}\u{20E3}", LATER_SORT_KEY, "1\u{44A}"),
+            (
+                "1\u{44A}\u{FE0F}\u{20E3}",
+                LATER_CANONICALIZE,
+                "1\u{44A}\u{20E3}",
+            ),
         ] {
             assert_eq!(
                 strip_invisible_classes(text, with(later)),
@@ -651,6 +681,13 @@ mod tests {
                 "{text:?} under {later:#x}"
             );
         }
+        // Under `digit_policy="preserve"` `canonicalize` keeps `U+0660`, so its keycap stays a
+        // bare mark on a non-keycap base, as it was before the table.
+        let preserve = with(LATER_CANONICALIZE).under(crate::confusables::DigitPolicy::Preserve);
+        assert_eq!(
+            strip_invisible_classes("\u{660}\u{FE0F}\u{20E3}", preserve),
+            "\u{660}\u{20E3}"
+        );
     }
 
     #[test]

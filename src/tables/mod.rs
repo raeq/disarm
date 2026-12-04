@@ -922,10 +922,11 @@ pub(crate) fn is_emoji_yes(ch: char) -> bool {
     in_range_set(EMOJI_YES_RANGES, ch as u32)
 }
 
-/// What the comparison presets do to `ch` after their `StripInvisible` has read a keycap,
-/// as the bits `scripts/gen_keycap_later_steps.py` writes: `0x01`-`0x08` for a preset that
-/// folds `ch` to text ending in a keycap base, `0x10`-`0x80` for one that removes it between
-/// two digits (#1280, #1281). `0` for a character no preset changes that way.
+/// What the comparison presets do to `ch` after their `StripInvisible` has read a keycap, as
+/// the bits `scripts/gen_keycap_later_steps.py` writes: `1 << (3k + p)` where preset `k` under
+/// digit policy `p` folds `ch` to text ending in a keycap base, and `1 << (12 + 3k + p)` where
+/// it removes `ch` between two digits (#1280, #1281). `0` for a character no preset changes
+/// that way.
 #[inline]
 pub(crate) fn keycap_later_steps(ch: char) -> u32 {
     KEYCAP_LATER_STEPS

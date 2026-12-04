@@ -45,10 +45,13 @@ const fn comparison_with_later(later: u32) -> invisibles::StripPolicy {
         ..COMPARISON_STRIP
     }
 }
-const CANONICALIZE_STRIP: invisibles::StripPolicy = comparison_with_later(0x01);
-const CANONICALIZE_STRICT_STRIP: invisibles::StripPolicy = comparison_with_later(0x02);
-const SORT_KEY_STRIP: invisibles::StripPolicy = comparison_with_later(0x04);
-const SKELETON_KEY_STRIP: invisibles::StripPolicy = comparison_with_later(0x08);
+const CANONICALIZE_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE);
+const CANONICALIZE_STRICT_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE_STRICT);
+const SORT_KEY_STRIP: invisibles::StripPolicy = comparison_with_later(invisibles::LATER_SORT_KEY);
+const SKELETON_KEY_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_SKELETON_KEY);
 
 /// #413 strip policy for the rendering preset (`strip_format`): preserve the
 /// Private Use Area (icon fonts) and keep the VS15/VS16 presentation selectors

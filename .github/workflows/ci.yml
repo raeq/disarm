@@ -489,6 +489,15 @@ jobs:
         # here touches `coverage.xml`, so the upload below still gets that step's.
         run: pytest tests/ --ignore=tests/test_typing.py -m serial -n 0 -q --tb=short -rs
 
+      - name: The keycap table is current (#1280, #1281)
+        # `src/tables/data/keycap_later_steps.tsv` is measured from the presets. A confusables,
+        # transliteration or UCD change can add a character to it with no commit here (a
+        # dependency release moves the UCD), and only a full sweep sees a missing row: the
+        # tier-1 tests in `tests/test_keycap_later_steps.py` see a row that stops holding.
+        # Every scalar through four presets under three digit policies, a few seconds across
+        # the runner's cores, which is too long for a test and short for a step.
+        run: python scripts/gen_keycap_later_steps.py --check
+
       - name: Run doctests
         run: |
           DISARM_DIR=$(python -c "import disarm, os; print(os.path.dirname(disarm.__file__))")

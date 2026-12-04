@@ -220,9 +220,10 @@ def test_every_base_the_fold_reads_is_a_keycap_to_the_detector(base: str) -> Non
 def test_a_base_the_fold_does_not_read_is_no_keycap_to_the_detector(base: str) -> None:
     """The detector reads one definition, so a non-ASCII digit is no keycap to it.
 
-    `canonicalize` reads the keycap it will output (#1280): it folds `U+0661` to `1`, and the
-    compatibility digits through NFKC, so their keycaps go with the selector there. Its output
-    is cleaner than its input, never the reverse, which is the direction #1195 guards.
+    `canonicalize` reads the keycap it will output (#1280): it folds `U+0661` to `1` after the
+    keycap rule, so that keycap now goes with its selector. The compatibility digits were
+    already digits when the rule ran, because NFKC comes first. The output is cleaner than the
+    input, never the reverse, which is the direction #1195 guards.
     """
     text = _keycap(base) + _keycap(base)
     assert "enclosing_mark" in _kinds(text), ascii(text)

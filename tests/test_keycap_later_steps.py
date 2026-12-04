@@ -6,23 +6,24 @@ runs inside `StripInvisible`, and some presets change the text after it:
 - #1280: a later step folds a character into a keycap base. `skeleton_key` runs `Nfkc` after
   the step (fullwidth `U+FF11` becomes `1`), `canonicalize` folds `U+01A7` to `2`, `sort_key`
   transliterates `U+0660` to `0`. The rule saw no keycap base and left a bare `U+20E3`.
-- #1281: `sort_key`'s transliteration removes 445 code points beside a keycap that
-  `canonicalize` keeps, so they hid the base or the mark.
+- #1281: `sort_key`'s transliteration removes 445 code points between two digits that
+  `canonicalize` keeps, so they hid the base or the mark. Eight more become a space there
+  (`U+30FB`, `U+FF65` and six others), and a space is kept text, so they are not covered.
 - #1282: `U+FE0E` writes the same keycap in a text font. The detector now exempts it as it
   does `U+FE0F`, and the comparison rule pairs it with the mark as well; otherwise a clean
   input would come out of `canonicalize` as a bare, reported keycap.
 
-The per-preset facts are in `src/tables/data/keycap_later_steps.tsv`, measured from the
-presets by `scripts/gen_keycap_later_steps.py`. The tests here read every row of it, which is
-cheap. Whether the table still holds every such character is the generator's `--check`, a
-sweep of every scalar through four presets, run in the `formal` tier below.
+The facts are per preset and per `digit_policy`, in `src/tables/data/keycap_later_steps.tsv`,
+measured from the presets by `scripts/gen_keycap_later_steps.py` (`sort_key`'s `lang` is not
+measured). The tests here read every row of it, which is cheap. Whether the table still holds
+every such character is the generator's `--check`, a sweep of every scalar, which CI runs as a
+step and the `formal` tier below runs too.
 
 Characters are spelled with `chr`, so this file holds no invisible character of its own.
 """
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,19 @@ TABLE = ROOT / "src" / "tables" / "data" / "keycap_later_steps.tsv"
 FE0E, FE0F, KEYCAP = chr(0xFE0E), chr(0xFE0F), chr(0x20E3)
 KEYCAP_BASES = "0123456789#*"
 PRESETS = ["canonicalize", "canonicalize_strict", "sort_key", "skeleton_key"]
+POLICIES = ["numeric", "tr39", "preserve"]
+CASES = [
+    (k, name, p, policy) for k, name in enumerate(PRESETS) for p, policy in enumerate(POLICIES)
+]
+IDS = [f"{name}-{policy}" for _, name, _, policy in CASES]
+
+
+def fold_bit(k: int, p: int) -> int:
+    return 1 << (3 * k + p)
+
+
+def removal_bit(k: int, p: int) -> int:
+    return 1 << (12 + 3 * k + p)
 
 
 def rows() -> list[tuple[str, int]]:
@@ -52,69 +66,75 @@ def kinds(text: str) -> set[str]:
     return set(disarm.inspect_anomalies(text).kinds)
 
 
-def test_the_table_is_the_size_it_was_measured() -> None:
-    folds = [sum(1 for _, b in ROWS if b & (1 << k)) for k in range(4)]
-    removes = [sum(1 for _, b in ROWS if b & (0x10 << k)) for k in range(4)]
-    assert folds == [284, 284, 606, 288]
-    assert removes == [0, 0, 445, 0]
-
-
-@pytest.mark.parametrize(("k", "name"), list(enumerate(PRESETS)))
-def test_every_fold_row_still_folds(k: int, name: str) -> None:
+@pytest.mark.parametrize(("k", "name", "p", "policy"), CASES, ids=IDS)
+def test_every_fold_row_still_folds(k: int, name: str, p: int, policy: str) -> None:
     f = getattr(disarm, name)
-    stale = [
-        f"U+{ord(x):04X}" for x, b in ROWS if b & (1 << k) and f(x)[-1:] not in set(KEYCAP_BASES)
-    ]
-    assert not stale, f"{name} no longer folds these into a keycap base: regenerate the table"
-
-
-def test_every_removal_row_is_still_removed() -> None:
     stale = [
         f"U+{ord(x):04X}"
         for x, b in ROWS
-        if b & 0x40 and (disarm.sort_key("1" + x + "2") != disarm.sort_key("12"))
+        if b & fold_bit(k, p) and f(x, digit_policy=policy)[-1:] not in set(KEYCAP_BASES)
     ]
-    assert not stale, f"sort_key no longer removes these: regenerate the table: {stale[:5]}"
+    assert not stale, f"{name} ({policy}) no longer folds these into a keycap base: regenerate"
 
 
-@pytest.mark.parametrize(("k", "name"), list(enumerate(PRESETS)))
+@pytest.mark.parametrize(("p", "policy"), list(enumerate(POLICIES)))
+def test_every_removal_row_is_still_removed(p: int, policy: str) -> None:
+    def key(t: str) -> str:
+        return disarm.sort_key(t, digit_policy=policy)
+
+    stale = [
+        f"U+{ord(x):04X}"
+        for x, b in ROWS
+        if b & removal_bit(2, p) and key("1" + x + "2") != key("12")
+    ]
+    assert not stale, f"sort_key ({policy}) no longer removes these: regenerate: {stale[:5]}"
+
+
+@pytest.mark.parametrize(("k", "name", "p", "policy"), CASES, ids=IDS)
 @pytest.mark.parametrize("selector", [FE0F, FE0E], ids=["FE0F", "FE0E"])
-def test_a_folded_base_makes_the_same_keycap_as_its_fold(k: int, name: str, selector: str) -> None:
+def test_a_folded_base_makes_the_same_keycap_as_its_fold(
+    k: int, name: str, p: int, policy: str, selector: str
+) -> None:
     """#1280: f(X sel U+20E3) is f(f(X) sel U+20E3) for every X the preset folds."""
-    f = getattr(disarm, name)
+
+    def f(t: str) -> str:
+        return getattr(disarm, name)(t, digit_policy=policy)
+
     differ = [
         f"U+{ord(x):04X}"
         for x, b in ROWS
-        if b & (1 << k) and f(x + selector + KEYCAP) != f(f(x) + selector + KEYCAP)
+        if b & fold_bit(k, p) and f(x + selector + KEYCAP) != f(f(x) + selector + KEYCAP)
     ]
-    assert not differ, f"{name}: {differ[:8]}"
+    assert not differ, f"{name} ({policy}): {differ[:8]}"
 
 
 @pytest.mark.parametrize("where", ["before", "after"])
-def test_a_sort_key_removal_hides_neither_base_nor_mark(where: str) -> None:
-    """#1281, in both positions."""
-    want = disarm.sort_key("1" + FE0F + KEYCAP)
+@pytest.mark.parametrize("selector", [FE0F, FE0E], ids=["FE0F", "FE0E"])
+def test_a_sort_key_removal_hides_neither_base_nor_mark(where: str, selector: str) -> None:
+    """#1281, in both positions, with either selector."""
+    want = disarm.sort_key("1" + selector + KEYCAP)
     differ = []
     for x, b in ROWS:
-        if not b & 0x40:
+        if not b & removal_bit(2, 0):
             continue
-        text = "1" + x + FE0F + KEYCAP if where == "before" else "1" + FE0F + x + KEYCAP
+        text = "1" + x + selector + KEYCAP if where == "before" else "1" + selector + x + KEYCAP
         if disarm.sort_key(text) != want:
             differ.append(f"U+{ord(x):04X}")
     assert not differ, differ[:8]
 
 
 def test_the_issues_examples() -> None:
-    assert disarm.skeleton_key(chr(0xFF11) + FE0F + KEYCAP) == disarm.skeleton_key(
-        "1" + FE0F + KEYCAP
-    )
+    plain = disarm.skeleton_key("1" + FE0F + KEYCAP)
+    assert disarm.skeleton_key(chr(0xFF11) + FE0F + KEYCAP) == plain
     assert disarm.canonicalize(chr(0x1A7) + FE0F + KEYCAP) == "2"
+    assert disarm.canonicalize(chr(0x1A7) + FE0E + KEYCAP) == "2"
     assert disarm.sort_key(chr(0x660) + FE0F + KEYCAP) == "0"
     assert disarm.sort_key("1" + chr(0x44A) + FE0F + KEYCAP) == "1"
-    added = kinds(disarm.canonicalize(("1" + chr(0x660) + FE0F + KEYCAP) * 2)) - kinds(
-        ("1" + chr(0x660) + FE0F + KEYCAP) * 2
-    )
-    assert not added
+    # Under `preserve`, `canonicalize` keeps `U+0660`, so its keycap is no keycap on a digit.
+    preserved = disarm.canonicalize(chr(0x660) + FE0F + KEYCAP, digit_policy="preserve")
+    assert preserved == chr(0x660) + KEYCAP
+    text = ("1" + chr(0x660) + FE0F + KEYCAP) * 2
+    assert not kinds(disarm.canonicalize(text)) - kinds(text)
 
 
 @pytest.mark.parametrize("base", list(KEYCAP_BASES))
@@ -136,11 +156,11 @@ def test_a_letter_is_still_not_a_keycap_base() -> None:
 
 
 @pytest.mark.formal
-def test_the_table_is_complete() -> None:
-    """Every scalar through four presets, as the generator's `--check` does (about a minute
-    of CPU across processes)."""
+def test_the_table_is_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every scalar through four presets under three policies, as the generator's `--check`
+    does in CI (about 30 s of CPU across processes)."""
     # Imported by its own name, so the generator's process pool can import it in a worker.
-    sys.path.insert(0, str(ROOT / "scripts"))
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     import gen_keycap_later_steps as gen
 
     assert gen.compute() == [(ord(x), b) for x, b in ROWS]

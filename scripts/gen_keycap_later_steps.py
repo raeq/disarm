@@ -26,6 +26,13 @@ as a table: one row per code point, with a bit per preset, policy and fact. For 
 | `1 << (3k + p)` | the preset, under the policy, maps the character alone to text that ends in a keycap base, and it is not one |
 | `1 << (12 + 3k + p)` | the preset, under the policy, removes it between two digits, and `canonicalize` under the same policy does not |
 
+Each row is keyed by the character the step sees, not the one the caller wrote. Before
+`StripInvisible`, `canonicalize`, `canonicalize_strict` and `sort_key` run NFKC, and under a
+policy other than `numeric` a confusable pre-fold before it; `skeleton_key` runs neither. So
+`U+A69D` reaches `sort_key`'s step as `U+044C` under `tr39`, and the fact measured on
+`U+A69D` belongs to `U+044C`: typed directly, `U+044C` is pre-folded to `b` and never reaches
+the step as itself. A fact is recorded only when the step sees one character.
+
 `sort_key`'s `lang` is not measured: each language's table folds and removes its own
 characters, so a `sort_key` with a `lang` can still leave a bare keycap where that table does.
 
@@ -55,30 +62,43 @@ KEYCAP_BASES = frozenset("0123456789#*")
 CHUNK = 0x4000
 
 
-def measure(rng: tuple[int, int]) -> list[tuple[int, int]]:
+def head(name: str, policy: str, x: str) -> str:
+    """What `name`'s `StripInvisible` sees of `x` under `policy`: the steps before it."""
+    import disarm
+
+    if name == "skeleton_key":
+        return x
+    if policy != "numeric":
+        x = disarm.normalize_confusables(x, digit_policy=policy)
+    return disarm.normalize(x, form="NFKC")
+
+
+def measure(rng: tuple[int, int]) -> dict[int, int]:
     import disarm
 
     fns = [getattr(disarm, name) for name in PRESETS]
     canonicalize = disarm.canonicalize
-    rows = []
+    rows: dict[int, int] = {}
     for cp in range(*rng):
         if 0xD800 <= cp <= 0xDFFF:
             continue
         x = chr(cp)
-        bits = 0
         for p, policy in enumerate(POLICIES):
-            if x not in KEYCAP_BASES:
-                for k, f in enumerate(fns):
-                    out = f(x, digit_policy=policy)
-                    if out and out[-1] in KEYCAP_BASES:
-                        bits |= 1 << (3 * k + p)
-            kept = canonicalize("1" + x + "2", digit_policy=policy)
-            if kept != canonicalize("12", digit_policy=policy):
-                for k, f in enumerate(fns):
-                    if f("1" + x + "2", digit_policy=policy) == f("12", digit_policy=policy):
-                        bits |= 1 << (12 + 3 * k + p)
-        if bits:
-            rows.append((cp, bits))
+            kept = canonicalize("1" + x + "2", digit_policy=policy) != canonicalize(
+                "12", digit_policy=policy
+            )
+            for k, f in enumerate(fns):
+                seen = head(PRESETS[k], policy, x)
+                if len(seen) != 1:
+                    continue
+                bit = 0
+                out = f(x, digit_policy=policy)
+                if seen not in KEYCAP_BASES and out and out[-1] in KEYCAP_BASES:
+                    bit |= 1 << (3 * k + p)
+                if kept and f("1" + x + "2", digit_policy=policy) == f("12", digit_policy=policy):
+                    bit |= 1 << (12 + 3 * k + p)
+                if bit:
+                    rows[ord(seen)] = rows.get(ord(seen), 0) | bit
     return rows
 
 
@@ -86,7 +106,11 @@ def compute() -> list[tuple[int, int]]:
     chunks = [(lo, min(lo + CHUNK, 0x110000)) for lo in range(0, 0x110000, CHUNK)]
     with Pool() as pool:
         parts = pool.map(measure, chunks)
-    return sorted(row for part in parts for row in part)
+    rows: dict[int, int] = {}
+    for part in parts:
+        for cp, bits in part.items():
+            rows[cp] = rows.get(cp, 0) | bits
+    return sorted(rows.items())
 
 
 def render(rows: list[tuple[int, int]]) -> str:

@@ -2005,7 +2005,7 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
     // restated so the two cannot drift.
     if let Some(c) = tok
         .chars()
-        .find(|&c| c.is_control() && !crate::whitespace::is_fold_whitespace(c))
+        .find(|&c| crate::whitespace::is_stripped_control(c))
     {
         return Some(mk(AnomalyKind::Control, codepoint(c)));
     }

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from .fetch import CACHE as FETCH_CACHE
-from .fetch import Provisioning, Source, _target, provision
+from .fetch import Provisioning, Source, _target, hollow, provision
 from .protocol import (
     Availability,
     Family,
@@ -139,6 +139,10 @@ def record(
     outcome.method.parameters.update(parameters)
 
 
+def _empty(path: Path, why: str) -> str:
+    return f"the artifact at {path} is empty ({why}); fetch it again with --refresh"
+
+
 def skipped(suite: SuiteBase, reason: str) -> Outcome:
     out = Outcome(
         suite=suite.name,
@@ -244,12 +248,21 @@ class SuiteBase:
         if path is None:
             hint = f" Set ${self.env_var} to a downloaded copy." if self.env_var else ""
             return False, f"{self.provenance.citation} artifact not present.{hint}"
+        # Checked here, ahead of any suite's own digest or parse, so that every suite
+        # reading an empty artifact says so, rather than each failing in its own way.
+        empty = hollow(path)
+        if empty:
+            return False, _empty(path, empty)
         if self.NEEDS_EVERY_SOURCE:
-            absent = [s.filename for s in self.SOURCES if not _target(s, FETCH_CACHE).exists()]
+            absent = [
+                s.filename
+                for s in self.SOURCES
+                if not (target := _target(s, FETCH_CACHE)).exists() or hollow(target)
+            ]
             if absent:
                 return False, (
                     f"{self.provenance.citation}: {len(absent)} of {len(self.SOURCES)} declared "
-                    f"files not present, first {absent[0]}."
+                    f"files not present or empty, first {absent[0]}."
                 )
         return True, ""
 
@@ -323,10 +336,14 @@ class SuiteBase:
                 # A present artifact that yields nothing is a broken parser, not
                 # a score of zero. Reporting 0 would read as a result — the
                 # ICANN LGR suite did exactly that while its two-table join was
-                # wrong, and 0/0 blocked pairs looks like perfect agreement.
+                # wrong, and 0/0 blocked pairs looks like perfect agreement. An
+                # artifact with no bytes in it is the other cause, and says so.
                 if located is not None and outcome.population == 0:
+                    empty = hollow(located)
+                    if empty:
+                        raise ValueError(f"parsed 0 units: {_empty(located, empty)}")
                     raise ValueError(
-                        f"parsed 0 units from {located} — the artifact is present, "
+                        f"parsed 0 units from {located} — the artifact holds files, "
                         "so this is a parser fault, not an empty result"
                     )
                 # A reproduction pins a published disarm measurement, so it is

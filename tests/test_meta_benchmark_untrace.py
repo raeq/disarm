@@ -342,6 +342,7 @@ def test_the_source_is_pinned_to_a_commit_and_a_digest():
 
 
 def test_a_tree_that_is_not_the_pinned_one_is_refused(tmp_path):
+    (tmp_path / "unpinned.txt").write_text("another revision", encoding="utf-8")
     suite = UntraceTechniques()
     suite.locate = lambda: tmp_path
     ready, reason = suite.available()

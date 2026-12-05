@@ -14,7 +14,7 @@ from .leaderboard import build as build_leaderboard
 from .protocol import Availability, Family, Outcome, Status, Suite
 from .registry import all_suites, select
 from .report import load_outcomes, render_json, render_markdown
-from .runner import provision, run
+from .runner import RunReport, provision, run
 
 
 def _list(suites: list[Suite], registered: int) -> None:
@@ -100,7 +100,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--no-baseline", action="store_true", help="skip drift comparison")
     p.add_argument(
-        "--update-baseline", action="store_true", help="rewrite the baseline from this run"
+        "--update-baseline",
+        action="store_true",
+        help=(
+            "rewrite the baseline from this run. Refuses when a suite errored, or when "
+            "the rewrite would drop a row this run did not reproduce"
+        ),
+    )
+    p.add_argument(
+        "--drop-rows",
+        action="store_true",
+        help=(
+            "with --update-baseline, drop the rows this run did not reproduce (a suite "
+            "that skipped or was not selected, a subject not installed)"
+        ),
     )
     p.add_argument("--quiet", action="store_true", help="suppress per-suite progress")
     p.add_argument(
@@ -124,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = p.parse_args(argv)
+    if args.drop_rows and not args.update_baseline:
+        p.error("--drop-rows needs --update-baseline")
 
     if args.list_subjects:
         print("Subjects (from requirements/bench.txt):\n")
@@ -174,12 +189,19 @@ def main(argv: list[str] | None = None) -> int:
         label = f"{outcome.suite} [{outcome.method.subject}]"
         print(f"  {tag:>5}  {label}: {note}", file=sys.stderr, flush=True)
 
-    # Provision before anything runs. An existing file is never overwritten, so
-    # an operator who placed a specific revision keeps it.
+    # Provision before anything runs. An existing copy is never overwritten, so
+    # an operator who placed a specific revision keeps it; a path holding no file
+    # bytes is not a copy, and is fetched again.
     if not args.quiet:
         print("Provisioning artifacts ...", file=sys.stderr, flush=True)
     got = provision(suites, offline=args.offline, refresh=args.refresh)
     if not args.quiet:
+        # Offline, an empty copy is skipped with the missing ones, and its `offline`
+        # line says which it is; online, it is re-fetched and says so here.
+        empty = dict(got.stale)
+        if not args.offline:
+            for source, why in got.stale:
+                print(f"  stale    {source.filename}: {why}, re-fetching", file=sys.stderr)
         for item in got.downloaded:
             print(
                 f"  fetched  {item.source.filename} ({item.bytes:,} bytes, {item.source.licence})",
@@ -190,7 +212,14 @@ def main(argv: list[str] | None = None) -> int:
         for source, why in got.failed:
             print(f"  FAILED   {source.filename}: {why}", file=sys.stderr)
         for source in got.skipped_offline:
-            print(f"  offline  {source.filename}: not cached", file=sys.stderr)
+            if source in empty:
+                print(
+                    f"  offline  {source.filename}: the cached copy is empty ({empty[source]}); "
+                    "run without --offline, or with --refresh, to fetch it again",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"  offline  {source.filename}: not cached", file=sys.stderr)
 
     report = run(
         suites,
@@ -230,13 +259,45 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.json, "w", encoding="utf-8") as f:
             f.write(render_json(report, drifts, unmatched) + "\n")
         print(f"wrote {args.json}", file=sys.stderr)
-    if args.update_baseline:
-        path = baseline_mod.save(report.outcomes, report.disarm_version, args.baseline)
-        print(f"baseline updated: {path}", file=sys.stderr)
+    if args.update_baseline and not _update_baseline(report, args.baseline, args.drop_rows):
+        return 1
 
     # Observations only: a moved number never fails the run. A suite that threw
     # is a harness defect, and that does.
     return 1 if report.errored else 0
+
+
+def _update_baseline(report: RunReport, name: str, drop_rows: bool) -> bool:
+    """Rewrite the baseline from this run, unless that would lose what it holds.
+
+    The file is replaced whole and keeps only OK runs. A run where a suite threw
+    never writes, and a row this run did not reproduce is dropped only on request:
+    otherwise a corpus that went missing takes its rows out of the baseline, and
+    the next comparison is silent about it.
+    """
+    if report.errored:
+        print("baseline not updated, because these runs errored:", file=sys.stderr)
+        for out in report.errored:
+            print(f"  {out.method.subject_key}::{out.suite}", file=sys.stderr)
+        return False
+    dropped = baseline_mod.dropped_rows(report.outcomes, name)
+    if dropped and not drop_rows:
+        print(
+            f"baseline not updated: this run did not reproduce {len(dropped)} of its rows, "
+            "and rewriting it would drop them:",
+            file=sys.stderr,
+        )
+        for key, measured in dropped.items():
+            print(f"  {key} ({measured} measurements)", file=sys.stderr)
+        print(
+            "Make those suites run and update again, or pass --drop-rows to drop them.",
+            file=sys.stderr,
+        )
+        return False
+    path = baseline_mod.save(report.outcomes, report.disarm_version, name)
+    note = f", {len(dropped)} rows dropped" if dropped else ""
+    print(f"baseline updated: {path}{note}", file=sys.stderr)
+    return True
 
 
 if __name__ == "__main__":

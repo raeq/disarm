@@ -14,6 +14,12 @@ use std::sync::{LazyLock, RwLock};
 use crate::py::boundary::{scrub_wtf8, Utf8Arg};
 use crate::ErrorMode;
 
+/// Number of inputs extracted from the Python list and processed per chunk in
+/// the batch entry points (#239). Bounds peak Rust-side input residency to one
+/// chunk rather than the whole batch, while keeping the GIL-release/compute
+/// ratio favourable (the GIL is released once per chunk).
+const BATCH_CHUNK_SIZE: usize = 64;
+
 /// `strip_accents(text) -> str`
 #[pyfunction]
 #[pyo3(signature = (text,))]
@@ -114,7 +120,7 @@ pub fn _set_transliterate_fallback(f: Bound<'_, PyAny>) -> PyResult<()> {
     // and must not run while the lock is held (see `crate::py::emoji::swap_provider`).
     let old = {
         let mut slot =
-            crate::recover_lock(TRANSLITERATE_FALLBACK.write(), "TRANSLITERATE_FALLBACK");
+            crate::lock::recover_lock(TRANSLITERATE_FALLBACK.write(), "TRANSLITERATE_FALLBACK");
         slot.replace(f.unbind())
     };
     drop(old);
@@ -181,7 +187,8 @@ pub fn _transliterate_entry<'py>(
     // Everything else: delegate to the Python dispatcher.
     let py = text.py();
     let fallback = {
-        let slot = crate::recover_lock(TRANSLITERATE_FALLBACK.read(), "TRANSLITERATE_FALLBACK");
+        let slot =
+            crate::lock::recover_lock(TRANSLITERATE_FALLBACK.read(), "TRANSLITERATE_FALLBACK");
         slot.as_ref().map(|f| f.clone_ref(py))
     };
     let Some(fallback) = fallback else {
@@ -424,7 +431,7 @@ pub fn _transliterate_batch<'py>(
     let mut out: Vec<Bound<'py, PyAny>> = Vec::with_capacity(len);
     let mut start = 0;
     while start < len {
-        let end = (start + crate::BATCH_CHUNK_SIZE).min(len);
+        let end = (start + BATCH_CHUNK_SIZE).min(len);
         let items: Vec<Bound<'py, PyString>> = (start..end)
             .map(|i| Ok(texts.get_item(i)?.cast_into::<PyString>()?))
             .collect::<PyResult<_>>()?;

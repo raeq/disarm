@@ -20,8 +20,8 @@ Two corollaries shape every binding:
 
 - **The algorithm cores stay binding-neutral.** The Layer-1 algorithm modules carry no
   binding types at all. The one binding that exists today (PyO3) keeps its glue — the
-  `#[pymodule]` in `lib.rs`, the `From<ErrorRepr> for PyErr` in `error.rs`, and
-  `src/py/*` — **feature-gated** (`extension-module`) at the crate's edge, never inside
+  `#[pymodule]` and its shims in `src/py/`, and the `From<ErrorRepr> for PyErr` in
+  `error.rs` — **feature-gated** (`extension-module`) at the crate's edge, never inside
   the cores. A new binding adds its own glue at its own edge, consumes the pure `disarm`
   crate (or its C-ABI), and the algorithm modules never learn it exists — the same
   boundary `src/obs.rs` states for logging ("No `pyo3`/`napi`/`wasm` ever appears in

@@ -32,8 +32,8 @@ mutually-exclusive Cyrillic schemes into [`Scheme`] (so the illegal
 `iso9 && gost` state can't be built) and folds the replacement string into
 [`OnUnknown`]. The public enums are `#[non_exhaustive]` and implement
 `FromStr` + `Display`; the no-op-returning transforms (`strip_accents`,
-`fold_case`, `normalize_confusables`, …) return `Cow<'_, str>` and borrow on the
-unchanged path. Pure functions are `#[must_use]`.
+`fold_case`, …) return `Cow<'_, str>` and borrow on the unchanged path, and
+`normalize_confusables` returns one inside a `Result`. Pure functions are `#[must_use]`.
 
 `api::CONFUSABLES_VERSION` (and `api::confusables_version()`) is a special case: the
 *item* is semver-governed like any other, but its **value** is bundled data and moves

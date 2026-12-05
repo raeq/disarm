@@ -194,7 +194,7 @@ its exact signature (e.g. Rust's `normalize_confusables` takes an explicit
     use disarm::api::{self, TargetScript};
 
     assert_eq!(api::strip_obfuscation("рroduсt").unwrap(), "product");
-    assert_eq!(api::normalize_confusables("раypal", TargetScript::Latin), "paypal");
+    assert_eq!(api::normalize_confusables("раypal", TargetScript::Latin).unwrap(), "paypal");
 
     // leading Cyrillic 'а' is flagged
     let analysis = api::is_suspicious_hostname("аpple.com");

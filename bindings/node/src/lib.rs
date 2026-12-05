@@ -154,7 +154,9 @@ pub fn normalize_confusables(
 ) -> Result<String, NapiError> {
     let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
     let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
-    Ok(api::normalize_confusables_with(&text, target, digit_policy).into_owned())
+    api::normalize_confusables_with(&text, target, digit_policy)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// The `digitPolicy` token every key builder takes (#896): parsed once, at the boundary.

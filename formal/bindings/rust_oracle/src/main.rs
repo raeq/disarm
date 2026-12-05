@@ -109,7 +109,7 @@ fn tr(text: &str, scheme: Option<api::Scheme>, lang: Option<&str>) -> R {
 fn nc(text: &str, target: &str, policy: &str) -> R {
     let t: api::TargetScript = target.parse()?;
     let p: api::DigitPolicy = policy.parse()?;
-    Ok(s(api::normalize_confusables_with(text, t, p)))
+    Ok(s(api::normalize_confusables_with(text, t, p)?))
 }
 
 fn host(a: &api::HostnameAnalysis) -> Val {

@@ -268,7 +268,12 @@ export function findUntranslatable(
 
 // ── Confusables (TR39) ──────────────────────────────────────────────────────
 
-/** Fold cross-script confusables toward `target` (default `'latin'`). */
+/**
+ * Fold cross-script confusables toward `target` (default `'latin'`).
+ *
+ * Throws {@link DisarmError} if the fold is still changing when its pass budget runs out,
+ * which no known input does.
+ */
 export function normalizeConfusables(
   text: string,
   options: { target?: TargetScript; digitPolicy?: DigitPolicy } = {},

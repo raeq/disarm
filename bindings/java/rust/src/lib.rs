@@ -462,9 +462,11 @@ pub fn normalizeConfusables<'l>(
             Ok(d) => d,
             Err(e) => return Err(throw_core(env, &e)),
         };
-        Ok(env
-            .new_string(api::normalize_confusables_with(&text, target, digit_policy).as_ref())?
-            .into())
+        let folded = match api::normalize_confusables_with(&text, target, digit_policy) {
+            Ok(f) => f,
+            Err(e) => return Err(throw_core(env, &e)),
+        };
+        Ok(env.new_string(folded.as_ref())?.into())
     })
     .resolve::<Policy>()
 }

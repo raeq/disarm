@@ -1456,6 +1456,30 @@ mod tests {
             both(|| normalize_confusables(STACK, "latin", "numeric"));
         }
 
+        /// The public Rust functions, which the Node, Ruby, Java and C bindings call:
+        /// the error comes back to the caller, not a panic and not the last iterate.
+        #[test]
+        fn the_public_functions() {
+            use crate::api::{self, DisarmStr, TargetScript};
+
+            fn public<T: std::fmt::Debug>(call: impl Fn() -> Result<T, crate::Error>) {
+                let err = with_pass_budget(1, &call).expect_err("an exhausted budget is an error");
+                assert_eq!(err.kind(), crate::ErrorKind::ResourceLimit, "{err}");
+                assert_eq!(err.code(), "fold_did_not_converge", "{err}");
+                call().expect("the real budget settles this input");
+            }
+
+            public(|| api::normalize_confusables(STACK, TargetScript::Latin));
+            for policy in [
+                api::DigitPolicy::Numeric,
+                api::DigitPolicy::Tr39,
+                api::DigitPolicy::Preserve,
+            ] {
+                public(|| api::normalize_confusables_with(STACK, TargetScript::Latin, policy));
+            }
+            public(|| STACK.normalize_confusables(TargetScript::Latin));
+        }
+
         /// The presets' confusables-then-NFC loop: U+04AA folds to `C`, which composes
         /// with the cedilla into a source the next pass folds. (The cedilla stack would
         /// not reach it: `canonicalize` drops a repeated mark first.)

@@ -239,10 +239,10 @@ Replace confusable characters with their target-script equivalents:
     use disarm::api::{self, TargetScript};
 
     // Cyrillic а, е, о → Latin a, e, o
-    assert_eq!(api::normalize_confusables("Неllo Wоrld", TargetScript::Latin), "Hello World");
+    assert_eq!(api::normalize_confusables("Неllo Wоrld", TargetScript::Latin).unwrap(), "Hello World");
 
     // Greek omicron → Latin o
-    assert_eq!(api::normalize_confusables("Ηellο", TargetScript::Latin), "Hello");
+    assert_eq!(api::normalize_confusables("Ηellο", TargetScript::Latin).unwrap(), "Hello");
     ```
 
 === "Ruby"

@@ -122,10 +122,11 @@ impl std::str::FromStr for TargetScript {
 /// ```
 /// use disarm::api::{normalize_confusables, TargetScript};
 ///
-/// assert_eq!(normalize_confusables("\u{5E9}\u{5C2}", TargetScript::Latin), "\u{FB2B}");
-/// assert_eq!(normalize_confusables("e\u{301}", TargetScript::Latin), "\u{E9}");
+/// assert_eq!(normalize_confusables("\u{5E9}\u{5C2}", TargetScript::Latin)?, "\u{FB2B}");
+/// assert_eq!(normalize_confusables("e\u{301}", TargetScript::Latin)?, "\u{E9}");
 /// // A singleton stays as written, where NFC would give U+00C5.
-/// assert_eq!(normalize_confusables("\u{212B}", TargetScript::Latin), "\u{212B}");
+/// assert_eq!(normalize_confusables("\u{212B}", TargetScript::Latin)?, "\u{212B}");
+/// # Ok::<(), disarm::Error>(())
 /// ```
 ///
 /// The fold iterates to a fixed point (#522/#586), so the result is idempotent —
@@ -143,15 +144,13 @@ impl std::str::FromStr for TargetScript {
 /// Being NFC is not the test: `"x\u{0301}"` is NFC and comes back owned, and U+2126
 /// is not NFC and comes back borrowed.
 ///
-/// # Panics
+/// # Errors
 ///
-/// If the fold is still changing when its pass budget runs out. No known input does
-/// that; the alternative was to return the last iterate, which [`is_confusable`] could
-/// still flag. The presets, the profiles and [`skeleton_key`](crate::api::skeleton_key)
-/// return an [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) error in the
-/// same case.
-#[must_use]
-pub fn normalize_confusables(text: &str, target: TargetScript) -> Cow<'_, str> {
+/// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit), with code
+/// `fold_did_not_converge`, if the fold is still changing when its pass budget runs out.
+/// No known input does that. The text it had reached is not returned, because
+/// [`is_confusable`] could still flag it.
+pub fn normalize_confusables(text: &str, target: TargetScript) -> Result<Cow<'_, str>, Error> {
     normalize_confusables_with(text, target, DigitPolicy::Numeric)
 }
 
@@ -251,29 +250,28 @@ impl std::fmt::Display for DigitPolicy {
 /// // Devanagari zeros. Numeric keeps the number; tr39 makes the skeleton collide.
 /// let spoof = "g\u{0966}\u{0966}gle";
 /// assert_eq!(
-///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Numeric),
+///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Numeric)?,
 ///     "g00gle"
 /// );
 /// assert_eq!(
-///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39),
+///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39)?,
 ///     "google"
 /// );
+/// # Ok::<(), disarm::Error>(())
 /// ```
 ///
-/// # Panics
+/// # Errors
 ///
 /// As [`normalize_confusables`]: if the fold is still changing when its pass budget runs
 /// out, which no known input does.
-#[must_use]
 pub fn normalize_confusables_with(
     text: &str,
     target: TargetScript,
     digit_policy: DigitPolicy,
-) -> Cow<'_, str> {
+) -> Result<Cow<'_, str>, Error> {
     // The Layer-1 fn fails on an unsupported target or policy *string*, which neither enum
     // can produce, and on a fold that does not settle within its pass budget, which no
-    // known input reaches. This signature has no way to return the second, and returning
-    // the last iterate could hand back text `is_confusable` still flags.
+    // known input reaches.
     //
     // #586: the *fixed-point* form, not the single-pass `_cow`. Folding and canonical
     // composition expose work for each other, so one pass can return output that
@@ -285,7 +283,7 @@ pub fn normalize_confusables_with(
         target.as_str(),
         digit_policy.as_str(),
     )
-    .expect("the fold settles within its pass budget for a supported target and policy")
+    .map_err(Error::from)
 }
 
 /// True if `text` contains any character confusable with a `target`-script
@@ -396,7 +394,8 @@ pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
 ///
 /// // Cyrillic а IS folded, so it is not a gap.
 /// assert!(find_unmapped_confusables("p\u{0430}ypal", TargetScript::Latin).is_empty());
-/// assert_eq!(normalize_confusables("p\u{0430}ypal", TargetScript::Latin), "paypal");
+/// assert_eq!(normalize_confusables("p\u{0430}ypal", TargetScript::Latin)?, "paypal");
+/// # Ok::<(), disarm::Error>(())
 /// ```
 #[must_use]
 pub fn find_unmapped_confusables(text: &str, target: TargetScript) -> Vec<UnmappedConfusable> {

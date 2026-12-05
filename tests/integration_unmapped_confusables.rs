@@ -46,7 +46,7 @@ fn nothing_in_the_exposure_set_actually_folds() {
     for &ch in &unmapped_confusables(LATIN) {
         let s = ch.to_string();
         assert_eq!(
-            normalize_confusables(&s, LATIN),
+            normalize_confusables(&s, LATIN).unwrap(),
             s,
             "U+{:04X} is reported unmapped but the fold rewrites it",
             ch as u32
@@ -104,7 +104,7 @@ fn clean_ascii_without_skeleton_sources_reports_nothing() {
 #[test]
 fn a_mapped_homoglyph_is_not_reported() {
     let spoof = "p\u{0430}yp\u{0430}l";
-    assert_eq!(normalize_confusables(spoof, LATIN), "paypal");
+    assert_eq!(normalize_confusables(spoof, LATIN).unwrap(), "paypal");
     assert!(find_unmapped_confusables(spoof, LATIN).is_empty());
 }
 
@@ -130,7 +130,7 @@ fn offsets_are_byte_offsets_in_the_caller_string() {
 fn decomposed_homoglyph_is_covered_not_reported() {
     // і U+0456 + combining diaeresis U+0308 composes to ї U+0457, which folds to "i".
     let decomposed = "\u{0456}\u{0308}";
-    assert_eq!(normalize_confusables(decomposed, LATIN), "i");
+    assert_eq!(normalize_confusables(decomposed, LATIN).unwrap(), "i");
     assert!(find_unmapped_confusables(decomposed, LATIN).is_empty());
 }
 
@@ -207,15 +207,15 @@ fn scan_is_sound_on_mixed_input() {
 /// digit rule could see it.
 #[test]
 fn superscript_zero_folds_like_superscript_nine() {
-    assert_eq!(normalize_confusables("\u{2079}", LATIN), "9");
-    assert_eq!(normalize_confusables("\u{2070}", LATIN), "0");
+    assert_eq!(normalize_confusables("\u{2079}", LATIN).unwrap(), "9");
+    assert_eq!(normalize_confusables("\u{2070}", LATIN).unwrap(), "0");
 }
 
 /// The other row that targeted `º`: MODIFIER LETTER SMALL O. Its upstream target is a
 /// letter, not a digit, so it folds to ASCII `o` rather than through the digit rule.
 #[test]
 fn modifier_letter_small_o_folds_to_ascii_o() {
-    assert_eq!(normalize_confusables("\u{1D52}", LATIN), "o");
+    assert_eq!(normalize_confusables("\u{1D52}", LATIN).unwrap(), "o");
 }
 
 /// The visible symptom: both were reported as uncovered exposure, which is what
@@ -246,7 +246,7 @@ fn the_rows_targeting_the_ordinal_indicator_are_covered() {
 #[test]
 fn the_lambda_class_collides() {
     for src in ["\u{039B}", "\u{A7DA}", "\u{A7DC}"] {
-        assert_eq!(normalize_confusables(src, LATIN), "A", "{src:?}");
+        assert_eq!(normalize_confusables(src, LATIN).unwrap(), "A", "{src:?}");
     }
 }
 
@@ -268,7 +268,7 @@ fn prototypes_ascii_fold_already_covers_are_recovered() {
         ("\u{A7B5}", "b"),  // ꞵ → ß → b   (lowercase source, no case expansion)
         ("\u{A76B}", "z"),  // ꝫ → ȝ → z
     ] {
-        assert_eq!(normalize_confusables(src, LATIN), want, "{src:?}");
+        assert_eq!(normalize_confusables(src, LATIN).unwrap(), want, "{src:?}");
     }
 }
 
@@ -280,7 +280,7 @@ fn prototypes_ascii_fold_already_covers_are_recovered() {
 fn an_accented_source_is_never_folded_away() {
     for src in ["\u{0163}", "\u{021B}"] {
         assert_eq!(
-            normalize_confusables(src, LATIN),
+            normalize_confusables(src, LATIN).unwrap(),
             src,
             "{src:?} lost a diacritic"
         );
@@ -293,7 +293,7 @@ fn an_accented_source_is_never_folded_away() {
 /// Cherokee YE is a B-shape, so `SS` was never the right answer.
 #[test]
 fn a_prototype_is_ascii_folded_before_its_case_is_reconciled() {
-    assert_eq!(normalize_confusables("\u{13F0}", LATIN), "B");
+    assert_eq!(normalize_confusables("\u{13F0}", LATIN).unwrap(), "B");
 }
 
 // ── #593: the guard must not reach the rows this pass always handled ─────────
@@ -316,7 +316,7 @@ fn an_accented_source_with_an_ascii_prototype_still_folds() {
         ("\u{01FE}", "O"), // Ǿ LATIN CAPITAL LETTER O WITH STROKE AND ACUTE
     ] {
         assert_eq!(
-            normalize_confusables(src, LATIN),
+            normalize_confusables(src, LATIN).unwrap(),
             want,
             "{src:?} stopped folding — a guard has been widened over the rows \
              `filter_latin_homoglyphs` always handled"
@@ -333,7 +333,7 @@ fn no_accented_source_in_the_table_folds_to_itself() {
     let accented_but_mapped = ['\u{00C7}', '\u{00E7}', '\u{01FE}'];
     for ch in accented_but_mapped {
         let src = ch.to_string();
-        let folded = normalize_confusables(&src, LATIN).into_owned();
+        let folded = normalize_confusables(&src, LATIN).unwrap().into_owned();
         assert_ne!(
             folded, src,
             "U+{:04X} {ch:?} now passes through unchanged",
@@ -353,7 +353,7 @@ fn no_accented_source_in_the_table_folds_to_itself() {
 /// output `is_confusable` still flags — the exact defect #586 existed to remove.
 #[test]
 fn the_fixed_point_loop_still_depends_on_the_cedilla_row() {
-    let folded = normalize_confusables("\u{04AA}\u{0327}", LATIN);
+    let folded = normalize_confusables("\u{04AA}\u{0327}", LATIN).unwrap();
     assert_eq!(folded, "C");
     assert!(
         !is_confusable(&folded, LATIN),

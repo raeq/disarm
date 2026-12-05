@@ -171,7 +171,10 @@ fn build_normalize_confusables(text: &str, target: &str, digit_policy: &str) -> 
         Ok(d) => d,
         Err(e) => return err(&e),
     };
-    ok(api::normalize_confusables_with(text, target, digit_policy).into_owned())
+    match api::normalize_confusables_with(text, target, digit_policy) {
+        Ok(folded) => ok(folded.into_owned()),
+        Err(e) => err(&e),
+    }
 }
 
 /// The `digit_policy` token the key builders' `_opts` entry points take (#896).

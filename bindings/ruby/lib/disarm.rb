@@ -80,6 +80,9 @@ module Disarm
     # `:preserve` leaves the digit alone (#648). The other two both yield a mixed-script
     # numeral — `२०२४` becomes `२0२४` or `२o२४` — so neither keeps the script. Unlike
     # `:tr39` it applies under every target script.
+    #
+    # Raises Disarm::Error if the fold is still changing when its pass budget runs out,
+    # which no known input does.
     def normalize_confusables(text, target: :latin, digit_policy: :numeric)
       translate_errors { _normalize_confusables(text, target.to_s, digit_policy.to_s) }
     end

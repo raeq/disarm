@@ -16,6 +16,14 @@ on:
 permissions:
   contents: read
 
+# `--locked` on the publish path: a release builds the committed Cargo.lock, with only
+# the core moved to the version this ref releases (scripts/pin_published_core.sh).
+# Validation runs append a [patch.crates-io] redirect to the in-repo core, which
+# rewrites the lockfile's core entry, so they build unlocked. Steps write
+# `${CARGO_LOCKED:+--locked}`; tests/test_lockfiles.py holds every compile to it.
+env:
+  CARGO_LOCKED: ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
+
 jobs:
   # ── Wait for the published core on crates.io (#500 release race) ──
   # On `release: published`, this publisher fires in parallel with publish.yml
@@ -77,7 +85,7 @@ jobs:
           set -uo pipefail
           # No [patch.crates-io] redirect: `build` applies that only on non-publish
           # events (#374), so this resolves exactly what the publish build will.
-          if cargo check --quiet 2>/tmp/core-check.log; then
+          if cargo check --locked --quiet 2>/tmp/core-check.log; then
             echo "The published core builds this glue."
             exit 0
           fi
@@ -162,7 +170,7 @@ jobs:
       - name: Build the JNI native library
         shell: bash
         working-directory: bindings/java/rust
-        run: cargo build --release --target ${{ matrix.settings.target }}
+        run: cargo build --release ${CARGO_LOCKED:+--locked} --target ${{ matrix.settings.target }}
 
       - name: Collect the built library
         shell: bash

@@ -10,9 +10,8 @@ and Rust 1.85 while this crate's MSRV was 1.81 (the closed attempt, #509). Since
 MSRV is 1.88, so the hold's reason is gone, and an `ignore` left behind would hide every
 later release too.
 
-`Cargo.lock` is not committed (this is a library crate), so the requirement in
-`Cargo.toml` is what CI resolves from; the lockfile check runs wherever a build has
-produced one.
+Both are checked: the requirement in `Cargo.toml`, which a downstream build resolves
+from, and the committed `Cargo.lock`, which this repository builds and releases from.
 """
 
 from __future__ import annotations
@@ -53,7 +52,7 @@ def _declared(name: str) -> str:
 def _locked() -> dict[str, list[str]]:
     lock_path = ROOT / "Cargo.lock"
     if not lock_path.exists():
-        pytest.skip("no Cargo.lock: it is not committed, and nothing has been built here")
+        pytest.skip("no Cargo.lock: this is not a source checkout")
     lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
     found: dict[str, list[str]] = {}
     for package in lock.get("package", []):

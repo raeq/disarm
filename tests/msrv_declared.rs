@@ -43,12 +43,10 @@ fn parts(version: &str) -> (u32, u32, u32) {
 /// host's.
 fn metadata() -> Option<String> {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        // No `--locked`: `Cargo.lock` is gitignored here (this is a library), and
-        // `Cargo.toml`'s packaging `include` excludes it too, so `--locked` fails on a
-        // fresh checkout and in the packaged crate. It failed *loudly* rather than
-        // silently — `the_gate_is_actually_running` below exists for exactly that — but
-        // a gate that only works when someone has run `cargo generate-lockfile` first is
-        // not a gate. Resolving fresh reads the same graph.
+        // No `--locked`: the committed `Cargo.lock` is read either way, and a stale one
+        // is `scripts/check_lockfiles.py`'s failure to report, not this gate's. Failing
+        // here would stop the MSRV check from running at all, the failure mode
+        // `the_gate_is_actually_running` below exists to catch.
         .args(["metadata", "--format-version", "1"])
         .output()
         .ok()?;

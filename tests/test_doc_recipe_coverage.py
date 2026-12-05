@@ -68,10 +68,10 @@ def _has_python_block(text: str) -> bool:
     return False
 
 
-#: Dated records rather than instructions — the same set the docs-vs-release gate
-#: skips, and for the same reason. ``changelog`` is the archive of old release
-#: sections, moved verbatim out of ``CHANGELOG.md``.
-EXCLUDED_DIRS = frozenset({"reviews", "plans", "changelog", "__pycache__"})
+#: Not instructions — the same set the docs-vs-release gate skips, and for the same
+#: reason. ``plans`` is gitignored local working notes; ``changelog`` is the archive
+#: of old release sections, moved verbatim out of ``CHANGELOG.md``.
+EXCLUDED_DIRS = frozenset({"plans", "changelog", "__pycache__"})
 
 
 def _list(name: str) -> list[str]:

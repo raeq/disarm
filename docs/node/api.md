@@ -610,7 +610,7 @@ getPipeline('search_index').process('Москва') // => 'moskva'
 
 Every text entry point sanitizes malformed input at the boundary with a uniform,
 defined contract (shared with the Python and Ruby bindings) — see the
-[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary-469). A JS string with
+[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary). A JS string with
 broken UTF-16 (lone surrogates) is interpreted as **WTF-8 → UTF-8**: a well-formed
 high+low pair recombines into its astral scalar, and each genuinely lone surrogate code
 unit becomes exactly one `U+FFFD`. No call throws an encoding error on this input, and the

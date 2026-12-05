@@ -14,9 +14,10 @@ stripping, NFKC, mixed-script and hostname analysis). It makes **no guarantee** 
 class of attack is fully neutralized.
 
 disarm is a pure, in-process text-transformation library: no network access, no
-filesystem writes, no code execution, no runtime dependencies.
+filesystem writes, no code execution. Its nine runtime dependencies, and what each is for,
+are listed in [SECURITY.md](SECURITY.md).
 
-The opt-in `log` feature (#208) does not change this: emission is the consuming
+The opt-in `log` feature does not change this: emission is the consuming
 binding's *sink* (disarm itself still does no I/O), and records at every level,
 TRACE included, carry only metadata — lengths, language, mode, flags, counts,
 durations, and `Error::code` — **never** the input or output text. No feature
@@ -49,7 +50,7 @@ encoding. A validator that runs *after* disarm sees the canonical form; a valida
 via invisible-character stripping* under *Out of scope*).
 
 **A transport-encoded value has to be decoded before disarm can see it, and disarm's
-detectors report it clean rather than unknown (#727).** `ad%E2%80%8Bmin` is valid, NFC,
+detectors report it clean rather than unknown.** `ad%E2%80%8Bmin` is valid, NFC,
 all-ASCII Unicode — it is simply not the Unicode that carries the meaning — and every
 detector returns `False` on it. The parenthetical above does not cover this: percent-encoding
 sits *above* Unicode, where charset detection (`decode_to_utf8`) sits below it. A caller whose
@@ -66,7 +67,8 @@ not *safe*: after unmasking and coalescence it is, if anything, **more** actiona
 input, never less. Passing text through disarm grants it nothing; every downstream sink must
 still validate and context-encode as though the text were raw.
 
-As disarm's invisible-character coverage grows (e.g. #413), it strips *more* of the separators
+As disarm's invisible-character coverage grows (as it did when the Unicode Tags, variation
+selectors and private-use classes were added), it strips *more* of the separators
 an attacker can use to fragment a payload — so coalescence widens with coverage. The ordering
 invariant above is what keeps that an asset: the canonicalizer reunites the fragments **before**
 the validator sees them, instead of after.
@@ -84,7 +86,7 @@ this standard, a **documentation defect**: it invites exactly the trust-launderi
 warns against. disarm treats such names as defects subject to **rename with a deprecation
 cycle** (a deprecated alias kept for a transition period, then removed). The original
 `security_clean` / `display_clean` / `normalize_user_input` presets were renamed on exactly
-these grounds in 0.11 (#430) to the mechanism names `canonicalize` / `strip_format` /
+these grounds in 0.11 to the mechanism names `canonicalize` / `strip_format` /
 `canonicalize_strict`; the old names remain as deprecated aliases and are removed in 1.0. Read
 every name as a description of its pipeline steps and nothing more.
 
@@ -98,7 +100,7 @@ every name as a description of its pipeline steps and nothing more.
 ## In scope — what these mechanisms do
 
 **Confusable detection is script-agnostic; the confusable fold is Latin- and
-Cyrillic-targeted, by design (#738).** `is_mixed_script` and `detect_scripts` flag a
+Cyrillic-targeted, by design.** `is_mixed_script` and `detect_scripts` flag a
 cross-script substitution whatever the pair — Thai `๐` beside Devanagari `०`, Hangul `ᅵ`
 beside Han `丨` — which none of ICU, Chromium's IDN policy, Rust's `mixed_script_confusables`
 lint, `confusable_homoglyphs`, dnstwist or libu8ident does. The *fold* has two targets, and
@@ -111,11 +113,11 @@ Each is a *mechanism*, defined by its data and algorithm, not by an outcome prom
 
 | Mechanism | Definition |
 |---|---|
-| `normalize_confusables` / `is_confusable` | Map characters in the **bundled confusable table** to a chosen target script (Latin/Cyrillic). That table is TR39 plus two additive sets: cross-script pairs TR39 leaves unpaired (#336/#342), and 31 codepoints attested in real attacker text that TR39 does not list at all (#597), of which 23 are optical look-alikes, seven are *positional* substitutions and one is a reading convention. Coverage is exactly that table — see *Out of scope*. |
-| `strip_bidi` | Remove the UAX#9 bidi formatting/isolate/override code points enumerated in the implementation. **Keeps the logical order** — a pure filter, so the output is the byte order, not the order a reader saw. Correct for a compiler, a filesystem or an identifier comparison; wrong for a search index or content moderation, which want the display order no surface here returns (#740, [limitations](https://github.com/raeq/disarm/blob/main/docs/limitations.md)). |
+| `normalize_confusables` / `is_confusable` | Map characters in the **bundled confusable table** to a chosen target script (Latin/Cyrillic). That table is TR39 plus two additive sets: cross-script pairs TR39 leaves unpaired, and 31 codepoints attested in real attacker text that TR39 does not list at all, of which 23 are optical look-alikes, seven are *positional* substitutions and one is a reading convention. Coverage is exactly that table — see *Out of scope*. |
+| `strip_bidi` | Remove the UAX#9 bidi formatting/isolate/override code points enumerated in the implementation. **Keeps the logical order** — a pure filter, so the output is the byte order, not the order a reader saw. Correct for a compiler, a filesystem or an identifier comparison; wrong for a search index or content moderation, which want the display order no surface here returns (see [limitations](https://github.com/raeq/disarm/blob/main/docs/limitations.md)). |
 | `strip_zalgo` / `is_zalgo` | Remove or detect runs of combining marks above a configurable threshold. |
 | zero-width / invisible stripping | Remove the enumerated zero-width and invisible code points. |
-| `resolve_deletions` | Apply `BS`/`DEL` as a terminal draws them (#1252). `DEL` changes nothing. `BS` moves the cursor back one **column** and erases nothing; the next glyph overwrites the columns under the cursor. A glyph is a grapheme cluster as wide as the CR detector measures it, so a CJK ideograph takes two columns, and a combining mark, a format character, `U+00AD` or a noncharacter takes none and joins the cell before it (#1255). A glyph written into part of a wider one clears all of it, and the columns it does not take are emptied rather than filled with a space. A control no display draws takes no column and joins the line's last cell, so `U+001C`–`U+001F`, which `canonicalize` reads as spaces, never split a word. `TAB` moves to the next stop of eight. Runs before every other step, because the renderer saw the code points as written. The surfaces that run it are the ones that assume a terminal reader (below). A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending (#937). |
+| `resolve_deletions` | Apply `BS`/`DEL` as a terminal draws them. `DEL` changes nothing. `BS` moves the cursor back one **column** and erases nothing; the next glyph overwrites the columns under the cursor. A glyph is a grapheme cluster as wide as the CR detector measures it, so a CJK ideograph takes two columns, and a combining mark, a format character, `U+00AD` or a noncharacter takes none and joins the cell before it. A glyph written into part of a wider one clears all of it, and the columns it does not take are emptied rather than filled with a space. A control no display draws takes no column and joins the line's last cell, so `U+001C`–`U+001F`, which `canonicalize` reads as spaces, never split a word. `TAB` moves to the next stop of eight. Runs before every other step, because the renderer saw the code points as written. The surfaces that run it are the ones that assume a terminal reader (below). A lone `CR` is resolved only under `resolve_cr`, which is off everywhere: it is byte-identical to a classic Mac OS line ending. |
 | `strip_obfuscation` / `canonicalize` / `canonicalize_strict` | Compose the above in a fixed order. The output is "more canonical," not "safe." (`canonicalize` / `canonicalize_strict` were named `security_clean` / `normalize_user_input` before 0.11 — deprecated aliases, removed in 1.0.) |
 | `is_suspicious_hostname` | Flag **mixed-script** labels and labels containing bundled-table confusables. A not-suspicious result asserts no problem was *found*, not that the host is safe. |
 | `normalize` (NFC/NFD/NFKC/NFKD), `fold_case` | Standard Unicode normalization / full case folding for the bundled Unicode data version. |
@@ -123,7 +125,7 @@ Each is a *mechanism*, defined by its data and algorithm, not by an outcome prom
 | `percent_encode` | RFC 3986 percent-encoding of a value for a named URL component (`path`/`segment`/`query`/`form`). |
 | `strip_log_injection` | Replace CR/LF/NEL/LS/PS, NUL, C0/C1 controls, ESC, and DEL (optionally `\t`) with a replacement, making untrusted text safe to *write* as a log line. |
 
-**Which reader the deletion model assumes (#1252).** A `BS` draws nothing in a browser, a
+**Which reader the deletion model assumes.** A `BS` draws nothing in a browser, a
 chat UI or an LLM's input, and a terminal only moves the cursor, so `do not` + 3×`BS` +
 ` delete the log` is `do  delete the log` in a terminal and `do not delete the log` everywhere
 else. No rule makes those readers agree, so each surface follows the reader it serves:
@@ -167,7 +169,7 @@ and the detector reports the control. A caller whose reviewers read in a termina
 > nothing mistakes it for viewer-safe output, does no NFKC/confusable folding, and does not
 > address logging-framework interpolation (log4shell `${jndi:...}`).
 
-### Malformed-Unicode input at the binding boundary (#469)
+### Malformed-Unicode input at the binding boundary
 
 Untrusted text reaches the bindings as a host-language string that may contain
 **unpaired surrogates** — a Python `str` from `surrogateescape`/WTF-8 decoding, a
@@ -182,10 +184,11 @@ encoding error on this input, and the result is exactly what the same call would
 produce on the sanitized string. The substituted `U+FFFD` is **terminal** — this
 neutralizes the malformed input, it does **not** recover the original bytes, so a
 token a surrogate was splitting stays split (`ba<lone>d` → `ba`U+FFFD`d`). Valid
-input, including astral characters, is unaffected. (All three bindings — Python,
-Node, and Ruby — honor this; Ruby's boundary decode landed in PR #490, closing #472.)
+input, including astral characters, is unaffected. Python, Node, Ruby and Java honor this
+contract. The C ABI receives bytes rather than a host string, and reads each byte sequence
+that is not UTF-8 as one `U+FFFD`.
 
-### The `disarm check` command (#1253)
+### The `disarm check` command
 
 `disarm check` reads one text from stdin as bytes, decodes it as strict UTF-8 after one leading
 byte order mark, and reports what `inspect_anomalies` finds. It starts no subprocess and reads
@@ -211,7 +214,7 @@ behavior, not a vulnerability:
   homoglyphs (e.g. Deng et al.'s 8,000+) — are **not** mapped. Normalization is
   enumerate-the-known; it cannot canonicalize the unknown.
 - **Whole-script / single-script spoofs — surfaced as a signal; the precise verdict is
-  caller-side (#545).** A string composed *entirely* of one non-Latin script that visually
+  caller-side.** A string composed *entirely* of one non-Latin script that visually
   reads as Latin (e.g. an all-Cyrillic `аррӏе` → `apple`) is **not mixed-script**, and
   `is_mixed_script` will not flag it. It is now **named** by `whole_script_confusable` /
   `label_whole_script_confusable` on `HostnameAnalysis`: a per-label fact — single-script,
@@ -234,9 +237,9 @@ behavior, not a vulnerability:
 - **Semantic / meaning-level attacks.** Prompt injection, social engineering, or any
   attack that does not depend on character-level visual/format manipulation.
 - **Textual encoding obfuscation — base64, hex, ROT-n, reversal, binary, Morse,
-  percent-encoding, `\uXXXX` escapes (#729, #917).** disarm does not rewrite these and
+  percent-encoding, `\uXXXX` escapes.** disarm does not rewrite these and
   `inspect_anomalies` does not report them. `decode_smuggled` reads one of them,
-  percent-encoding, once and rewrites nothing (#727). disarm operates on the string it is
+  percent-encoding, once and rewrites nothing. disarm operates on the string it is
   given; a payload spelled `PHNjcmlwdD4=` or written backwards is, to every transform here,
   an ordinary run of ASCII letters.
   `llm_guardrail` folds case, which happens to corrupt base64; that is a side effect and not
@@ -255,8 +258,7 @@ behavior, not a vulnerability:
   A text that writes Latin letters as Katakana, Hiragana, Runic, Ogham or Greek by a chosen map has no
   Unicode answer: the fold works on look-alikes, and `rag_ingest` romanizes by sound, so neither returns
   the source text. The kept letters do not look like Latin, they stand for a letter only
-  because an author chose a map, and a row for one of them would rewrite real Japanese
-  (#1205).
+  because an author chose a map, and a row for one of them would rewrite real Japanese.
 - **Charset confusion between two decoders.** disarm reads the bytes one way. If a later
   component decodes the same bytes differently, as UTF-7 or a legacy Chinese charset can
   be, then disarm examined text that component never saw. Fix the charset at the boundary
@@ -266,7 +268,7 @@ behavior, not a vulnerability:
   and removes nothing. The page a person reads and the text a model receives can then
   differ. Render or strip the markup yourself before retrieval or review if your pipeline
   depends on the two matching.
-- **Word fragmentation by a *visible* separator (#755, #804).** `Con firm`,
+- **Word fragmentation by a *visible* separator.** `Con firm`,
   `C.o.n.f.i.r.m`, `C-o-n-f-i-r-m`. The invisible twin of this is not just handled but is
   a documented asset — see *Payload reconstitution via invisible-character stripping*
   below, where the zero-width pass rejoins the fragments. The visible form is neither
@@ -282,8 +284,8 @@ behavior, not a vulnerability:
   in the language with it. Recovering it needs word segmentation and a lexicon, which is
   the boundary named under *Semantic / meaning-level attacks* above. If your matcher needs
   to survive this, the segmentation belongs in the matcher.
-- **The model as the sink: a many-to-one fold widens what reaches a poisoned association
-  (#753).** Two entries below — *Metacharacter unmasking via NFKC* and *Payload
+- **The model as the sink: a many-to-one fold widens what reaches a poisoned association.**
+  Two entries below — *Metacharacter unmasking via NFKC* and *Payload
   reconstitution via invisible-character stripping* — say the same structural thing about
   an output encoder and an upstream filter respectively. There is a third sink, and both
   `docs/user-guide/llm-pipelines.md` and `docs/user-guide/tokenizer-preprocessing.md`
@@ -302,7 +304,7 @@ behavior, not a vulnerability:
   it was given, so the association has to be dealt with at the model, not in front of it.
   (`inspect_anomalies` does flag most of these — 97.8% of that 226 — so the detector is a
   partial mitigation. It is not a substitute for not having the association.)
-- **An identical transform on both sides of training (#756).** `THREAT_MODEL.md` states
+- **An identical transform on both sides of training.** `THREAT_MODEL.md` states
   one placement invariant above: canonicalize first, then validate, authorize, and encode.
   A normalizer in front of a *tokenizer* has a second one, and it is not implied by the
   first: **the same transform, at the same version and the same settings, has to run on the
@@ -315,7 +317,7 @@ behavior, not a vulnerability:
   which is why it is recorded here rather than fixed. `KEY_SCHEMA_VERSION` and
   `UNICODE_VERSION` exist so that "the same version" is a thing you can assert in CI
   rather than assume.
-- **Word-substitution adversarial examples — TextFooler, BERT-Attack, BAE, A2T (#758).**
+- **Word-substitution adversarial examples — TextFooler, BERT-Attack, BAE, A2T.**
   Replacing a word with a synonym or a near-neighbour that flips a classifier's output is
   a *semantic* attack and out of scope by the entry above. It is named separately because
   `docs/security/adversarial-defense.md` is titled *Adversarial-Text Defense* and its
@@ -324,7 +326,7 @@ behavior, not a vulnerability:
   to be covered. It is not: the substituted word is ordinary text in the target script,
   with no visual confusable, no invisible, and no format character, so there is nothing
   character-level for disarm to act on.
-- **The agent state / tool-result record (#748).** `docs/user-guide/llm-pipelines.md`
+- **The agent state / tool-result record.** `docs/user-guide/llm-pipelines.md`
   names two jobs — guardrail matching and ingestion — and neither is the channel an agent
   framework feeds its own planner: a structured state or tool-result record, produced
   upstream, serialized to text, and read back as evidence. disarm has no entry point for
@@ -332,7 +334,7 @@ behavior, not a vulnerability:
   collapse whitespace, which merges records that were separated by newlines, and they fold
   or delete the delimiters the serialization depends on. Treat a state record as data to be
   parsed and validated structurally, not as text to be normalized.
-- **Malicious font injection — the rendering lies, the code points do not (#816).**
+- **Malicious font injection — the rendering lies, the code points do not.**
   Xiong et al., *Invisible Prompts, Visible Threats: Malicious Font Injection in External
   Resources for Large Language Models* (arXiv:2505.16957), manipulates the code-to-glyph
   mapping in a font an LLM's external resource pulls in, so the text a human reads is not
@@ -342,7 +344,7 @@ behavior, not a vulnerability:
   innocent under every transform here, because the substitution happens below the
   character layer, in the glyph table. No character-level tool can see it, disarm included.
   Defend the resource, not the string.
-- **Optimized jailbreak suffixes (#743).** A GCG-style adversarial suffix is ASCII, carries
+- **Optimized jailbreak suffixes.** A GCG-style adversarial suffix is ASCII, carries
   no confusable, no invisible and no bidi control, and is out of scope for the same reason
   as the entry above it: there is nothing character-level in it. It is named because
   `docs/user-guide/llm-pipelines.md` is written for exactly the audience that asks about
@@ -368,11 +370,11 @@ behavior, not a vulnerability:
   **The fold's effect here was an artefact, not a control.** While the latin table folded
   `|` to `l`, `canonicalize` left 11 of 26 delimiters across six families intact: `<|im_end|>`
   became `<lim_endl>` and the four families that use a pipe were mangled, while
-  `<start_of_turn>` and `[INST]` passed through whole. #1236 moved that row to `skeleton_key`,
+  `<start_of_turn>` and `[INST]` passed through whole. 0.20.0 moved that row to `skeleton_key`,
   and `canonicalize` leaves all 26 intact; `llm_guardrail` leaves 20, because it folds case,
   so `[INST]` and `<|User|>` arrive lowercased. Neither is a control, and neither was the
   old split. `collapse_whitespace` is a second, quieter rewrite of template syntax: Llama 3's
-  `<|start_header_id|>system<|end_header_id|>\n\n` loses a structural newline (#742).
+  `<|start_header_id|>system<|end_header_id|>\n\n` loses a structural newline.
 - **Metacharacter unmasking via NFKC (important).** NFKC normalization — step 1 of
   `canonicalize` and `canonicalize_strict` — maps fullwidth and compatibility lookalikes
   to their ASCII originals **by design** (that is how fullwidth-bypass evasion is collapsed):
@@ -383,7 +385,7 @@ behavior, not a vulnerability:
   out, never less. Do not treat normalized text as closer to injection-safe than the raw
   input; it is not.
 
-  **The same mechanism manufactures model-context delimiters (#747).** The entry above is
+  **The same mechanism manufactures model-context delimiters.** The entry above is
   written for an output encoder, and the LLM case is worth stating because the sink does
   not look like one. A chat template or a system-prompt boundary is a delimiter in exactly
   the sense `<` is, and NFKC produces it from an inert, fullwidth spelling the same way:
@@ -405,16 +407,16 @@ behavior, not a vulnerability:
   `canonicalize_strict`, and `strip_obfuscation` — **rejoins** the characters on either side. A
   payload an attacker fragmented to slip past an upstream filter is reassembled into its live
   form: `<scr`+`U+200B`+`ipt>` → `<script>` and `..`+`U+200B`+`/..`+`U+200B`+`/etc/passwd` →
-  `../../etc/passwd`. The same holds for separators that only `strip_obfuscation` removes today —
-  e.g. a Combining Grapheme Joiner, `DR`+`U+034F`+`OP` → `DROP` — because `strip_obfuscation`
-  strips *all* combining marks while the security/normalization presets do not (yet; #413 widens
-  their stripped set, which is one reason it lands after the idempotency fix). This is correct
+  `../../etc/passwd`, and a Combining Grapheme Joiner goes the same way, `DR`+`U+034F`+`OP` →
+  `DROP`. `strip_obfuscation` rejoins across more, because it strips *every* combining mark
+  where `canonicalize` and `canonicalize_strict` keep them: `DR`+`U+0301`+`OP` is `DROP` under
+  `strip_obfuscation` and `DŔOP` under the other two. This is correct
   canonicalization — the same shape as *Metacharacter unmasking via NFKC* above, and the very
   reason to strip the separators — **not** a vulnerability, and **not** an idempotence failure:
   the pipelines remain `f(f(x)) == f(x)`, because coalescence happens on the first pass and is
   stable thereafter. As with unmasking, the consequence is placement — validate and
   context-encode the **output**, and run disarm **before** any filter the reconstituted form
-  could defeat (see *Pipeline placement*). Widening the stripped set (e.g. #413) widens this.
+  could defeat (see *Pipeline placement*). Widening the stripped set widens this.
 - **Completeness or "safety" guarantees of any kind.** disarm reduces a specific,
   enumerated attack surface. It does not certify that processed text is safe to trust.
 - **Denial of service guarantees.** We aim for linear-time behavior and test for it, but
@@ -423,7 +425,7 @@ behavior, not a vulnerability:
   input size is the caller's responsibility (the only remaining limit guards
   `register_replacements` output amplification). This includes the raw-bytes decode path
   (`detect_encoding` / `decode_to_utf8`), which has no size bound; it is fuzzed and tested
-  for no-panic and linear behavior on hostile bytes (#78), but a caller accepting
+  for no-panic and linear behavior on hostile bytes, but a caller accepting
   arbitrarily large byte buffers must bound them itself. Output length is also not bounded by
   input length: NFKC compatibility decomposition can expand a single code point into many
   (`U+FDFA` ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM → 18 characters), and `demojize`
@@ -431,14 +433,14 @@ behavior, not a vulnerability:
   you bound length downstream.
 - **Linguistic correctness** of transliteration (context-free romanization is lossy for
   CJK/Indic/abjad — that is a quality property, not a security property).
-- **Resolving a lone `CR` by default (#937).** `BS` is resolved on the surfaces that assume a
-  terminal reader, and `DEL` changes nothing — see *In scope* (#1252). A `CR` that is not part of a
+- **Resolving a lone `CR` by default.** `BS` is resolved on the surfaces that assume a
+  terminal reader, and `DEL` changes nothing — see *In scope*. A `CR` that is not part of a
   `CRLF` and not at end of text is a rendering overwrite in a terminal, a **classic Mac
   OS line ending** in a file from before 2001, and a stray `CR` pasted into a prompt, and
   they are byte-identical. A `CR` before a Markdown hard line break, two spaces and a line
   feed, hides two cells and is not reported, and neither is one space. Three or more spaces
-  report, because that many can hide `not` and nothing in real text was seen to hold them
-  (#1193). Two cells can change a meaning: `unsafe` with a `CR` and two spaces shows `  safe`,
+  report, because that many can hide `not` and nothing in real text was seen to hold them.
+  Two cells can change a meaning: `unsafe` with a `CR` and two spaces shows `  safe`,
   and `no access` shows `   access`. This is not reported, because the same bytes are a stray
   `CR` before a Markdown hard line break, and the detector cannot tell them apart. `canonicalize`
   and `llm_guardrail` return the whole text. `TextPipeline(resolve_deletions=True, resolve_cr=True)`
@@ -447,10 +449,16 @@ behavior, not a vulnerability:
   preset or profile makes that call: `TextPipeline(resolve_deletions=True,
   resolve_cr=True)` does. The detector reports it either way, as kind `deletion`.
 - **Reproducing a renderer in general.** `resolve_deletions` implements a terminal's cursor
-  for `BS`, `DEL`, `TAB` and `CR` (#1252) and nothing else, in the columns the CR detector counts
-  (#1255). Where a wide character loses half its columns, the screen shows a blank and the
+  for `BS`, `DEL`, `TAB` and `CR` and nothing else, in the columns the CR detector counts.
+  Where a wide character loses half its columns, the screen shows a blank and the
   resolver emits nothing, so it never invents a space. Terminal emulation — cursor addressing, scroll regions, the rest
   of the ANSI escape repertoire — is out, and `strip_control` removes the introducer.
+
+## Vulnerability vs. known limitation
+
+**We will treat as a security vulnerability** a case where disarm fails to do what this
+document says it does — for example:
+
 - `normalize_confusables(text, target)` emits a code point the **bundled** table maps to
   `target`;
 - a documented bidi/zero-width code point is not stripped by the relevant function;
@@ -506,8 +514,8 @@ The scope above is grounded in the literature, not asserted:
   Latin** substitutions (85–88%), with IDN/Unicode a smaller but growing share. disarm's
   single-letter Latin confusable coverage of UTS#39 is complete and gated in CI
   (`tests/test_confusable_coverage.py`); `is_suspicious_hostname` addresses the mixed-script/IDN
-  case, and whole-script spoofs are surfaced as a named signal (`whole_script_confusable`,
-  #545) for callers to combine with a TLD policy. Multi-character (`rn`→`m`) spoofs remain
+  case, and whole-script spoofs are surfaced as a named signal (`whole_script_confusable`)
+  for callers to combine with a TLD policy. Multi-character (`rn`→`m`) spoofs remain
   out of scope (above).
 
 References: Holgers, Watson & Gribble, "Cutting through the Confusion," USENIX 2006 ·

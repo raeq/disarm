@@ -67,9 +67,9 @@ Rust `api::slugify`, `api::try_slugify`, `api::SlugConfig`, `DisarmStr::slugify`
 | `SafeHostnameDetails.safe` | `HostnameAnalysis.suspicious` | 0.9.1 | **inverted** | none |
 | `sanitize_user_input` | `normalize_user_input` | 0.9.1 | rename only | none |
 | `web_input_sanitize` (profile) | `normalize_web_input` | 0.9.1 | rename only | none |
-| `security_clean` | `canonicalize` | 0.11.0 | rename only (old name over-promised safety) | deprecated alias |
-| `display_clean` | `strip_format` | 0.11.0 | rename only | deprecated alias |
-| `normalize_user_input` | `canonicalize_strict` | 0.11.0 | rename only | deprecated alias |
+| `security_clean` | `canonicalize` | 0.11.0 | rename only (old name over-promised safety) | deprecated alias in Rust, Python, Node (`securityClean`) and Ruby |
+| `display_clean` | `strip_format` | 0.11.0 | rename only | deprecated alias in Rust and Python |
+| `normalize_user_input` | `canonicalize_strict` | 0.11.0 | rename only | deprecated alias in Rust and Python |
 | `slugify` | none: removed | 0.21.0 | removed | none |
 | `Slugifier` | none: removed | 0.21.0 | removed | none |
 | `UniqueSlugifier` | none: removed | 0.21.0 | removed | none |

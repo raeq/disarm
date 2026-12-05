@@ -1,18 +1,24 @@
 # Exhaustive Testing & Compile-Time Assurance
 
-disarm's assurance is described using the methodology of the technical note
-*Provably Lossless Reversible Transliteration: A Formal Specification and an
-Exhaustive-Verification Methodology* ([DOI 10.5281/zenodo.20613272](https://doi.org/10.5281/zenodo.20613272)).
-Its central idea is to **separate what is proven from what is only tested**, and
-to tag every guarantee with the *strength* of assurance behind it.
+This page states what is verified about the transforms disarm ships, and how strongly
+each result holds. The build fails if any generated transliteration value is not ASCII.
+Tests enumerate every Hangul syllable, every BMP code point and every CJK Unified
+Ideograph, and check that each romanizes to ASCII; `transliterate` is also idempotent on
+each BMP code point. Seven invariants of `transliterate`, I1 to I7, are each tagged with the strength
+of the evidence behind them, and the machine-checked models under `formal/` cover
+properties that enumeration cannot reach. *What Is NOT Verified* lists the rest.
 
-!!! warning "Scope: the shipping transforms are lossy, not reversible"
-    The paper specifies a *reversible mode* (its requirements R1–R7). disarm
-    does **not** ship that mode — its transforms are **lossy by design**: ASCII
-    output (I2) and idempotence (I3) are canonicalization properties that
-    *preclude* reversibility. This page adopts the paper's verified-vs-tested
-    language to describe the **existing** testing; it makes **no** claim that
-    `transliterate` (or any shipping transform) is reversible.
+The shipping transforms are **lossy by design**. ASCII output (I2) and idempotence (I3)
+are canonicalization properties, and they rule out reversibility.
+
+!!! note "Where the vocabulary comes from"
+    The page borrows its method from the technical note *Provably Lossless Reversible
+    Transliteration: A Formal Specification and an Exhaustive-Verification Methodology*
+    ([DOI 10.5281/zenodo.20613272](https://doi.org/10.5281/zenodo.20613272)): **separate
+    what is proven from what is only tested**, and tag every guarantee with the
+    *strength* of assurance behind it. The paper also specifies a *reversible mode*
+    (its requirements R1–R7). disarm does **not** ship that mode, and this page makes
+    **no** claim that `transliterate`, or any shipping transform, is reversible.
 
 ---
 

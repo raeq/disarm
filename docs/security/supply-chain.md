@@ -141,7 +141,7 @@ The `npm` environment is new with this change; GitHub creates it, without rules,
 first run that references it.
 
 Then protect the tags themselves: a **tag ruleset** targeting `v*` that restricts
-creation, update and deletion to the maintainers, so a deployment rule on `v*` means
+creation, update and deletion to the maintainer, so a deployment rule on `v*` means
 something.
 
 ### 2. Move the long-lived secrets into their Environments

@@ -1,7 +1,7 @@
 # Releasing disarm
 
 This document is the authoritative policy for **how disarm is versioned** and **what
-we do when a release turns out to be bad**. It is written for maintainers, but it is
+we do when a release turns out to be bad**. It is written for the maintainer, but it is
 public on purpose: downstream users should be able to predict exactly what a version
 number means and what happens if a release has to be pulled.
 
@@ -64,11 +64,13 @@ a release — "milestone" is just the planning-side name for the same thing.
 
 ### Across languages — lockstep minors, independent patches
 
-disarm ships **one core to many ecosystems** (the `disarm` crate on crates.io, the
-`disarm` wheel on PyPI, the `disarm` gem on RubyGems, and — as bindings land — npm and
-others). Unlike projects that hide the core as a private engine, disarm's Rust core is
-itself a first-class, user-facing library, so the version number must mean something in
-every ecosystem at once. Two rules keep that honest without forcing wasteful releases:
+disarm ships **one core to many ecosystems**: the `disarm` crate on crates.io, the
+`disarm` wheel on PyPI, the `disarm` package on npm, the `disarm` gem on RubyGems, and
+`dev.disarm:disarm` and `dev.disarm:disarm-kotlin` on Maven Central. The C ABI is built
+from source in `bindings/cabi` and is not published to a registry. Unlike projects that
+hide the core as a private engine, disarm's Rust core is itself a first-class,
+user-facing library, so the version number must mean something in every ecosystem at
+once. Two rules keep that honest without forcing wasteful releases:
 
 1. **Minor / feature releases are lockstep.** A new capability — a new transform, or a
    whole new language binding — bumps the **same minor across every registry**. The
@@ -136,10 +138,18 @@ towncrier build --version 0.17.0 --yes     # write it
 ```
 
 The write is an **insertion directly below `<!-- towncrier release notes start -->`**,
-above the previous release: nothing already in the file changes, and
-`git diff --stat CHANGELOG.md` should show insertions only. It also deletes the fragments
-it consumed, which is the change that closes the cycle — leave them in and the next
-release repeats them.
+above the previous release: nothing already in the file changes. It also deletes the
+fragments it consumed, which is the change that closes the cycle — leave them in and the
+next release repeats them.
+
+**`CHANGELOG.md` keeps one minor series: the one being released.** Every older series
+moves to its own page, `docs/changelog/<minor>.md`, as 0.1 to 0.14 already have. Move
+them in the release pull request, beside the assembly, because CI accepts an edit to
+`CHANGELOG.md` only alongside consumed fragments. Copy each section verbatim under the
+two-line header the existing archive pages carry, add the page to the `mkdocs.yml` nav
+and to the table in `docs/changelog/index.md`, and correct the sentence on that page that
+says where the main changelog starts. `git diff --stat CHANGELOG.md` then shows the new
+section's insertions and the moved sections' deletions, and nothing else.
 
 Do this **before** the version bump below, in the same pull request. Two reasons: the
 assembled section is what the version number is chosen against (a fragment under *Added*

@@ -7,8 +7,8 @@ base it sits on (#749). So the batch path deleted the negation overlay the singl
 keeps, and inverted 45 mathematical relations: `∄` came back as `∃`, `∉` as `∈`, `≠` as
 `=`. A relation and its negation are not the same character with an accent on it.
 
-`tests/test_batch_consistency.py` found it, but it is Hypothesis-marked and therefore
-excluded from CI, so it failed only in developer worktrees and only when the shrinker
+`tests/test_batch_consistency.py` found it, but it is Hypothesis-marked, and that tier
+then ran in no CI job, so it failed only in developer worktrees and only when the shrinker
 happened to reach one of those 45 code points. This file is the deterministic half: the
 negation set enumerated rather than searched for, so the gate fires on every run.
 

@@ -34,6 +34,25 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "user-guide" / "confusables.md"
 UPSTREAM = ROOT / "data" / "confusables.txt"
 
+#: The UCD range the page's RTL and per-script figures hold for. They read names and
+#: bidi classes through the host's `unicodedata`, and the residue holds code points newer
+#: than some hosts' tables. Measured 2026-12-05: CPython 3.12 (UCD 15.0.0) to 3.14
+#: (16.0.0) agree with the page; 3.11 (14.0.0) cannot name one CJK code point, and 3.15
+#: (17.0.0) names two more CJK and three more strong-RTL ones.
+MEASURED_ON = ("15.0.0", "16.0.0")
+
+
+def _skip_unless_measured_here() -> None:
+    def version(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in text.split("."))
+
+    host = unicodedata.unidata_version
+    if not version(MEASURED_ON[0]) <= version(host) <= version(MEASURED_ON[1]):
+        pytest.skip(
+            f"the page's figure reads the host's unicodedata and holds for UCD "
+            f"{MEASURED_ON[0]} to {MEASURED_ON[1]}; this Python ships {host}"
+        )
+
 
 def _table_after(header: str) -> list[str]:
     """The rows of the first Markdown table whose header line matches `header`.
@@ -97,6 +116,7 @@ def test_the_latin_residue_count_is_right() -> None:
 
 def test_the_rtl_share_is_right() -> None:
     """948 of the residue being strong-RTL is what makes this worth a section."""
+    _skip_unless_measured_here()
     residue = disarm.unmapped_confusables(target_script="latin")
     rtl = sum(1 for char in residue if unicodedata.bidirectional(char) in {"R", "AL"})
     assert _documented("strong-RTL") == rtl
@@ -132,6 +152,7 @@ def test_the_per_script_breakdown_is_right() -> None:
     the magnitudes — "CJK 1,158 against Kangxi 212" is the shape of the residue, and an
     ordering-only table does not carry it.
     """
+    _skip_unless_measured_here()
     scripts = _residue_by_script()
     for label, prefixes in SCRIPT_LABELS.items():
         actual = sum(scripts[prefix] for prefix in prefixes)

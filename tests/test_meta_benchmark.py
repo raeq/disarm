@@ -3050,6 +3050,8 @@ def test_the_cursor_model_matches_the_core_after_a_return():
     assert r("ab\x08\x08\u200b\x08") == "\u200bab"
 
 
+# `serial`: a wall-clock ratio (tests/test_serial_tier.py).
+@pytest.mark.serial
 def test_the_oracle_stays_linear_in_carriage_returns():
     """Review on #1262: the CR test sliced the rest of the text to find the next
     character that is not a DEL, a copy per CR. Four times the CRs then cost about

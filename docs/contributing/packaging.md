@@ -120,11 +120,15 @@ holds the three together.
 ### markers
 
 Opt-in since #658: the marker described itself as deselectable and nothing
-deselected it, so it had no effect. Both things it covers are gated
-elsewhere — `test_cabi_header_drift` mirrors the `cabi` CI job and costs a
-cold cargo build (~25s) on the first run after a Rust change, and
+deselected it, so it had no effect. It covers three things, each gated
+elsewhere. `test_cabi_header_drift` mirrors the `cabi` CI job and costs a
+cold cargo build (~25s) on the first run after a Rust change.
 `test_performance_claims`' ratio floors need the pinned comparators from
-the `bench` extra and skip without them. Run with `pytest -m slow`.
+the `bench` extra and skip without them. `test_wasm_table_coupling` builds
+one `wasm32-unknown-unknown` module per surface and skips without that
+target; the `wasm-size` CI job installs it and sets `DISARM_REQUIRE_WASM`,
+so there a missing target fails instead (#1287). It ran in no job before
+that. Run with `pytest -m slow`.
 
 ## `[tool.towncrier]`
 

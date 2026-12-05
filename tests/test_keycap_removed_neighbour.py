@@ -14,13 +14,10 @@ Each row places one such character in one position, in two adjacent keycaps, sin
 keycap alone does not report. A cleaner must not add a kind the input did not report, and a
 key must equal the key of the same text without the character.
 
-Three cases are not this defect, and the lists below hold none of them. `BS` and `DEL`
-resolve as a terminal draws them (#1252), so a `BS` erases the base itself. `strip_format`
-keeps `U+FE0E` directly after `1`, so `1` `U+FE0E` `U+FE0F` `U+20E3` becomes `1` `U+FE0E`
-`U+20E3`, which renders the same (the first selector wins) but which the detector flags,
-because its keycap exemption reads only `U+FE0F`. And `sort_key` alone removes 449 code
-points in its own transliteration step (Cyrillic hard and soft signs, Hebrew accents), which
-runs after the invisibles step, so they still hide a base there.
+`BS` and `DEL` are not this defect, and the lists below hold neither: they resolve as a
+terminal draws them (#1252), so a `BS` erases the base itself. The text-style keycap and a
+later step's folds and removals were #1280-#1282, and `tests/test_keycap_later_steps.py`
+covers them.
 
 Characters are spelled with `chr`, so this file holds no invisible character of its own.
 """
@@ -137,4 +134,5 @@ def test_a_kept_character_still_separates_them() -> None:
     assert disarm.canonicalize("1a" + FE0F + KEYCAP) == "1a" + KEYCAP
     assert disarm.canonicalize("1" + FE0F + "a" + KEYCAP) == "1a" + KEYCAP
     assert disarm.canonicalize("x" + chr(0) + FE0F + KEYCAP) == "x" + KEYCAP
-    assert disarm.canonicalize("1" + chr(0) + FE0E + KEYCAP) == "1" + KEYCAP
+    # `U+FE0E` starts the pair too since #1282: the same keycap in a text font.
+    assert disarm.canonicalize("1" + chr(0) + FE0E + KEYCAP) == "1"

@@ -370,10 +370,19 @@ Returns a fresh `TextPipeline` configured for the named profile. Raises `DisarmE
 every other mark, which `strip_zalgo=0` and `strip_accents=True` do not. Three stay, directly after
 a base where they mean something: `U+FE0E` and `U+FE0F` after a base Unicode registers them for,
 and a Mongolian free variation selector after a Mongolian letter. An ideographic selector goes even
-after an ideograph, registered or not, since naming this step gives up the variant. `strip_plane14`
+after an ideograph, registered or not, since naming this step gives up the variant. The base is the
+last character the pipeline keeps: what `strip_bidi`, `strip_plane14`, `strip_control`,
+`strip_zero_width` or `strip_pua` removes later in the same pipeline does not hide it, so with
+`strip_control=True` the text `#` NUL `U+FE0F` becomes `#` `U+FE0F` (#1279). `strip_plane14`
 owns the TAG block, so this step leaves it. With `normalize` set, the pipeline normalizes again
 after this step, because removing a joiner from before a mark leaves text that is not in normal
 form.
+
+`demojize` reads a keycap the same way. `strip_control`, `strip_zero_width` and `strip_pua` run
+after it, so a character one of them removes between a digit, `#` or `*` and its `U+20E3` does not
+hide the keycap: with `strip_control=True`, `1` NUL `U+FE0F` `U+20E3` becomes `keycap: 1`, where it
+was `1` and a bare `U+20E3` (#1286). With a replacement string, the keycap is replaced. A combining
+mark on the digit is visible text, so `strip_accents`, which also runs later, does not count.
 
 A profile runs its steps again until the output stops changing (bounded), so calling it on
 its own output returns that output. One pass was not always enough (Findings 3 and 4 of the

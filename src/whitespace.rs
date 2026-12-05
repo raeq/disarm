@@ -119,10 +119,19 @@ pub(crate) fn strip_control_chars_into(text: &str, out: &mut String) {
     // The filter's `size_hint` lower bound is 0, so `extend` cannot pre-size the
     // buffer; reserve up front (review M-P5). A mandatory stage in every key path.
     out.reserve(text.len());
-    out.extend(
-        text.chars()
-            .filter(|&ch| !ch.is_control() || is_fold_whitespace(ch)),
-    );
+    out.extend(text.chars().filter(|&ch| !is_stripped_control(ch)));
+}
+
+/// The controls [`strip_control_chars`] removes: every `Cc` code point that is not in
+/// [`is_fold_whitespace`].
+///
+/// Named so that what reasons about this step's output reads the step's own predicate: the
+/// presets' fast-path guard, the anomaly detector's `control` rule, and the selector rules
+/// in `invisibles`, which treat a control a later step removes as already gone (#1273,
+/// #1279).
+#[inline]
+pub(crate) fn is_stripped_control(ch: char) -> bool {
+    ch.is_control() && !is_fold_whitespace(ch)
 }
 
 /// Strip zero-width and invisible characters from text.

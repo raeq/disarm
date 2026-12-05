@@ -15,7 +15,7 @@ mod steps;
 mod text;
 mod verify;
 
-pub(crate) use bidi::{strip_bidi, strip_bidi_into};
+pub(crate) use bidi::{is_bidi_or_format, strip_bidi, strip_bidi_into};
 pub(crate) use keys::{
     catalog_key, catalog_key_with, search_key, search_key_with, skeleton_key, sort_key,
     sort_key_with,
@@ -32,7 +32,32 @@ pub(crate) use verify::is_canonical;
 const COMPARISON_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: true,
     keep_presentation_vs: false,
+    later: 0,
+    later_lang: false,
 };
+
+/// The comparison policy for a preset whose later steps fold a character into a keycap base
+/// or remove one beside a keycap: its bit in `tables::keycap_later_steps` (#1280, #1281).
+/// `search_key`, `catalog_key` and `strip_obfuscation` keep `COMPARISON_STRIP`: their later
+/// steps take the `U+20E3` too, so no keycap they output depends on it.
+const fn comparison_with_later(later: u32) -> invisibles::StripPolicy {
+    invisibles::StripPolicy {
+        later,
+        ..COMPARISON_STRIP
+    }
+}
+const CANONICALIZE_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE);
+const CANONICALIZE_STRICT_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_CANONICALIZE_STRICT);
+/// `sort_key` transliterates under the caller's `lang` after the step, so its rule reads the
+/// language's answer where it differs from the table's (#1285).
+const SORT_KEY_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
+    later_lang: true,
+    ..comparison_with_later(invisibles::LATER_SORT_KEY)
+};
+const SKELETON_KEY_STRIP: invisibles::StripPolicy =
+    comparison_with_later(invisibles::LATER_SKELETON_KEY);
 
 /// #413 strip policy for the rendering preset (`strip_format`): preserve the
 /// Private Use Area (icon fonts) and keep the VS15/VS16 presentation selectors
@@ -40,6 +65,8 @@ const COMPARISON_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
 const RENDERING_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: false,
     keep_presentation_vs: true,
+    later: 0,
+    later_lang: false,
 };
 
 /// Safety bound on the confusables fixed-point loop (#434). A single

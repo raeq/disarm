@@ -12,12 +12,14 @@ reach it is categorical, and it is what actually regressed. So the sizes are rec
 generous ceilings and the table presence is asserted exactly.
 
 Marked `slow`: each surface is a full `--release` wasm build. Run with `-m slow`, or
-directly via `python scripts/wasm_size_probe.py`.
+directly via `python scripts/wasm_size_probe.py`. CI's `wasm-size` job runs it with
+`DISARM_REQUIRE_WASM` set, so a missing target fails there rather than skipping (#1287).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -39,7 +41,10 @@ ROOT = Path(__file__).resolve().parent.parent
 #: 61,037 for the fixed points of #1029, and to 77,843 for the variation sequences of #1135.
 #: `canonicalize` went from 224,377 to 288,897 with the performance work of #1064 to #1067, and
 #: to 349,207 when #1071 finished a fold span by span. This test had stopped running by then:
-#: CI has no wasm target, and the default selection leaves out `slow`.
+#: CI had no wasm target, and the default selection leaves out `slow`. It stayed unrun until
+#: #1287 found `strip_obfuscation` at 400,946 over 400,000: #1284's keycap table rode in every
+#: surface with the invisibles step. That table is now linked only where a preset reads it, and
+#: the `wasm-size` job in `ci.yml` runs this test.
 EXPECTED = {
     "strip_format": (False, False, 100_000),
     # #1209 made this 439,293 to 557,349 bytes, on purpose: the overlay rule reads the canonical
@@ -77,18 +82,21 @@ def wasm_target_installed() -> bool:
     return "wasm32-unknown-unknown" in out
 
 
-requires_wasm = pytest.mark.skipif(
-    not wasm_target_installed(), reason="wasm32-unknown-unknown target not installed"
-)
+#: Set in CI's `wasm-size` job: a missing target fails rather than skips, so the job cannot
+#: pass without measuring anything (#1287).
+REQUIRE_WASM = "DISARM_REQUIRE_WASM"
 
 
-@requires_wasm
 def test_no_preset_links_a_table_its_steps_cannot_reach() -> None:
     """The #695 acceptance criterion, for every surface at once.
 
     One build per surface, so this runs them in a single subprocess call rather than
     parametrising — six `--release` wasm builds is already the slow part.
     """
+    if not wasm_target_installed():
+        if os.environ.get(REQUIRE_WASM):
+            pytest.fail(f"{REQUIRE_WASM} is set and wasm32-unknown-unknown is not installed")
+        pytest.skip("wasm32-unknown-unknown target not installed")
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "wasm_size_probe.py"), *EXPECTED],
         capture_output=True,

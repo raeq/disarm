@@ -1142,11 +1142,16 @@ def strip_zalgo(text: str, *, max_marks: int = _DEFAULT_ZALGO_MAX_MARKS) -> str:
 #   (#650).
 # * ("strip_zalgo", None) caps at the default of 3 marks per base (#788).
 #
-# Two things the lists do not show, because they are about how a list is run rather than
+# Three things the lists do not show, because they are about how a list is run rather than
 # what is in it: `search_key` and `sort_key` run their list to a fixed point under a
-# `digit_policy` other than the default (Finding 2 of the Lean model), and every preset
+# `digit_policy` other than the default (Finding 2 of the Lean model); every preset
 # raises `ResourceLimitError` if a step leaves the text more than 10 MiB longer than the
-# input (#768).
+# input (#768); and the "comparison" invisibles step of `canonicalize`,
+# `canonicalize_strict`, `sort_key` and `skeleton_key` reads a per-preset, per-policy
+# table of the characters its later steps fold into a keycap base or remove, so it can
+# remove a keycap's selector and `U+20E3` together on the keycap the preset will output
+# (#1280, #1281, `src/tables/data/keycap_later_steps.tsv`). `sort_key` with a `lang` asks
+# that language about the character it reads, where it romanizes it otherwise (#1285).
 
 PRESETS: dict[str, list[tuple[str, str | None]]] = {
     "canonicalize": [

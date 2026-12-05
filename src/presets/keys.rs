@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::guard::Actionable;
 use super::runner::{check_growth, run_static, run_static_policy_fixed};
 use super::steps::{apply_into, static_steps, PresetCtx, Step};
-use super::COMPARISON_STRIP;
+use super::{COMPARISON_STRIP, SKELETON_KEY_STRIP, SORT_KEY_STRIP};
 use crate::transliterate;
 
 /// Library catalog key generation pipeline.
@@ -286,12 +286,7 @@ pub(super) fn transliterate_preserving_latin_into(
         // transliteration owns", and the katakana prolonged sound mark is Common to the
         // UCD but has to stay in the katakana run it lengthens. Bopomofo is kept verbatim
         // as it was while it resolved to no script: nothing romanizes it.
-        if ch.is_ascii()
-            || matches!(
-                crate::scripts::block_script(ch),
-                "Latin" | "Common" | "Inherited" | "Bopomofo"
-            )
-        {
+        if kept_by_transliteration(ch) {
             flush(&mut run, out);
             out.push(ch);
         } else {
@@ -299,6 +294,59 @@ pub(super) fn transliterate_preserving_latin_into(
         }
     }
     flush(&mut run, out);
+}
+
+/// Whether [`transliterate_preserving_latin_into`] keeps `ch` as it is: ASCII, and the scripts
+/// it does not romanize. No `lang` reaches these.
+fn kept_by_transliteration(ch: char) -> bool {
+    ch.is_ascii()
+        || matches!(
+            crate::scripts::block_script(ch),
+            "Latin" | "Common" | "Inherited" | "Bopomofo"
+        )
+}
+
+/// What `sort_key`'s steps after `StripInvisible` do to `ch` under `lang`, where it differs
+/// from what they do with no language (#1285).
+///
+/// The keycap rule reads `tables::keycap_later_steps`, measured with no language. A language
+/// folds and removes its own characters: under `ja`, `U+30FC` maps to nothing where the default
+/// gives `-`, so between `1` and its selector it hid the base, and the key kept a bare
+/// `U+20E3`. This is the language's answer for the one character, as the steps see it: case
+/// folded, then romanized alone, which is how they see a character between a digit and a
+/// keycap. `None` where the language gives what the default gives, so the table still decides
+/// there. The later steps after the romanization fold case and strip controls, which change no
+/// keycap base and remove nothing a romanization writes.
+pub(super) fn sort_key_lang_fate(lang: &str, ch: char) -> Option<crate::invisibles::LangFate> {
+    use crate::invisibles::LangFate;
+    if ch.is_ascii() {
+        return None;
+    }
+    let mut buf = [0; 4];
+    let folded = crate::case_fold::fold_case_cow(ch.encode_utf8(&mut buf));
+    // Tested on the fold, which is what the romanization reads: `U+1C86` is in a block it keeps,
+    // and folds to `U+044A`, which it romanizes.
+    if folded.chars().all(kept_by_transliteration) {
+        return None;
+    }
+    let mut with = String::new();
+    let mut without = String::new();
+    transliterate_preserving_latin_into(&folded, Some(lang), &mut with);
+    transliterate_preserving_latin_into(&folded, None, &mut without);
+    if with == without {
+        return None;
+    }
+    Some(if with.is_empty() {
+        LangFate::Removed
+    } else if with
+        .chars()
+        .next_back()
+        .is_some_and(crate::emoji::is_keycap_base)
+    {
+        LangFate::KeycapBase
+    } else {
+        LangFate::Kept
+    })
 }
 
 /// Sort key generation pipeline.
@@ -369,7 +417,7 @@ pub(crate) fn sort_key_with<'a>(
             //     and by a plane-15 PUA code point; `sort_key` additionally by a variation
             //     selector and by CGJ. BMP PUA was already handled, which is what made the
             //     gap look narrower than it was.
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(SORT_KEY_STRIP),
             // 3. Unicode case folding FIRST (#419). A cased letter whose *folded* form is
             //    in the transliteration table but whose original form is not — e.g. a
             //    Georgian Mtavruli capital `Ჱ` (U+1CB1), absent from the table, folds to
@@ -519,7 +567,7 @@ pub(crate) fn skeleton_key<'a>(
             //    these steps remove, so running them first loses nothing. Found by the
             //    Lean model in `formal/lean/Confusables` (F1).
             Step::StripBidi,
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(SKELETON_KEY_STRIP),
             Step::StripControl,
             Step::StripZeroWidth,
             // 2. NFKC, so a compatibility spelling reaches the fold as its base form.

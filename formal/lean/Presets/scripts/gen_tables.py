@@ -16,6 +16,14 @@ Every per-character map is read from the built library, not written by hand:
                          lookup ``normalize_confusables_into`` (src/pipeline.rs)
 * ``translitP/I``     <- ``disarm.transliterate(ch, errors="preserve"/"ignore")``
 * ``script``          <- ``disarm.detect_scripts(ch)`` (Latin / Common / Inherited or not)
+* ``registered``      <- ``src/tables/data/variation_sequences.tsv``, which
+                         ``tables::is_registered_variation`` reads
+* ``gcb*``, ``cols*`` <- ``disarm.grapheme_split`` and ``disarm.grapheme_width``: the
+                         grapheme clusters and column widths the deletion resolver reads
+
+The maps are the library's as it is now, for the model of the current code (``Now.lean``).
+The maps at ``595fbda``, which ``Findings.lean`` and ``Bounded.lean`` were measured on, are
+frozen in ``Presets/Tables595.lean``, which this script does not write (#1288).
 
 The Unicode properties (decompositions, combining class, general category) come from
 Python's ``unicodedata``; the characters in the alphabet are all old enough that its
@@ -91,6 +99,7 @@ EXTRA = [0x344]
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 EXCLUDED = ROOT / "src" / "tables" / "data" / "excluded_compositions.tsv"
+VARIATIONS = ROOT / "src" / "tables" / "data" / "variation_sequences.tsv"
 
 POLICIES = ["numeric", "tr39", "preserve"]
 PIPE = {p: disarm.TextPipeline(confusables=True, digit_policy=p) for p in POLICIES}
@@ -233,6 +242,112 @@ def keeps_script(c: int) -> bool:  # presets.rs transliterate_preserving_latin_i
         str(s.value if hasattr(s, "value") else s).lower() for s in disarm.detect_scripts(chr(c))
     ]
     return scripts == [] or scripts == ["latin"] or is_mark(c)
+
+
+# --- grapheme clusters and columns, for the deletion resolver (#1252, #1255) -----------
+
+
+def is_gcb_control(c: int) -> bool:
+    """Grapheme_Cluster_Break Control, CR or LF: a break on both sides (GB4, GB5)."""
+    ch = chr(c)
+    return (
+        len(disarm.grapheme_split("a" + ch)) == 2 and len(disarm.grapheme_split(ch + "\u0301")) == 2
+    )
+
+
+def is_gcb_extend(c: int) -> bool:
+    """Extend, ZWJ or SpacingMark: no break before it (GB9, GB9a)."""
+    return not is_gcb_control(c) and len(disarm.grapheme_split("a" + chr(c))) == 1
+
+
+def is_gcb_l(c: int) -> bool:
+    return 0x1100 <= c <= 0x115F or 0xA960 <= c <= 0xA97C
+
+
+def is_gcb_v(c: int) -> bool:
+    return 0x1160 <= c <= 0x11A7 or 0xD7B0 <= c <= 0xD7C6
+
+
+def is_gcb_t(c: int) -> bool:
+    return 0x11A8 <= c <= 0x11FF or 0xD7CB <= c <= 0xD7FB
+
+
+def is_gcb_lv(c: int) -> bool:
+    return 0xAC00 <= c <= 0xD7A3 and (c - 0xAC00) % 28 == 0
+
+
+def is_gcb_lvt(c: int) -> bool:
+    return 0xAC00 <= c <= 0xD7A3 and (c - 0xAC00) % 28 != 0
+
+
+def gcb_join(a: int, b: int) -> bool:
+    """No cluster break between `a` and `b` (GB3-GB9b; nothing in the domain needs GB9c or
+    later). `Now.lean` restates this as `gcbJoin`."""
+    if is_gcb_control(a) or is_gcb_control(b):
+        return False
+    if is_gcb_extend(b):
+        return True
+    if is_gcb_l(a):
+        return is_gcb_l(b) or is_gcb_v(b) or is_gcb_lv(b) or is_gcb_lvt(b)
+    if is_gcb_lv(a) or is_gcb_v(a):
+        return is_gcb_v(b) or is_gcb_t(b)
+    if is_gcb_lvt(a) or is_gcb_t(a):
+        return is_gcb_t(b)
+    return False
+
+
+def cluster_cols(cluster: str, cols: dict[int, int], vs16_wide: set[int]) -> int:
+    """`deletions::cluster_columns` on the domain, as `Now.lean` restates it (`clusterCols`):
+    the width of the composed cluster's base, or two for a base of one column that a VS16
+    widens."""
+    n = unicodedata.normalize("NFC", cluster)
+    base, rest = ord(n[0]), n[1:]
+    if cols[base] == 0:
+        return 0
+    if "\ufe0f" in rest and base in vs16_wide:
+        return 2
+    return cols[base]
+
+
+def check_clusters(dom: list[int], cols: dict[int, int], vs16_wide: set[int]) -> None:
+    """The pair rule against the segmenter on every pair of the domain, and the width rule
+    against `grapheme_width` on every cluster of at most three code points."""
+    for a in dom:
+        for b in dom:
+            joined = len(disarm.grapheme_split(chr(a) + chr(b))) == 1
+            assert joined == gcb_join(a, b), (hex(a), hex(b))
+    for a in dom:
+        for b in [None, *dom]:
+            if b is not None and not gcb_join(a, b):
+                continue
+            for c in [None, *dom] if b is not None else [None]:
+                if c is not None and not gcb_join(b, c):
+                    continue
+                cl = chr(a) + (chr(b) if b is not None else "") + (chr(c) if c is not None else "")
+                if unicodedata.category(chr(a)) == "Cc":
+                    continue  # the resolver's control branch, which reads no width
+                want = disarm.grapheme_width(unicodedata.normalize("NFC", cl))
+                assert cluster_cols(cl, cols, vs16_wide) == want, (cl, want)
+
+
+def registered_variations(dom: list[int]) -> list[tuple[int, int]]:
+    """The (base, selector) pairs of `variation_sequences.tsv` with a base in the domain and
+    a presentation selector, checked against `strip_format`, which keeps exactly those."""
+    rows = []
+    for line in VARIATIONS.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        base, sel = (int(x, 16) for x in line.split("\t"))
+        if base in dom and sel in (0xFE0E, 0xFE0F):
+            rows.append((base, sel))
+    for c in dom:
+        ch = chr(c)
+        if disarm.strip_format(ch) != ch:
+            continue
+        for sel in (0xFE0E, 0xFE0F):
+            kept = disarm.strip_format(ch + chr(sel)) == ch + chr(sel)
+            assert kept == ((c, sel) in rows), (hex(c), hex(sel))
+    return rows
 
 
 def check_predicates(dom: list[int]) -> None:
@@ -397,6 +512,37 @@ def main() -> None:
             "Latin, Common or Inherited: kept verbatim by `sort_key`'s transliteration.",
             dom,
             keeps_script,
+        )
+    )
+    regs = registered_variations(dom)
+    body = " || ".join(f"(b == 0x{b:X} && sel == 0x{v:X})" for b, v in regs) or "false"
+    parts.append(
+        "/-- `tables::is_registered_variation`: the base and presentation selector pairs of\n"
+        "`variation_sequences.tsv` inside the domain. -/\n"
+        f"def isRegisteredVariation (b sel : Nat) : Bool := {body}\n"
+    )
+    cols = {c: disarm.grapheme_width(chr(c)) for c in dom}
+    vs16_wide = {c for c in dom if cols[c] == 1 and disarm.grapheme_width(chr(c) + "\ufe0f") == 2}
+    check_clusters(dom, cols, vs16_wide)
+    parts.append(
+        pred("gcbControl", "Grapheme_Cluster_Break Control, CR or LF.", dom, is_gcb_control)
+    )
+    parts.append(
+        pred("gcbExtend", "Grapheme_Cluster_Break Extend, ZWJ or SpacingMark.", dom, is_gcb_extend)
+    )
+    parts.append(pred("gcbL", "Grapheme_Cluster_Break L.", dom, is_gcb_l))
+    parts.append(pred("gcbV", "Grapheme_Cluster_Break V.", dom, is_gcb_v))
+    parts.append(pred("gcbT", "Grapheme_Cluster_Break T.", dom, is_gcb_t))
+    parts.append(pred("gcbLV", "Grapheme_Cluster_Break LV.", dom, is_gcb_lv))
+    parts.append(pred("gcbLVT", "Grapheme_Cluster_Break LVT.", dom, is_gcb_lvt))
+    parts.append(pred("cols0", "`disarm.grapheme_width` is 0.", dom, lambda c: cols[c] == 0))
+    parts.append(pred("cols2", "`disarm.grapheme_width` is 2.", dom, lambda c: cols[c] == 2))
+    parts.append(
+        pred(
+            "vs16Wide",
+            "One column alone and two with a VS16: an `Emoji=Yes` base (W2).",
+            dom,
+            lambda c: c in vs16_wide,
         )
     )
     parts.append("end Presets\n")

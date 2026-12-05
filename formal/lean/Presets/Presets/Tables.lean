@@ -307,7 +307,6 @@ def foldT : Nat -> Option (List Nat)
 
 /-- The raw single-pass confusable row under `numeric`. Identity (`none`) off the listed rows. -/
 def conf_numeric : Nat -> Option (List Nat)
-  | 0x7C => some [0x6C]
   | 0xA2 => some [0x63]
   | 0xA5 => some [0x59]
   | 0xE7 => some [0x63]
@@ -326,7 +325,6 @@ def conf_numeric : Nat -> Option (List Nat)
 
 /-- The raw single-pass confusable row under `tr39`. Identity (`none`) off the listed rows. -/
 def conf_tr39 : Nat -> Option (List Nat)
-  | 0x7C => some [0x6C]
   | 0xA2 => some [0x63]
   | 0xA5 => some [0x59]
   | 0xE7 => some [0x63]
@@ -345,7 +343,6 @@ def conf_tr39 : Nat -> Option (List Nat)
 
 /-- The raw single-pass confusable row under `preserve`. Identity (`none`) off the listed rows. -/
 def conf_preserve : Nat -> Option (List Nat)
-  | 0x7C => some [0x6C]
   | 0xA2 => some [0x63]
   | 0xA5 => some [0x59]
   | 0xE7 => some [0x63]
@@ -615,5 +612,39 @@ def survivesNeg (c : Nat) : Bool := c == 0x31 || c == 0x3D || c == 0x41 || c == 
 
 /-- Latin, Common or Inherited: kept verbatim by `sort_key`'s transliteration. -/
 def keepsScript (c : Nat) : Bool := c == 0x0 || c == 0x8 || c == 0x9 || c == 0xA || c == 0x20 || c == 0x31 || c == 0x3D || c == 0x41 || c == 0x49 || c == 0x4A || c == 0x50 || c == 0x59 || c == 0x61 || c == 0x63 || c == 0x65 || c == 0x67 || c == 0x69 || c == 0x6A || c == 0x6C || c == 0x70 || c == 0x72 || c == 0x75 || c == 0x77 || c == 0x79 || c == 0x7C || c == 0xA2 || c == 0xA5 || c == 0xAD || c == 0xC1 || c == 0xC3 || c == 0xC4 || c == 0xCD || c == 0xCF || c == 0xDD || c == 0xE1 || c == 0xE3 || c == 0xE4 || c == 0xE7 || c == 0xE9 || c == 0xEB || c == 0xED || c == 0xEF || c == 0xFA || c == 0xFC || c == 0xFD || c == 0xFF || c == 0x100 || c == 0x101 || c == 0x107 || c == 0x10B || c == 0x113 || c == 0x117 || c == 0x121 || c == 0x123 || c == 0x128 || c == 0x129 || c == 0x12A || c == 0x12B || c == 0x130 || c == 0x13A || c == 0x13C || c == 0x155 || c == 0x157 || c == 0x169 || c == 0x16B || c == 0x178 || c == 0x1C1 || c == 0x1D6 || c == 0x1D8 || c == 0x1DE || c == 0x1DF || c == 0x1E0 || c == 0x1E1 || c == 0x1F5 || c == 0x226 || c == 0x227 || c == 0x229 || c == 0x232 || c == 0x233 || c == 0x301 || c == 0x303 || c == 0x304 || c == 0x307 || c == 0x308 || c == 0x327 || c == 0x338 || c == 0x344 || c == 0x34F || c == 0x1E09 || c == 0x1E17 || c == 0x1E21 || c == 0x1E2E || c == 0x1E2F || c == 0x1E54 || c == 0x1E55 || c == 0x1E56 || c == 0x1E57 || c == 0x1E59 || c == 0x1E79 || c == 0x1E7B || c == 0x1E83 || c == 0x1E85 || c == 0x1E87 || c == 0x1E8E || c == 0x1E8F || c == 0x1EBD || c == 0x1EF8 || c == 0x1EF9 || c == 0x200B || c == 0x202E || c == 0x2260 || c == 0xA760 || c == 0xA761 || c == 0xE000 || c == 0xFE0F || c == 0xFF21 || c == 0xFF41
+
+/-- `tables::is_registered_variation`: the base and presentation selector pairs of
+`variation_sequences.tsv` inside the domain. -/
+def isRegisteredVariation (b sel : Nat) : Bool := (b == 0x31 && sel == 0xFE0E) || (b == 0x31 && sel == 0xFE0F)
+
+/-- Grapheme_Cluster_Break Control, CR or LF. -/
+def gcbControl (c : Nat) : Bool := c == 0x0 || c == 0x8 || c == 0x9 || c == 0xA || c == 0xAD || c == 0x200B || c == 0x202E
+
+/-- Grapheme_Cluster_Break Extend, ZWJ or SpacingMark. -/
+def gcbExtend (c : Nat) : Bool := c == 0x301 || c == 0x303 || c == 0x304 || c == 0x307 || c == 0x308 || c == 0x327 || c == 0x338 || c == 0x344 || c == 0x34F || c == 0xFE0F
+
+/-- Grapheme_Cluster_Break L. -/
+def gcbL (c : Nat) : Bool := c == 0x1100
+
+/-- Grapheme_Cluster_Break V. -/
+def gcbV (c : Nat) : Bool := c == 0x1161
+
+/-- Grapheme_Cluster_Break T. -/
+def gcbT (_c : Nat) : Bool := false
+
+/-- Grapheme_Cluster_Break LV. -/
+def gcbLV (c : Nat) : Bool := c == 0xAC00
+
+/-- Grapheme_Cluster_Break LVT. -/
+def gcbLVT (_c : Nat) : Bool := false
+
+/-- `disarm.grapheme_width` is 0. -/
+def cols0 (c : Nat) : Bool := c == 0x0 || c == 0x8 || c == 0x9 || c == 0xA || c == 0xAD || c == 0x301 || c == 0x303 || c == 0x304 || c == 0x307 || c == 0x308 || c == 0x327 || c == 0x338 || c == 0x344 || c == 0x34F || c == 0x1161 || c == 0x200B || c == 0x202E || c == 0xFE0F
+
+/-- `disarm.grapheme_width` is 2. -/
+def cols2 (c : Nat) : Bool := c == 0x1100 || c == 0xAC00 || c == 0xFF21 || c == 0xFF41
+
+/-- One column alone and two with a VS16: an `Emoji=Yes` base (W2). -/
+def vs16Wide (c : Nat) : Bool := c == 0x31
 
 end Presets

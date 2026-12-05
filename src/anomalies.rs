@@ -449,9 +449,10 @@ pub enum AnomalyKind {
     /// `Việt`) preserved this too (#724).
     ///
     /// Keycap sequences are exempt: `1️⃣` is `1` + `U+FE0F` + `U+20E3`, and the variation
-    /// selector is what makes it an RGI keycap rather than a bare enclosing mark — the
-    /// same shape as the subdivision-flag allowlist. The base has to be a digit, `#` or `*`,
-    /// so the sequence on a letter reports (#1195). The five marks of historic Cyrillic
+    /// selector is what makes it a keycap rather than a bare enclosing mark — the same
+    /// shape as the subdivision-flag allowlist. `U+FE0E` in place of `U+FE0F` is the same
+    /// keycap in a text font and is exempt too (#1282). The base has to be a digit, `#` or
+    /// `*`, so the sequence on a letter reports (#1195). The five marks of historic Cyrillic
     /// notation on a Cyrillic base are exempt too: `U+0488`, `U+0489`, `U+A670`-`U+A672`.
     EnclosingMark,
     /// A token drawing digits from more than one decimal numbering system — UTS #39 §5.3
@@ -1735,10 +1736,13 @@ fn folded_confusable(tok: &str) -> Option<(char, &'static str)> {
 /// Two exemptions, both narrow and both measured rather than assumed:
 ///
 /// - **Keycaps.** `1️⃣` is `1` + `U+FE0F` + `U+20E3`, and the variation selector is what
-///   makes it an RGI keycap rather than a bare enclosing mark — the same distinction
-///   `crate::invisibles` draws for a subdivision flag. A `U+20E3` with no `U+FE0F` before
-///   it is not a keycap, and neither is the sequence on a base other than a digit, `#` or
-///   `*`, which are the bases the `canonicalize` fold reads (#1195).
+///   makes it a keycap rather than a bare enclosing mark — the same distinction
+///   `crate::invisibles` draws for a subdivision flag. `U+FE0E` in its place is the same
+///   keycap in a text font, and is exempt too: `strip_format` keeps the first of two
+///   selectors, as a renderer reads them, so a keycap written with both became the text form
+///   and reported (#1282). A `U+20E3` with no selector before it is not a keycap, and neither
+///   is the sequence on a base other than a digit, `#` or `*`, which are the bases the
+///   `canonicalize` fold reads (#1195).
 /// - **Cyrillic.** `U+0488`, `U+0489`, `U+A670`-`U+A672` are historic Cyrillic notation.
 ///   On a Cyrillic base they are orthography; on a Latin one they are a disguise. Those
 ///   five and no other: no notation puts `U+20DD` or `U+20E3` on Cyrillic letters, and
@@ -1748,7 +1752,6 @@ fn folded_confusable(tok: &str) -> Option<(char, &'static str)> {
 /// character someone may have typed; encircling *every* letter of a word is not something
 /// any orthography does, and that is the shape #724 measures.
 fn enclosing_marks(tok: &str) -> Vec<char> {
-    const VS16: char = '\u{FE0F}';
     let chars: Vec<char> = tok.chars().collect();
     let mut out = Vec::new();
     // The last character that is not a combining mark, kept as the loop passes it. Every
@@ -1764,7 +1767,7 @@ fn enclosing_marks(tok: &str) -> Vec<char> {
         }
         if c == crate::emoji::KEYCAP
             && i >= 2
-            && chars[i - 1] == VS16
+            && matches!(chars[i - 1], '\u{FE0E}' | '\u{FE0F}')
             && crate::emoji::is_keycap_base(chars[i - 2])
         {
             continue;
@@ -2005,7 +2008,7 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
     // restated so the two cannot drift.
     if let Some(c) = tok
         .chars()
-        .find(|&c| c.is_control() && !crate::whitespace::is_fold_whitespace(c))
+        .find(|&c| crate::whitespace::is_stripped_control(c))
     {
         return Some(mk(AnomalyKind::Control, codepoint(c)));
     }

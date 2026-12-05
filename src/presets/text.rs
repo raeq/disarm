@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::guard::Actionable;
 use super::runner::{check_growth, run, run_static};
 use super::steps::{apply_into, static_steps, PresetCtx, Step};
-use super::{COMPARISON_STRIP, RENDERING_STRIP};
+use super::{CANONICALIZE_STRICT_STRIP, CANONICALIZE_STRIP, COMPARISON_STRIP, RENDERING_STRIP};
 
 // ---------------------------------------------------------------------------
 // Precompiled pipeline functions
@@ -59,7 +59,7 @@ pub(crate) fn canonicalize_with(
             //     (keeping valid emoji flag sequences), variation selectors, CGJ,
             //     noncharacters, and the Private Use Area. Runs before the NFC below so a
             //     CGJ stripped from between a base and a mark gets recomposed.
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(CANONICALIZE_STRIP),
             // 3. Strip non-whitespace controls + zero-width, then fold whitespace (#433:
             //    these were one fused `collapse_whitespace(_, true, true)` call; the split
             //    makes the steps explicit and lets the line controls fold to a space
@@ -405,7 +405,7 @@ pub(crate) fn canonicalize_strict_with(
             Step::StripControl,
             // 2b. Strip the #413 smuggling / non-interchange classes (Tags with the flag
             //     carve-out, variation selectors, CGJ, noncharacters, PUA).
-            Step::StripInvisible(COMPARISON_STRIP),
+            Step::StripInvisible(CANONICALIZE_STRICT_STRIP),
             // 4. Confusables → Latin (neutralizes cross-script homoglyphs), iterated with
             //    NFC to a fixed point (#434): a duplicate combining mark can survive one
             //    fold and recompose via NFC, re-creating a foldable composed char the next

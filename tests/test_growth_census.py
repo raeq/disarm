@@ -70,8 +70,12 @@ SHAPES: list[tuple[str, str, str]] = [
     ("fullwidth", "", chr(0xFF21) + chr(0xFF11)),
     ("regional indicators", "", chr(0x1F1E6) + chr(0x1F1FF)),
     # Each selector looks back past the controls for its base and ahead past them for a
-    # keycap's mark (#1273); both searches must stay linear over the whole run.
+    # keycap's mark (#1273); both searches must stay linear over the whole run. In
+    # `strip_invisible_marks` only the first selector stays, and each later one reads back past
+    # every control written since it (#1279).
     ("keycap selectors split by controls", "1", chr(0) + chr(0xFE0F)),
+    # `demojize` reads each keycap past the controls a later strip removes (#1286).
+    ("keycaps split by controls", "", "1" + chr(0) + chr(0xFE0F) + chr(0) + chr(0x20E3)),
 ]
 
 #: How to call each public function that does not take a text alone.
@@ -205,6 +209,47 @@ def test_public_function_is_linear(name: str) -> None:
 def test_profile_is_linear(profile: str) -> None:
     """Every named profile, from `list_profiles`, so a new one is probed too."""
     _assert_linear(profile, disarm.get_pipeline(profile))
+
+
+#: Hand-built pipelines, for a step no profile runs, or a rule that reads past what a later
+#: strip removes. `strip_invisible_marks` reads a selector's base past what the strips after it
+#: remove, so it is probed with all five of them (#1279), and `demojize` with the three after it.
+PIPELINES: dict[str, Callable[[str], object]] = {
+    "strip_invisible_marks and the strips after it": disarm.TextPipeline(
+        strip_invisible_marks=True,
+        strip_bidi=True,
+        strip_plane14=True,
+        strip_control=True,
+        strip_zero_width=True,
+        strip_pua=True,
+    ),
+    # `demojize` reads a keycap past what the strips after it remove (#1286).
+    "demojize and the strips after it": disarm.TextPipeline(
+        demojize=True,
+        strip_control=True,
+        strip_zero_width=True,
+        strip_pua=True,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(PIPELINES))
+def test_composed_pipeline_is_linear(name: str) -> None:
+    _assert_linear(name, PIPELINES[name])
+
+
+def test_a_key_under_a_language_is_linear() -> None:
+    """`sort_key` asks the caller's language about the character a selector reads (#1285), so
+    it is probed under one, on every shape and on runs of what that language removes."""
+
+    def key(t: str) -> object:
+        return disarm.sort_key(t, lang="ja")
+
+    _assert_linear("sort_key(lang='ja')", key)
+    prolonged, keycap = chr(0x30FC) + chr(0xFE0F), "1" + chr(0x30FC) + chr(0xFE0F) + chr(0x20E3)
+    for prefix, unit in (("1", prolonged), ("", keycap), ("1", chr(0x30FC))):
+        ratio = _ratio(key, prefix, unit)
+        assert ratio <= 4, f"sort_key(lang='ja') on {unit!a}: {ratio:.1f}x"
 
 
 def test_check_positions_are_linear_in_the_findings() -> None:

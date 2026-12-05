@@ -35,6 +35,7 @@ jobs:
       cabi: ${{ steps.filter.outputs.cabi }}
       sandbox: ${{ steps.filter.outputs.sandbox }}
       context: ${{ steps.filter.outputs.context }}
+      wasm: ${{ steps.filter.outputs.wasm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -136,6 +137,17 @@ jobs:
               - 'tests/test_context_*.py'
               - 'tests/test_register_replacements.py'
               - 'tests/fixtures/context_dicts/**'
+              - '.github/workflows/ci.yml'
+            # What a preset's wasm size depends on (#1287): the core, and the probe and test
+            # that measure it.
+            wasm:
+              - 'src/**'
+              - 'build.rs'
+              - 'codegen/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'scripts/wasm_size_probe.py'
+              - 'tests/test_wasm_table_coupling.py'
               - '.github/workflows/ci.yml'
 
 
@@ -489,6 +501,17 @@ jobs:
         # here touches `coverage.xml`, so the upload below still gets that step's.
         run: pytest tests/ --ignore=tests/test_typing.py -m serial -n 0 -q --tb=short -rs
 
+      - name: The keycap table is current (#1280, #1281)
+        # `src/tables/data/keycap_later_steps.tsv` is measured from the presets. A confusables,
+        # transliteration or UCD change can add a character to it with no commit here (a
+        # dependency release moves the UCD), and only a full sweep sees a missing row: the
+        # tier-1 tests in `tests/test_keycap_later_steps.py` see a row that stops holding.
+        # Every scalar through four presets under three digit policies, a few seconds across
+        # the runner's cores, which is too long for a test and short for a step. It then sweeps
+        # `sort_key` under every language in `list_langs()` (#1285): the table is measured with
+        # no language, and the step asks the language where it differs.
+        run: python scripts/gen_keycap_later_steps.py --check
+
       - name: Run doctests
         run: |
           DISARM_DIR=$(python -c "import disarm, os; print(os.path.dirname(disarm.__file__))")
@@ -544,6 +567,41 @@ jobs:
           DISARM_REQUIRE_NODE: "1"
         run: pytest tests/test_meta_benchmark_practitioner.py -q --tb=short -rs
 
+
+  # ── Wasm table coupling (#1287) ─────────────────────────────────
+  # `tests/test_wasm_table_coupling.py` checks that a preset links only the tables its steps
+  # reach (#695), with a byte ceiling per surface. The `test` job's selection includes `slow`,
+  # but no job installed `wasm32-unknown-unknown`, so the test skipped there, and the local
+  # default leaves `slow` out. It ran nowhere from 0.17.0, and `strip_obfuscation` went over
+  # its ceiling with #1284 unseen. `DISARM_REQUIRE_WASM` makes a missing target a failure, so
+  # this job cannot pass by skipping. The test builds the probe crates itself and imports no
+  # disarm, so the job builds no wheel and runs without the conftest that imports one.
+  wasm-size:
+    name: Wasm table coupling
+    needs: changes
+    if: needs.changes.outputs.wasm == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Run the module, with a missing target as a failure
+        # `-o addopts=` drops `-n auto` and the `not slow` selection; `-m slow` picks the
+        # module's two tests, both marked `slow`.
+        env:
+          DISARM_REQUIRE_WASM: "1"
+        run: |
+          pip install pytest
+          pytest tests/test_wasm_table_coupling.py --noconftest -o addopts= -m slow -v --tb=short -rs
 
   # ── The context dictionaries (#1151) ────────────────────────────
   # The dictionaries are gitignored and nothing built them here, so every test that
@@ -1010,7 +1068,7 @@ jobs:
         run: cargo generate-lockfile
 
       - name: Run cargo deny
-        uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd  # v2.1.3
+        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda  # v2.1.4
         with:
           # licenses / bans / sources only — RustSec advisories are owned by the
           # dedicated `cargo audit` job above (#260).
@@ -1087,7 +1145,7 @@ jobs:
   all-ok:
     name: All checks passed
     if: always()
-    needs: [changes, lint, test, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries]
+    needs: [changes, lint, test, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate every language gate
@@ -1170,6 +1228,14 @@ jobs:
             [[ "$CONTEXT" == "success" ]] || fail "context dictionaries" "the dictionary tests failed ($CONTEXT)"
           else
             echo "context dictionaries: nothing they depend on changed — not required"
+          fi
+
+          # ── Wasm table coupling (#1287) ────────────────────────────────────
+          if [[ "${{ needs.changes.outputs.wasm }}" == "true" ]]; then
+            WASM="${{ needs['wasm-size'].result }}"
+            [[ "$WASM" == "success" ]] || fail "wasm table coupling" "a surface links a table it cannot reach, or grew past its ceiling ($WASM)"
+          else
+            echo "wasm table coupling: nothing it measures changed — not required"
           fi
 
           exit "$failed"

@@ -793,7 +793,9 @@ pub fn demojize_rust_replace_into(text: &str, replacement: &str, result: &mut St
 /// was `1` and a bare `U+20E3`, which reports `enclosing_mark`. In replace mode the selector
 /// stayed too, and the output held the whole keycap emoji the step was asked to remove (#1286).
 ///
-/// Linear: the run read after one base holds no other base, so no character is read twice.
+/// Linear: the run read after one base holds no other base, so the scan ahead from one base
+/// never covers another's. Each character is read at most three times: by the outer loop, by a
+/// scan ahead, and by the copy that filters a keycap's run.
 pub(crate) fn close_keycaps_into(
     text: &str,
     removed: impl Fn(char) -> bool,

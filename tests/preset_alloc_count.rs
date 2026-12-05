@@ -1,8 +1,8 @@
 //! Regression guard for #453: the preset ping-pong runner must keep per-call heap
 //! allocations low (the pre-refactor chained presets allocated one String per
-//! stage — 7-10 per call, verified in docs/reviews/2026-06-18-hardening-pass-delta.md
-//! finding D-3). This pins the post-refactor count so a future regression to
-//! per-stage allocation fails CI.
+//! stage — 7-10 per call, measured by the June 2026 hardening review, finding D-3,
+//! which git history keeps). This pins the post-refactor count so a future
+//! regression to per-stage allocation fails CI.
 //!
 //! `unsafe_code = "forbid"` is in force package-wide (see Cargo.toml), so we
 //! cannot hand-roll a `GlobalAlloc` here. We use `stats_alloc` (dev-only), which

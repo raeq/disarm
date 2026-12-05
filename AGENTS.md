@@ -10,9 +10,9 @@ disarm is a Unicode canonicalization and UTS-39 confusable-analysis library:
 building blocks for text-security pipelines (homoglyph / bidi / zalgo /
 invisible-character handling) plus standards-based transliteration.
 
-This is a **monorepo**: a single pure-Rust core (`_disarm`) plus per-language
-bindings that live alongside it. Python is the first binding (a PyO3 extension
-exposing the `disarm` package), and **more language bindings will be added**.
+This is a **monorepo**: a single pure-Rust core (`_disarm`) plus five language
+bindings that live alongside it: Python (a PyO3 extension exposing the `disarm`
+package), Node.js, Ruby, Java and Kotlin, and a C ABI.
 Keeping the core and all bindings in one repo is a deliberate choice to stop the
 bindings drifting from each other. The rules that follow from that:
 
@@ -33,8 +33,10 @@ bindings drifting from each other. The rules that follow from that:
 - `build.rs` — generates the PHF tables from the TSVs and runs compile-time
   assertions; the TSV readers and table emitters it calls live in `codegen/`
 - `python/disarm/` — Python binding (package + type stubs); `_core.abi3.so` is
-  the built extension. Future language bindings get their own sibling top-level
-  dir (e.g. `node/`, `ruby/`), each a thin surface over the same Rust core.
+  the built extension. The shim it wraps is `src/py/`.
+- `bindings/` — the other bindings, one directory each: `node/`, `ruby/`, `java/`
+  (Java and Kotlin) and `cabi/` (the C ABI and its committed `disarm.h`). Each is a
+  thin surface over the same Rust core.
 - `scripts/` — `bootstrap_dicts.sh`, `audit_language_consistency.py`,
   `build_{arabic,persian,hebrew}_dict.py`, `extract_phf_data.py`, …
 - `data/` — **gitignored** built context dictionaries (`*_dict.bin`) plus

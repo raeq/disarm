@@ -102,7 +102,8 @@ The *Changelog fragment* job, on pull requests only:
 - **`CHANGELOG.md` is not edited by hand.** `towncrier check` counts any edit to it as
   the news, so on its own it would pass a hand-written entry. The job fails a pull
   request that changes `CHANGELOG.md` without deleting a fragment; the release pull
-  request deletes the fragments it consumed, and that is how it is told apart.
+  request deletes the fragments it consumed, and that is how it is told apart. The one
+  other edit it accepts moves whole released sections, verbatim, to `docs/changelog/`.
 - **The escape hatch is a `no changelog` label.** A label change does not start a run,
   so add the label and then re-run the failed job. The job reads the labels from the
   API when it runs, because a re-run replays the original event, and that event's label

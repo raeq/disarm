@@ -1,19 +1,26 @@
 # Changelog archive
 
-Releases 0.14.1 back to 0.1.0, moved out of `CHANGELOG.md` so that the main
-[changelog](../CHANGELOG.md) stays short enough to read. Each page holds one minor
+Releases older than the current minor series, moved out of `CHANGELOG.md` so that the
+main [changelog](../CHANGELOG.md) stays short enough to read. Each page holds one minor
 series, copied verbatim: this is history, so entries keep the issue numbers, names and
 wording they shipped with, and are never re-flowed or corrected.
 
-The main changelog keeps every release from 0.15.0 on. That is where the cut falls
-because 0.15.0 introduced `KEY_SCHEMA_VERSION`, so every upgrade note that says whether a
-stored key moved is still on the main page.
+The main changelog keeps only the current minor series; a series moves here once a newer
+one is released. An upgrade that skips releases has to read their pages here too. Every
+release from 0.15.0, which introduced `KEY_SCHEMA_VERSION`, says in its upgrade notes
+whether a stored key moved.
 
 Entries from before the rename (#264) use the old identity: `translit-rs` on PyPI, the
 `translit` import package and the `_translit` native module.
 
 | series | releases |
 |---|---|
+| [0.20.x](0.20.md) | 0.20.0 |
+| [0.19.x](0.19.md) | 0.19.0 |
+| [0.18.x](0.18.md) | 0.18.0 |
+| [0.17.x](0.17.md) | 0.17.2, 0.17.1, 0.17.0 |
+| [0.16.x](0.16.md) | 0.16.0 |
+| [0.15.x](0.15.md) | 0.15.0 |
 | [0.14.x](0.14.md) | 0.14.1, 0.14.0 |
 | [0.13.x](0.13.md) | 0.13.0 |
 | [0.12.x](0.12.md) | 0.12.0 |

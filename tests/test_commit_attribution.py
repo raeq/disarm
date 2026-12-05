@@ -63,6 +63,58 @@ def test_an_assistant_in_an_authorship_trailer_fails(trailer: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "name",
+    [
+        # The `Assisted-by` value, moved into an authorship trailer.
+        "Claude Code:claude-opus-5-5",
+        "Claude Code: claude-opus-5-5",
+        "Claude:claude-3-opus",
+        "GitHub Copilot:gpt-4o",
+        "Cursor Agent:gpt-5",
+        "Claude Code/claude-opus-5-5",
+        "claude-sonnet-4-5@20250929",
+        # A model in brackets after the tool's name.
+        "Claude (Opus 4.5)",
+        "Claude Code (claude-opus-5-5)",
+        "Aider (gpt-4o)",
+        # A model identifier on its own.
+        "claude-opus-5-5",
+        "claude-3-5-sonnet-20241022",
+        "claude-3.5-sonnet",
+        "gemini-2.5-pro",
+        "gpt-4o-mini",
+        "gpt-5-codex",
+        # The app account the Copilot coding agent commits as.
+        "copilot-swe-agent[bot]",
+    ],
+)
+def test_a_tool_name_with_a_model_suffix_is_a_tool(name: str) -> None:
+    assert attribution.names_an_ai_tool(name)
+    assert attribution.names_an_ai_tool(f"{name} <x@example.com>")
+    message = (
+        f"fix: a thing\n\nSigned-off-by: {MAINTAINER}\nCo-authored-by: {name} <x@example.com>\n"
+    )
+    problems = attribution.message_problems(message)
+    assert len(problems) == 1, problems
+    assert "Assisted-by" in problems[0]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Claude Shannon",
+        "Claude Shannon (Bell Labs)",
+        "Claude Shannon: information theory",
+        "Claude-Michel Schonberg",
+        "Jane Doe (Copilot team)",
+        "Jane Doe: claude-opus-5-5",
+    ],
+)
+def test_a_person_with_a_suffix_is_still_a_person(name: str) -> None:
+    assert not attribution.names_an_ai_tool(f"{name} <someone@example.org>")
+
+
+@pytest.mark.parametrize(
     "message",
     [
         f"fix: a thing\n\nSigned-off-by: {MAINTAINER}\nAssisted-by: Claude Code:claude-opus-5-5\n",

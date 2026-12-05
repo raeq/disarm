@@ -29,17 +29,27 @@ import sys
 #: The trailers that claim a share of the authorship or certify the DCO.
 AUTHORSHIP_TRAILERS = ("co-authored-by", "co-developed-by", "signed-off-by")
 
-#: How AI coding tools sign trailers, by name. Anchored to the whole name, so a person
-#: called Claude Shannon is not one: only `Claude`, or `Claude` and a product or model.
-AI_NAMES = re.compile(
-    r"claude(?:\s+(?:code|opus|sonnet|haiku|fable|instant|[\d.]+))*"
-    r"|(?:github\s+)?copilot(?:\s+(?:chat|agent|coding\s+agent))?"
-    r"|chatgpt|(?:openai\s+)?codex|gpt-?[\d.]+[a-z]*"
-    r"|gemini(?:\s+(?:code\s+assist|cli|pro|flash|ultra|[\d.]+))*"
-    r"|aider|cursor(?:\s+agent)?|tabnine|codeium|windsurf|amazon\s+q(?:\s+developer)?"
-    r"|codewhisperer",
-    re.IGNORECASE,
+#: The names AI coding tools go by: a product, or a model identifier such as
+#: `claude-opus-5-5` or `gemini-2.5-pro`. Each word after the first must be a product or
+#: model word, so a person called Claude Shannon is not one.
+_AI_TOOL = (
+    r"claude(?:[\s-]+(?:code|opus|sonnet|haiku|fable|instant|latest|[\d.]+))*"
+    r"|(?:github[\s-]+)?copilot(?:[\s-]+(?:chat|agent|coding[\s-]+agent|swe[\s-]+agent))?"
+    r"|chatgpt|(?:openai[\s-]+)?codex"
+    r"|gpt-?[\d.]+[a-z]*(?:[\s-]+(?:mini|nano|turbo|codex|preview|pro))*"
+    r"|gemini(?:[\s-]+(?:code[\s-]+assist|cli|pro|flash|ultra|[\d.]+))*"
+    r"|aider|cursor(?:[\s-]+agent)?|tabnine|codeium|windsurf"
+    r"|amazon[\s-]+q(?:[\s-]+developer)?|codewhisperer"
 )
+
+#: What may follow a tool's name: a model or note in brackets, the `[bot]` of an app
+#: account, then anything after `:`, `/` or `@` (the `Assisted-by` form
+#: `Claude Code:claude-opus-5-5`, a provider path, a model version).
+_AI_SUFFIX = r"(?:\s*(?:\([^()]*\)|\[[^\[\]]*\]))*(?:\s*[:/@].*)?"
+
+#: How AI coding tools sign trailers, by name. Anchored to the whole name: a tool's
+#: name, then only the suffixes above.
+AI_NAMES = re.compile(rf"(?:{_AI_TOOL}){_AI_SUFFIX}", re.IGNORECASE)
 
 #: The addresses those tools commit under, whatever name is given with them.
 AI_ADDRESSES = re.compile(

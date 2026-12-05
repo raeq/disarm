@@ -460,7 +460,7 @@ def normalize(
         disarm being more current, never wrong, but a pipeline that canonicalizes
         with one and validates with the other will disagree about which strings are
         normalized. `disarm.UNICODE_VERSION` reports which UCD this build normalizes
-        against (#645), so the comparison against ``unicodedata.unidata_version``
+        against, so the comparison against ``unicodedata.unidata_version``
         can be made at runtime rather than inferred from behaviour.
 
     Args:
@@ -503,7 +503,7 @@ def strip_accents(text: str | list[str]) -> str | list[str]:
     Accepts a single string or a list of strings.
 
     **Destructive wherever a combining mark carries meaning, which is not only the
-    Indic scripts** (#624, #761). A Latin acute and a Devanagari vowel sign are both
+    Indic scripts**. A Latin acute and a Devanagari vowel sign are both
     general category ``Mn``, so both are removed — but in Latin an ``Mn`` is
     decoration and elsewhere it is part of the letter. ``José`` → ``Jose`` is
     readable. These are not::
@@ -563,7 +563,7 @@ class TextPipeline:
     ``normalize`` and before ``demojize``.
 
     ``strip_zalgo`` is the one flag here whose off switch is not ``False``, and
-    ``0`` is not it (#958). The value is a **cap** on combining marks per base
+    ``0`` is not it. The value is a **cap** on combining marks per base
     character, so ``strip_zalgo=0`` permits none and removes every diacritic in the
     text — ``café`` leaves as ``cafe``. Off is ``None``, the default, which omits
     the step from the compiled pipeline entirely. A threshold that leaves ordinary
@@ -581,7 +581,7 @@ class TextPipeline:
 
     ``digit_policy`` is the policy the ``confusables`` step folds digits under
     (``"numeric"``, ``"tr39"`` or ``"preserve"``), fixed here at construction the way
-    `get_pipeline` fixes it for a profile (#646). It is rejected, not ignored, unless
+    `get_pipeline` fixes it for a profile. It is rejected, not ignored, unless
     ``confusables=True``: a setting that would never run is refused rather than kept.
 
     Examples:
@@ -670,7 +670,7 @@ class TextPipeline:
 
     @property
     def purpose(self) -> str | None:
-        """What this profile is *for*, in one sentence — or ``None`` if hand-built (#860).
+        """What this profile is *for*, in one sentence — or ``None`` if hand-built.
 
         `list_profiles` returns names and `steps` says what a pipeline *does*; neither says
         what it is for, which made the profiles the one part of the public surface a reader
@@ -865,7 +865,7 @@ def seal_registrations() -> None:
 
     After this is called, `register_lang`, `register_replacements`,
     `remove_replacement`, and `clear_replacements` raise
-    `UnsupportedError` (a `DisarmError`). This is a one-way security latch (#64): the
+    `UnsupportedError` (a `DisarmError`). This is a one-way security latch: the
     registration APIs mutate **process-global** state that every
     ``transliterate``/``catalog_key``/... call shares, so in a
     multi-tenant or web context an imported library or request handler could

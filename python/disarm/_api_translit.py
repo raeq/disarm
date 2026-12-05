@@ -28,7 +28,7 @@ def find_untranslatable(
     gost7034: bool = False,
     tones: bool = False,
 ) -> list[tuple[str, int]]:
-    """Find every character in *text* that has no transliteration (#184).
+    """Find every character in *text* that has no transliteration.
 
     Returns a list of ``(character, byte_offset)`` pairs, in order of
     appearance — the exact set that `transliterate` would replace, drop,
@@ -50,7 +50,7 @@ def find_untranslatable(
         List of ``(char, byte_offset)`` for each untranslatable character. The
         character is the one *text* holds at that offset: a base followed by
         combining marks is judged as the character they compose to, and reported
-        as the base, as written (#1040).
+        as the base, as written.
 
     Examples:
         >>> find_untranslatable("cafe")

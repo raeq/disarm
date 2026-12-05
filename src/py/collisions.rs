@@ -20,6 +20,7 @@ pub struct KeyCollision {
     #[pyo3(get)]
     pub values: Vec<String>,
     /// Every position in the input list that belongs to this group, ascending.
+    ///
     /// Not parallel to `values`: a value repeated verbatim appears once there and
     /// once per occurrence here.
     #[pyo3(get)]
@@ -73,14 +74,16 @@ pub fn _edit_distance(a: &str, b: &str) -> usize {
     crate::api::edit_distance(a, b)
 }
 
-/// One candidate name and how far it is from the value asked about (#883).
+/// One candidate name and how far it is from the value asked about.
 #[pyclass]
 pub struct NearestMatch {
     /// The candidate, in the spelling the caller supplied.
     #[pyo3(get)]
     pub value: String,
-    /// Its edit distance. `0` means the value *is* this candidate, which is reported
-    /// rather than skipped — see `nearest_match`.
+    /// Its edit distance.
+    ///
+    /// `0` means the value *is* this candidate, which is reported rather than skipped — see
+    /// `nearest_match`.
     #[pyo3(get)]
     pub distance: usize,
 }

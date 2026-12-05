@@ -180,10 +180,9 @@ class TestTheGateIsPointedAtSomething:
         assert {r.source for r in refs} == {"code", "mkdocstrings", "prose"}
 
     def test_record_directories_are_excluded(self) -> None:
-        """``docs/reviews/`` and ``docs/plans/`` are dated snapshots of a past
-        state. Correcting their API names would falsify the record, so they are
-        not scanned — and neither is in mkdocs' nav. ``docs/changelog/`` is the
-        archived release history: in the nav, but a record all the same."""
+        """``docs/changelog/`` is the archived release history: in the nav, but a
+        record of a past state, and correcting its API names would falsify it.
+        ``docs/plans/`` is gitignored local working notes. Neither is scanned."""
         docs = checker._REPO_ROOT / "docs"
         scanned = checker._markdown_files(["docs"])
         assert scanned, "docs/ produced no files at all"

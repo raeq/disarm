@@ -10,7 +10,7 @@ use_directory_urls: false
 # The footer is the only element on every page, which makes it where the docs
 # declare they belong to https://disarm.dev/ (#692). The two sites had no link
 # between them in either direction.
-copyright: "&copy; 2026 the <a href='https://github.com/raeq/disarm/graphs/contributors'>disarm team</a>. <a href='https://disarm.dev/'>disarm.dev</a>"
+copyright: "&copy; 2026 Richard Quinn and the <a href='https://github.com/raeq/disarm/graphs/contributors'>disarm contributors</a>. <a href='https://disarm.dev/'>disarm.dev</a>"
 
 theme:
   name: readthedocs
@@ -166,6 +166,7 @@ nav:
           - 0.1.x: changelog/0.1.md
       - Contributing:
           - Start here: CONTRIBUTING.md
+          - Code of conduct: CODE_OF_CONDUCT.md
           - What we're looking for: contributing/what-we-want.md
           - Test architecture: contributing/testing.md
           - Linting and formatting: contributing/linting.md

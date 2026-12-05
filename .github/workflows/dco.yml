@@ -4,6 +4,12 @@ name: DCO
 # carry a `Signed-off-by:` trailer whose name/email match the commit author.
 # Self-contained (no third-party action) to keep the supply chain small. Make
 # "DCO sign-off" a required status check on `main` in branch protection.
+#
+# The same job checks attribution (#1335): no AI tool in a Co-authored-by,
+# Co-developed-by or Signed-off-by trailer, and no author address at a no-reply
+# or reserved domain (scripts/check_commit_attribution.py, which the
+# .githooks/commit-msg hook also runs). It lives in this job so the check that
+# branch protection already requires enforces it.
 
 on:
   pull_request:
@@ -60,3 +66,11 @@ jobs:
             exit 1
           fi
           echo "All commits are signed off."
+
+      - name: Check attribution on every commit
+        # Runs even when the sign-off step failed, so one push shows every problem.
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_commit_attribution.py --range "$BASE_SHA..$HEAD_SHA"

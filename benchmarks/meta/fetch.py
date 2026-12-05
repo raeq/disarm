@@ -8,17 +8,20 @@ corpus, still versioned by whoever publishes it, and still not something a commi
 here can quietly edit. Conflating the two left twenty-one suites unrunnable for
 no benefit.
 
-So a run provisions what it needs and leaves alone anything already present. What
+So a run provisions what it needs and leaves alone any copy already present. What
 survives from the original argument is the part that was actually load-bearing:
 nothing fetched is ever committed, and every download is recorded with its URL,
 digest, size and licence, so a number can always be traced to the bytes it came
 from.
 
 Three things this deliberately does not do. It does not overwrite an existing
-file — an operator who has placed a specific revision keeps it. It does not
-invent a URL: a suite with no verified upstream stays manual and says so, rather
-than implying a download that has never been shown to exist. And it does not
-reach the network at all under ``--offline``.
+copy — an operator who has placed a specific revision keeps it. A path that holds
+no file bytes is not a copy, though: a 0-byte file, or a tree whose files are gone
+and whose directories are left, which is what a sweep of an old ``/tmp`` leaves
+behind. That is fetched again, and counts as absent under ``--offline``. It does
+not invent a URL: a suite with no verified upstream stays manual and says so,
+rather than implying a download that has never been shown to exist. And it does
+not reach the network at all under ``--offline``.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import tarfile
 import time
 import zipfile
@@ -83,6 +87,8 @@ class Provisioning:
     fetched: list[Fetched] = field(default_factory=list)
     failed: list[tuple[Source, str]] = field(default_factory=list)
     skipped_offline: list[Source] = field(default_factory=list)
+    #: Present on disk and not reused, each with the reason: see :func:`hollow`.
+    stale: list[tuple[Source, str]] = field(default_factory=list)
 
     @property
     def downloaded(self) -> list[Fetched]:
@@ -134,17 +140,30 @@ def _download(source: Source, cache: Path) -> Path:
 
     if source.kind == "file":
         return raw
+    # Expanded beside the final directory and renamed into place only once complete,
+    # for the reason the bytes go through `.part`: an expansion that stops part-way
+    # must not leave a partial tree under the final name for the next run to reuse.
     dest = cache / source.filename
-    dest.mkdir(parents=True, exist_ok=True)
-    if source.kind == "zip":
-        with zipfile.ZipFile(raw) as z:
-            _safe_extract_zip(z, dest)
-    elif source.kind == "tar.gz":
-        with tarfile.open(raw, "r:gz") as t:
-            _safe_extract(t, dest)
-    else:
-        raise ValueError(f"unknown source kind: {source.kind}")
-    raw.unlink(missing_ok=True)
+    staging = cache / f"{source.filename}.expanding"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    try:
+        if source.kind == "zip":
+            with zipfile.ZipFile(raw) as z:
+                _safe_extract_zip(z, staging)
+        elif source.kind == "tar.gz":
+            with tarfile.open(raw, "r:gz") as t:
+                _safe_extract(t, staging)
+        else:
+            raise ValueError(f"unknown source kind: {source.kind}")
+        # Reached only when the target was absent, empty or `--refresh`ed, so what
+        # stands here is replaced whole rather than expanded over.
+        if dest.is_dir():
+            shutil.rmtree(dest)
+        staging.rename(dest)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+        raw.unlink(missing_ok=True)
     return dest / source.member if source.member else dest
 
 
@@ -202,10 +221,14 @@ def ensure(
     offline: bool = False,
     refresh: bool = False,
 ) -> Fetched | None:
-    """Make ``source`` available locally, leaving an existing copy untouched."""
+    """Make ``source`` available locally, leaving an existing copy untouched.
+
+    A target that holds no file bytes is not a copy (see :func:`hollow`): it is
+    fetched again, and under ``offline`` it is ``None``, as an absent one is.
+    """
     cache = cache or CACHE
     target = _target(source, cache)
-    if target.exists() and not refresh:
+    if target.exists() and not refresh and not hollow(target):
         digest, size = _digest(target) if target.is_file() else ("", _tree_bytes(target))
         return Fetched(source, target, digest, size, from_cache=True)
     if offline:
@@ -226,6 +249,29 @@ def _tree_bytes(root: Path) -> int:
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
+def hollow(path: Path) -> str:
+    """Why ``path`` exists and holds nothing to read, or ``""`` when it holds bytes or is absent.
+
+    A cleaner that deletes old files and keeps their directories leaves a tree that
+    exists and is empty, and the default cache is under ``/tmp``. Taken as a cached
+    copy, such a tree is never fetched again, and every suite reading it fails in its
+    own way. The walk stops at the first file with bytes in it.
+    """
+    if path.is_file():
+        return "" if path.stat().st_size else "a 0-byte file"
+    if not path.is_dir():
+        return ""
+    files = 0
+    for p in path.rglob("*"):
+        if p.is_file():
+            if p.stat().st_size:
+                return ""
+            files += 1
+    if not files:
+        return "0 files under the cached tree"
+    return f"{files} file{'s' if files > 1 else ''} under the cached tree, all 0 bytes"
+
+
 def provision(
     sources: Sequence[Source],
     cache: Path | None = None,
@@ -236,7 +282,11 @@ def provision(
     cache = cache or CACHE
     result = Provisioning()
     for source in sources:
-        if offline and not _target(source, cache).exists():
+        target = _target(source, cache)
+        stale = "" if refresh else hollow(target)
+        if stale:
+            result.stale.append((source, stale))
+        if offline and (stale or not target.exists()):
             result.skipped_offline.append(source)
             continue
         try:

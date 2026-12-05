@@ -108,7 +108,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
     gap report. It is also single-code-point by construction, so the multi-character
     direction (``rn`` → ``m``, ``vv`` → ``w``, ``cl`` → ``d``) has no denominator at all —
     disarm's answer there is three contraction rows, reachable only from
-    `is_suspicious_hostname` with ``contractions=True``, against a measured population of
+    `analyze_hostname` with ``contractions=True``, against a measured population of
     571,753 bigram-to-character pairs, most of them not registrable.
 
     The set includes eight ASCII characters — ``"``, ``%``, ``0``, ``1``, ``I``, the

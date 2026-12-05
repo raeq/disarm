@@ -2,30 +2,29 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
+from typing import Any, cast
 
 from disarm._boundary import (
     AnomalyReport,
     HostnameAnalysis,
     Lexicon,
+    _analyze_hostname,
     _anomaly_severity,
     _has_anomalies,
     _has_anomalies_lex,
     _inspect_anomalies,
     _inspect_anomalies_lex,
-    _is_suspicious_hostname,
 )
 
 # --- Hostname safety ---
 
 
-def is_suspicious_hostname(
-    hostname: str, *, contractions: bool = False
-) -> tuple[bool, HostnameAnalysis]:
-    """Flag a hostname as *suspicious* for Unicode homoglyph spoofing.
+def analyze_hostname(hostname: str, *, contractions: bool = False) -> HostnameAnalysis:
+    """Analyze a hostname for Unicode homoglyph spoofing.
 
-    Returns ``(suspicious, analysis)`` where ``analysis`` is a
-    ``HostnameAnalysis`` with attributes:
+    Returns a ``HostnameAnalysis`` with attributes:
 
     - ``suspicious``: bool — True if a problem was detected (mixed-script, a
       bundled-table confusable, or a bidi-direction conflict). Because the
@@ -139,19 +138,90 @@ def is_suspicious_hostname(
             form across a dot.
 
     Returns:
-        Tuple of (suspicious, analysis) where analysis is a HostnameAnalysis.
+        The ``HostnameAnalysis``. `is_suspicious_hostname` returns its ``suspicious``
+        field alone.
 
     Examples:
-        >>> suspicious, analysis = is_suspicious_hostname("google.com")
-        >>> suspicious
+        >>> analysis = analyze_hostname("google.com")
+        >>> analysis.suspicious
         False
         >>> analysis.canonical
         'google.com'
-        >>> _s, a = is_suspicious_hostname("arnazon.com", contractions=True)
-        >>> a.canonical
+        >>> analyze_hostname("arnazon.com", contractions=True).canonical
         'amazon.com'
     """
-    return _is_suspicious_hostname(hostname, contractions=contractions)
+    return _analyze_hostname(hostname, contractions=contractions)
+
+
+_TUPLE_FORM_DEPRECATED = (
+    "is_suspicious_hostname returns a bool; unpacking or indexing it as the old "
+    "(suspicious, analysis) tuple is deprecated and stops working in 1.0. "
+    "Call analyze_hostname(hostname) for the analysis."
+)
+
+
+class _HostnameVerdict(int):
+    """The ``bool`` that `is_suspicious_hostname` returns, still readable as the old tuple.
+
+    ``bool`` cannot be subclassed, so this is an ``int`` of 0 or 1, as ``bool`` is: it is
+    truthy or falsy, compares and hashes as ``False`` or ``True``, and prints as one.
+    Unpacking or indexing it as the former ``(suspicious, analysis)`` tuple still works,
+    with a ``DeprecationWarning``, until 1.0. A copy or a pickle is a plain ``bool``.
+    """
+
+    _analysis: HostnameAnalysis
+
+    def __new__(cls, analysis: HostnameAnalysis) -> _HostnameVerdict:
+        verdict = super().__new__(cls, bool(analysis.suspicious))
+        verdict._analysis = analysis
+        return verdict
+
+    def __repr__(self) -> str:
+        return repr(bool(self))
+
+    __str__ = __repr__
+
+    def __reduce__(self) -> tuple[type[bool], tuple[bool]]:
+        return (bool, (bool(self),))
+
+    def _old_tuple(self) -> tuple[bool, HostnameAnalysis]:
+        warnings.warn(_TUPLE_FORM_DEPRECATED, DeprecationWarning, stacklevel=3)
+        return (bool(self), self._analysis)
+
+    def __iter__(self) -> Any:
+        return iter(self._old_tuple())
+
+    def __getitem__(self, index: Any) -> Any:
+        return self._old_tuple()[index]
+
+
+def is_suspicious_hostname(hostname: str, *, contractions: bool = False) -> bool:
+    """Whether a hostname is *suspicious* for Unicode homoglyph spoofing.
+
+    The verdict is the ``suspicious`` field of `analyze_hostname`, which documents what
+    folds into it and returns every other finding. A ``False`` result is not a safety
+    guarantee: it means only that no problem the screen reads was found.
+
+    Until 1.0 the result can still be unpacked or indexed as the former
+    ``(suspicious, analysis)`` tuple, with a ``DeprecationWarning``; call
+    `analyze_hostname` for the analysis instead.
+
+    Args:
+        hostname: Hostname string to check (e.g. "example.com").
+        contractions: Also fold ASCII digraphs that can impersonate a single letter
+            (``rn`` to ``m``, ``vv`` to ``w``, ``cl`` to ``d``) before the screen; see
+            `analyze_hostname`.
+
+    Returns:
+        ``True`` if the hostname is suspicious.
+
+    Examples:
+        >>> is_suspicious_hostname("google.com")
+        False
+        >>> is_suspicious_hostname("\u0430pple.com")
+        True
+    """
+    return cast(bool, _HostnameVerdict(_analyze_hostname(hostname, contractions=contractions)))
 
 
 # --- Anomaly detection (#389) ---
@@ -162,7 +232,7 @@ def has_anomalies(text: str, lexicon: Iterable[str] | Lexicon | None = None) -> 
 
     Reports a *technical fact* — a cross-script homoglyph, leet, segmentation, a
     zero-width / bidi control, or zalgo — and leaves the malicious-or-not judgement
-    to the caller, exactly as `is_suspicious_hostname` does for hostnames.
+    to the caller, exactly as `analyze_hostname` does for hostnames.
 
     **The confusable table is consulted since #737, and was not before.** `canonicalize`
     has two steps that can put ASCII into its output: NFKC, and the confusable fold. This
@@ -245,7 +315,7 @@ def anomaly_severity(kind: str) -> str:
 def inspect_anomalies(text: str, lexicon: Iterable[str] | Lexicon | None = None) -> AnomalyReport:
     """Full anomaly analysis: every finding with its span and a plain-language reason.
 
-    Parallel to `is_suspicious_hostname`'s ``HostnameAnalysis``. Returns an
+    Parallel to `analyze_hostname`'s ``HostnameAnalysis``. Returns an
     ``AnomalyReport`` with attributes:
 
     - ``anomalous``: bool — the same value `has_anomalies` returns.

@@ -123,10 +123,8 @@ RUBY_PRED = {
 # Deliberately NOT aliased: `analyze_hostname`. Every binding ships BOTH `analyzeHostname`
 # and `isSuspiciousHostname`, so folding the first onto the second collides with a symbol
 # the binding already has, and `canonmap` would then keep whichever the iteration reached
-# last. That op has no `rust`/`python` counterpart under either name, so it stays out of
-# `ops` exactly as Node's has always done. The three-way naming of this family
-# (`is_suspicious_hostname` / `analyze_hostname` / `analyze_hostname_with`) is a real
-# divergence and #677 §2 is the place to settle it, not a canon rule here.
+# last. Rust and Python carry `analyze_hostname` under that name too, so it is an op of its
+# own, beside the `is_suspicious_hostname` predicate.
 HOSTNAME_ALIASES = {
     "analyze_hostname_opts": "analyze_hostname_with",
     # #896: the six key builders take `digit_policy` through `_opts` symbols for the same

@@ -26,7 +26,7 @@
 #![no_main]
 
 use arbitrary::Arbitrary;
-use disarm::api::{self as d, UrlComponent};
+use disarm::api::{self as d, AmbiguousWidth, GraphemeWidth, TerminalWidth, UrlComponent};
 use disarm_fuzz::{is_subsequence, nfd, split_at_choice, text_and};
 use libfuzzer_sys::fuzz_target;
 
@@ -108,18 +108,23 @@ fuzz_target!(|data: &[u8]| {
     }
 
     // Width.
-    for wide in [false, true] {
-        let w = d::terminal_width(s, wide);
+    for ambiguous in [AmbiguousWidth::Narrow, AmbiguousWidth::Wide] {
+        let w = TerminalWidth::new().ambiguous_width(ambiguous).run(s);
         assert!(
             w <= 2 * d::grapheme_len(s),
             "more than 2 columns a cluster: {s:?}"
         );
-        let sum: usize = d::graphemes(s).map(|g| d::grapheme_width(g, wide)).sum();
-        assert_eq!(w, sum, "terminal_width != sum of grapheme_width on {s:?}");
+        let cluster = GraphemeWidth::new().ambiguous_width(ambiguous);
+        let sum: usize = d::graphemes(s).map(|g| cluster.run(g)).sum();
+        assert_eq!(w, sum, "TerminalWidth != sum of GraphemeWidth on {s:?}");
     }
-    assert!(d::terminal_width(s, false) <= d::terminal_width(s, true));
+    let narrow = TerminalWidth::new().run(s);
+    let wide = TerminalWidth::new()
+        .ambiguous_width(AmbiguousWidth::Wide)
+        .run(s);
+    assert!(narrow <= wide);
     if s.bytes().all(|b| (0x20..0x7F).contains(&b)) {
-        assert_eq!(d::terminal_width(s, false), s.len());
+        assert_eq!(narrow, s.len());
     }
 
     // Edit distance: a metric, within the length bounds.
@@ -205,13 +210,13 @@ fuzz_target!(|data: &[u8]| {
     );
 
     // Log injection.
-    match d::strip_log_injection(s, &o.replacement, o.keep_tab) {
+    let strip = d::StripLogInjection::new()
+        .replacement(o.replacement.as_str())
+        .keep_tab(o.keep_tab);
+    match strip.try_run(s) {
         Ok(clean) => {
             assert!(!clean.chars().any(|c| is_log_injection_char(c, o.keep_tab)));
-            assert_eq!(
-                d::strip_log_injection(&clean, &o.replacement, o.keep_tab).unwrap(),
-                clean
-            );
+            assert_eq!(strip.try_run(&clean).unwrap(), clean);
         }
         Err(_) => assert!(
             o.replacement

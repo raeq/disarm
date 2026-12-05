@@ -37,10 +37,10 @@ class TestSecurityNamespace:
         assert isinstance(is_mixed_script("hello"), bool)
 
     def test_import_is_suspicious_hostname(self) -> None:
-        from disarm.security import is_suspicious_hostname
+        from disarm.security import analyze_hostname, is_suspicious_hostname
 
-        suspicious, analysis = is_suspicious_hostname("example.com")
-        assert isinstance(suspicious, bool)
+        assert not is_suspicious_hostname("example.com")
+        assert isinstance(analyze_hostname("example.com").suspicious, bool)
 
     def test_import_detect_scripts(self) -> None:
         from disarm.security import Script, detect_scripts

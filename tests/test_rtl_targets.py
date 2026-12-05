@@ -98,7 +98,8 @@ def test_the_hostname_screen_is_unaffected() -> None:
     An Arabic label whose skeleton stays Arabic cannot qualify whatever these tables hold,
     and the docs say so rather than implying the tables fixed it.
     """
-    suspicious, analysis = disarm.is_suspicious_hostname("مرحبا.com")
+    analysis = disarm.analyze_hostname("مرحبا.com")
+    suspicious = analysis.suspicious
     assert not analysis.whole_script_confusable
     assert analysis.label_whole_script_confusable == [False, False]
 

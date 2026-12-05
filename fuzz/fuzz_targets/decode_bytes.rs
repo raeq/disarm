@@ -23,8 +23,29 @@
 //! 6. An unknown label is an error, never a silent fallback.
 #![no_main]
 
-use disarm::api::{decode_to_utf8, detect_encoding};
+use disarm::api::{detect_encoding, DecodeToUtf8, DecodedText, OnMalformed};
 use libfuzzer_sys::fuzz_target;
+
+/// The call each property below is written against, through the builder.
+fn decode_to_utf8(
+    bytes: &[u8],
+    label: Option<&str>,
+    min_confidence: f64,
+    strict: bool,
+) -> Result<DecodedText, disarm::Error> {
+    let on_malformed = if strict {
+        OnMalformed::Fail
+    } else {
+        OnMalformed::Replace
+    };
+    let mut builder = DecodeToUtf8::new()
+        .min_confidence(min_confidence)
+        .on_malformed(on_malformed);
+    if let Some(label) = label {
+        builder = builder.encoding(label);
+    }
+    builder.try_run(bytes)
+}
 
 /// Labels worth reaching in one byte: every UTF-16 spelling (the BOM rules differ per
 /// label), the single-byte and multi-byte encodings chardetng can report, WHATWG aliases,

@@ -154,7 +154,8 @@ def host_sweep() -> None:
     for c in every_scalar():
         h = "pay" + c + "pal.com"
         t.n += 1
-        sus, a = disarm.is_suspicious_hostname(h)
+        a = disarm.analyze_hostname(h)
+        sus = a.suspicious
         if any(ch in BIDI for ch in a.canonical):
             t.fail("H1-bidi", (h, a.canonical))
         if any(unicodedata.category(ch) == "Cf" for ch in a.canonical):

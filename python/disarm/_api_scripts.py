@@ -247,7 +247,7 @@ def has_bidi_control(text: str) -> bool:
     identifier, a source file.
 
     The complete answer already existed and was reachable only through
-    ``is_suspicious_hostname(...)[1].bidi_control``, which meant calling a hostname
+    ``analyze_hostname(...).bidi_control``, which meant calling a hostname
     analyser on something that is not a hostname (#778).
 
     Args:

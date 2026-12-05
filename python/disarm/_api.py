@@ -54,6 +54,7 @@ from disarm._api_scripts import has_bidi_conflict as has_bidi_conflict
 from disarm._api_scripts import has_bidi_control as has_bidi_control
 from disarm._api_scripts import inspect_auto_lang as inspect_auto_lang
 from disarm._api_scripts import is_mixed_script as is_mixed_script
+from disarm._api_security import analyze_hostname as analyze_hostname
 from disarm._api_security import anomaly_severity as anomaly_severity
 from disarm._api_security import has_anomalies as has_anomalies
 from disarm._api_security import inspect_anomalies as inspect_anomalies
@@ -93,6 +94,7 @@ from disarm._boundary import (
     NearestMatch,
     ResourceLimitError,
     SmuggledPayload,
+    _analyze_hostname,
     _clear_replacements,
     _collapse_whitespace,
     # Encoding detection
@@ -131,8 +133,7 @@ from disarm._boundary import (
     _is_mixed_script,
     _is_normalized,
     _is_normalized_stream_safe,
-    # Hostname safety
-    _is_suspicious_hostname,
+    # Hostname safety: _analyze_hostname, above
     # Language profiles
     _list_langs,
     _nearest_match,

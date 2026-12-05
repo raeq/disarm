@@ -329,12 +329,13 @@ over [UAX #11 East Asian Width](https://www.unicode.org/reports/tr11/):
 === "Rust"
 
     ```rust
-    use disarm::api;
+    use disarm::api::{GraphemeWidth, TerminalWidth};
 
-    assert_eq!(api::terminal_width("hello", false), 5);
-    assert_eq!(api::terminal_width("世界", false), 4); // wide CJK: 2 columns each
-    assert_eq!(api::terminal_width("a😀", false), 3);  // emoji cluster occupies 2 columns
-    assert_eq!(api::grapheme_width("👨‍👩‍👧‍👦", false), 2); // one ZWJ cluster, 2 columns
+    let width = TerminalWidth::new();
+    assert_eq!(width.run("hello"), 5);
+    assert_eq!(width.run("世界"), 4); // wide CJK: 2 columns each
+    assert_eq!(width.run("a😀"), 3);  // emoji cluster occupies 2 columns
+    assert_eq!(GraphemeWidth::new().run("👨‍👩‍👧‍👦"), 2); // one ZWJ cluster, 2 columns
     ```
 
 === "Ruby"
@@ -371,10 +372,11 @@ terminals:
 === "Rust"
 
     ```rust
-    use disarm::api;
+    use disarm::api::{AmbiguousWidth, TerminalWidth};
 
-    assert_eq!(api::terminal_width("¡", false), 1);
-    assert_eq!(api::terminal_width("¡", true), 2);
+    assert_eq!(TerminalWidth::new().run("¡"), 1);
+    let wide = TerminalWidth::new().ambiguous_width(AmbiguousWidth::Wide);
+    assert_eq!(wide.run("¡"), 2);
     ```
 
 === "Ruby"

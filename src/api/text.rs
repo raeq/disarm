@@ -8,6 +8,54 @@ use crate::Error;
 
 // ── Terminal width (UAX #11 / UAX #29) ───────────────────────────────────────
 
+/// How a width counts an East Asian Ambiguous character (UAX #11), for [`TerminalWidth`]
+/// and [`GraphemeWidth`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum AmbiguousWidth {
+    /// One cell, as a terminal outside a CJK locale draws it. The default.
+    #[default]
+    Narrow,
+    /// Two cells, as a legacy CJK terminal draws it.
+    Wide,
+}
+
+impl AmbiguousWidth {
+    /// The canonical token: `"narrow"` / `"wide"`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AmbiguousWidth::Narrow => "narrow",
+            AmbiguousWidth::Wide => "wide",
+        }
+    }
+
+    fn is_wide(self) -> bool {
+        matches!(self, AmbiguousWidth::Wide)
+    }
+}
+
+impl std::fmt::Display for AmbiguousWidth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for AmbiguousWidth {
+    type Err = Error;
+
+    /// Parse `"narrow"` / `"wide"`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "narrow" => Ok(Self::Narrow),
+            "wide" => Ok(Self::Wide),
+            _ => Err(Error::from(crate::ErrorRepr::InvalidAmbiguousWidth {
+                got: s.to_owned(),
+            })),
+        }
+    }
+}
+
 /// Total terminal column width of `text`, summed over UAX #29 grapheme clusters
 /// (#224). Measures cells, not pixels; does not expand tabs or model wrapping.
 ///
@@ -17,9 +65,54 @@ use crate::Error;
 /// With `ambiguous_wide` off, a character and its NFC and NFD spellings measure the same
 /// (#1259). With it on they can differ: a legacy CJK terminal draws `U+00E0` in two columns
 /// and `a` + `U+0300` in one, and so does this.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `TerminalWidth::new().ambiguous_width(..).run(text)`; this signature is \
+            removed in 1.0"
+)]
 #[must_use]
 pub fn terminal_width(text: &str, ambiguous_wide: bool) -> usize {
     crate::width::terminal_width_opts(text, ambiguous_wide)
+}
+
+/// Builder for the terminal column width of a text: the sum over its UAX #29 grapheme
+/// clusters. Measures cells, not pixels; does not expand tabs or model wrapping.
+///
+/// With [`AmbiguousWidth::Narrow`], the default, a character and its NFC and NFD spellings
+/// measure the same. With [`AmbiguousWidth::Wide`] they can differ: a legacy CJK terminal
+/// draws `U+00E0` in two columns and `a` + `U+0300` in one, and so does this.
+///
+/// ```
+/// use disarm::api::{AmbiguousWidth, TerminalWidth};
+/// assert_eq!(TerminalWidth::new().run("\u{4E16}\u{754C}"), 4);
+/// // U+00A1 INVERTED EXCLAMATION MARK is East Asian Ambiguous.
+/// assert_eq!(TerminalWidth::new().run("\u{A1}"), 1);
+/// assert_eq!(TerminalWidth::new().ambiguous_width(AmbiguousWidth::Wide).run("\u{A1}"), 2);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TerminalWidth {
+    ambiguous_width: AmbiguousWidth,
+}
+
+impl TerminalWidth {
+    /// A new builder: ambiguous characters are [`AmbiguousWidth::Narrow`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How an East Asian Ambiguous character counts.
+    #[must_use]
+    pub fn ambiguous_width(mut self, ambiguous_width: AmbiguousWidth) -> Self {
+        self.ambiguous_width = ambiguous_width;
+        self
+    }
+
+    /// The column width of `text`.
+    #[must_use]
+    pub fn run(&self, text: &str) -> usize {
+        crate::width::terminal_width_opts(text, self.ambiguous_width.is_wide())
+    }
 }
 
 /// Column width of a single grapheme cluster (see [`terminal_width`]).
@@ -29,9 +122,51 @@ pub fn terminal_width(text: &str, ambiguous_wide: bool) -> usize {
 ///
 /// A cluster whose base takes no cell is measured composed: `U+0CBF` + `U+0CD5`, the
 /// NFD spelling of `U+0CC0`, is one column, as `U+0CC0` is (#1259).
+#[deprecated(
+    since = "0.22.0",
+    note = "use `GraphemeWidth::new().ambiguous_width(..).run(cluster)`; this signature is \
+            removed in 1.0"
+)]
 #[must_use]
 pub fn grapheme_width(cluster: &str, ambiguous_wide: bool) -> usize {
     crate::width::grapheme_width_opts(cluster, ambiguous_wide)
+}
+
+/// Builder for the column width of a single grapheme cluster (see [`TerminalWidth`]).
+///
+/// A cluster whose base takes no cell is measured composed: `U+0CBF` + `U+0CD5`, the
+/// NFD spelling of `U+0CC0`, is one column, as `U+0CC0` is.
+///
+/// ```
+/// use disarm::api::{AmbiguousWidth, GraphemeWidth};
+/// assert_eq!(GraphemeWidth::new().run("a"), 1);
+/// assert_eq!(GraphemeWidth::new().run("\u{4E16}"), 2);
+/// assert_eq!(GraphemeWidth::new().ambiguous_width(AmbiguousWidth::Wide).run("\u{A1}"), 2);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GraphemeWidth {
+    ambiguous_width: AmbiguousWidth,
+}
+
+impl GraphemeWidth {
+    /// A new builder: ambiguous characters are [`AmbiguousWidth::Narrow`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How an East Asian Ambiguous character counts.
+    #[must_use]
+    pub fn ambiguous_width(mut self, ambiguous_width: AmbiguousWidth) -> Self {
+        self.ambiguous_width = ambiguous_width;
+        self
+    }
+
+    /// The column width of the grapheme cluster `cluster`.
+    #[must_use]
+    pub fn run(&self, cluster: &str) -> usize {
+        crate::width::grapheme_width_opts(cluster, self.ambiguous_width.is_wide())
+    }
 }
 
 // ── Whitespace ───────────────────────────────────────────────────────────────
@@ -508,38 +643,102 @@ pub fn percent_encode(text: &str, component: UrlComponent) -> String {
 /// [`transliterate`](crate::api::transliterate) writes for a character it cannot
 /// romanize: as bundled, the 26 regional indicators standing alone (CLDR names them
 /// only in pairs) and the 96 Plane 14 tag characters standing alone.
-/// [`demojize_with`] picks another policy. It was dropped here and in every binding
+/// [`Demojize::on_unknown`] picks another policy. It was dropped here and in every binding
 /// but Python, whose documented default is the sentinel, so the same call gave `""`
 /// in one language and `"[?]"` in another (`formal/bindings`, D1).
 ///
 /// This uses the **built-in CLDR data** (latest English). The custom Python
 /// `EmojiProvider` override exposed by the `disarm` package is binding-layer-only
 /// (Python-only) and is intentionally **not** part of the Rust surface.
-///
-/// ```
-/// use disarm::api::demojize;
-/// assert_eq!(demojize("\u{1F600}!", false), "grinning face!");
-/// assert_eq!(demojize("x\u{1F1E6}!", false), "x[?]!");
-/// ```
+#[deprecated(
+    since = "0.22.0",
+    note = "use `Demojize::new().strip_modifiers(..).run(text)`; this signature is removed \
+            in 1.0"
+)]
 #[must_use]
 pub fn demojize(text: &str, strip_modifiers: bool) -> String {
-    demojize_with(text, strip_modifiers, &OnUnknown::default())
+    Demojize::new().strip_modifiers(strip_modifiers).run(text)
 }
 
 /// [`demojize`] with a policy for an emoji the CLDR table cannot name — the same
 /// [`OnUnknown`] [`Transliterate`](crate::api::Transliterate) takes, and Python's
 /// `errors=` / `replace_with=`: [`OnUnknown::Replace`] writes the string (the default is
 /// `[?]`), [`OnUnknown::Ignore`] drops the emoji, [`OnUnknown::Preserve`] keeps it.
-///
-/// ```
-/// use disarm::api::{demojize_with, OnUnknown};
-/// assert_eq!(demojize_with("x\u{1F1E6}!", false, &OnUnknown::Ignore), "x!");
-/// assert_eq!(demojize_with("x\u{1F1E6}!", false, &OnUnknown::Preserve), "x\u{1F1E6}!");
-/// ```
+#[deprecated(
+    since = "0.22.0",
+    note = "use `Demojize::new().strip_modifiers(..).on_unknown(..).run(text)`; removed in 1.0"
+)]
 #[must_use]
 pub fn demojize_with(text: &str, strip_modifiers: bool, on_unknown: &OnUnknown) -> String {
-    let (mode, replace_with) = on_unknown.parts();
-    crate::emoji::demojize_named(text, strip_modifiers, mode, replace_with)
+    Demojize::new()
+        .strip_modifiers(strip_modifiers)
+        .on_unknown(on_unknown.clone())
+        .run(text)
+}
+
+/// Builder for expanding emoji sequences to their CLDR short-name text descriptions
+/// (`"😀"` → `"grinning face"`).
+///
+/// The matching engine handles ZWJ sequences, skin-tone modifiers, flag/keycap sequences,
+/// and presentation selectors. Pure-ASCII input is returned unchanged. This uses the
+/// **built-in CLDR data** (latest English); the custom Python `EmojiProvider` override is
+/// Python-only and is not part of the Rust surface.
+///
+/// An emoji the CLDR table cannot name becomes `[?]` by default, the sentinel
+/// [`Transliterate`](crate::api::Transliterate) writes for a character it cannot romanize:
+/// as bundled, the 26 regional indicators standing alone (CLDR names them only in pairs)
+/// and the 96 Plane 14 tag characters standing alone. [`on_unknown`](Self::on_unknown)
+/// picks another policy.
+///
+/// ```
+/// use disarm::api::{Demojize, OnUnknown};
+/// assert_eq!(Demojize::new().run("\u{1F600}!"), "grinning face!");
+/// assert_eq!(Demojize::new().run("x\u{1F1E6}!"), "x[?]!");
+/// assert_eq!(Demojize::new().on_unknown(OnUnknown::Ignore).run("x\u{1F1E6}!"), "x!");
+/// assert_eq!(
+///     Demojize::new().on_unknown(OnUnknown::Preserve).run("x\u{1F1E6}!"),
+///     "x\u{1F1E6}!"
+/// );
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Demojize {
+    strip_modifiers: bool,
+    // `None` is the default `Replace("[?]")` without allocating the sentinel, as in
+    // `Transliterate`.
+    on_unknown: Option<OnUnknown>,
+}
+
+impl Demojize {
+    /// A new builder: modifiers kept, an unnamed emoji becomes `[?]`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Drop the modifier suffix (`": light skin tone"`, etc.) from each name.
+    #[must_use]
+    pub fn strip_modifiers(mut self, strip_modifiers: bool) -> Self {
+        self.strip_modifiers = strip_modifiers;
+        self
+    }
+
+    /// What to do with an emoji the CLDR table cannot name: [`OnUnknown::Replace`] writes
+    /// the string, [`OnUnknown::Ignore`] drops the emoji, [`OnUnknown::Preserve`] keeps it.
+    #[must_use]
+    pub fn on_unknown(mut self, on_unknown: OnUnknown) -> Self {
+        self.on_unknown = Some(on_unknown);
+        self
+    }
+
+    /// Expand the emoji in `text`.
+    #[must_use]
+    pub fn run(&self, text: &str) -> String {
+        let (mode, replace_with) = match &self.on_unknown {
+            None => (crate::ErrorMode::Replace, "[?]"),
+            Some(on_unknown) => on_unknown.parts(),
+        };
+        crate::emoji::demojize_named(text, self.strip_modifiers, mode, replace_with)
+    }
 }
 
 /// Replace every emoji in `text` with `replacement`, verbatim (#972).

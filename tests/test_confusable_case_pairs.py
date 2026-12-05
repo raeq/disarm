@@ -153,8 +153,8 @@ def test_both_spellings_fold_and_both_screen(upper: str, lower: str, target: str
     """
     assert disarm.normalize_confusables(upper) == target
     assert disarm.normalize_confusables(lower) == target.lower()
-    assert disarm.is_suspicious_hostname(f"{upper}.com")[0]
-    assert disarm.is_suspicious_hostname(f"{lower}.com")[0]
+    assert disarm.analyze_hostname(f"{upper}.com").suspicious
+    assert disarm.analyze_hostname(f"{lower}.com").suspicious
 
 
 def test_the_cherokee_rows_this_also_closed() -> None:

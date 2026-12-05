@@ -23,8 +23,8 @@
 use std::collections::HashSet;
 use std::hint::black_box;
 
-use disarm::api::strip_log_injection;
-use disarm::api::{canonicalize, canonicalize_strict, ml_normalize, search_key, strip_obfuscation};
+use disarm::api::StripLogInjection;
+use disarm::api::{canonicalize, canonicalize_strict, search_key, strip_obfuscation, MlNormalize};
 use disarm::api::{escape_html, percent_encode, UrlComponent};
 use disarm::api::{find_confusables, is_confusable, normalize_confusables, skeleton_key};
 use disarm::api::{has_anomalies, inspect_anomalies};
@@ -109,7 +109,9 @@ fn percent_encode_doc(text: String) -> usize {
 #[bench::cyrillic(doc("cyrillic_doc"))]
 fn strip_log_injection_doc(text: String) -> usize {
     black_box(
-        strip_log_injection(black_box(&text), black_box("\u{FFFD}"), black_box(false)).unwrap(),
+        black_box(StripLogInjection::new())
+            .try_run(black_box(&text))
+            .unwrap(),
     )
     .len()
 }
@@ -155,7 +157,12 @@ fn strip_obfuscation_doc(text: String) -> usize {
 #[bench::mixed_web(doc("mixed_web"))]
 #[bench::cyrillic(doc("cyrillic_doc"))]
 fn ml_normalize_doc(text: String) -> usize {
-    black_box(ml_normalize(black_box(&text), None, "cldr", true).unwrap()).len()
+    black_box(
+        black_box(MlNormalize::new())
+            .try_run(black_box(&text))
+            .unwrap(),
+    )
+    .len()
 }
 
 #[library_benchmark]

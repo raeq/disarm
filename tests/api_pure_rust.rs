@@ -26,8 +26,8 @@ fn confusables() {
 
 #[test]
 fn width_and_graphemes() {
-    assert_eq!(api::terminal_width("世界", false), 4);
-    assert_eq!(api::grapheme_width("a", false), 1);
+    assert_eq!(api::TerminalWidth::new().run("世界"), 4);
+    assert_eq!(api::GraphemeWidth::new().run("a"), 1);
     assert_eq!(api::grapheme_len("café"), 4);
     assert_eq!(api::grapheme_split("ab").len(), 2);
     assert_eq!(api::grapheme_truncate("hello", 3), "hel");
@@ -78,32 +78,32 @@ fn reverse_and_scripts() {
 #[test]
 fn filename_fallible() {
     // POSIX: only '/' and NUL are illegal, so '/' becomes the separator.
-    assert_eq!(
-        api::sanitize_filename("a/b", "_", 255, api::Platform::Posix, None, true).unwrap(),
-        "a_b"
-    );
-    // The lang argument is the one fallible input — an unknown code is rejected.
-    let err = api::sanitize_filename("x", "_", 255, api::Platform::Universal, Some("zzz"), true)
+    let posix = api::SanitizeFilename::new().platform(api::Platform::Posix);
+    assert_eq!(posix.try_run("a/b").unwrap(), "a_b");
+    // An unknown language code is rejected.
+    let err = api::SanitizeFilename::new()
+        .lang("zzz")
+        .try_run("x")
         .unwrap_err();
     assert_eq!(err.kind(), disarm::ErrorKind::InvalidArgument);
 }
 
 #[test]
 fn log_injection_fallible() {
-    assert_eq!(
-        api::strip_log_injection("a\r\nb", "?", false).unwrap(),
-        "a??b"
-    );
+    let question = api::StripLogInjection::new().replacement("?");
+    assert_eq!(question.try_run("a\r\nb").unwrap(), "a??b");
     // A replacement that itself contains a neutralized character is rejected.
-    assert!(api::strip_log_injection("x", "\r", false).is_err());
+    let bad = api::StripLogInjection::new().replacement("\r");
+    assert!(bad.try_run("x").is_err());
 }
 
 #[test]
 fn encoding_fallible() {
-    let decoded =
-        api::decode_to_utf8(&[0x63, 0x61, 0x66, 0xE9], Some("ISO-8859-1"), 0.0, false).unwrap();
+    let latin1 = api::DecodeToUtf8::new().encoding("ISO-8859-1");
+    let decoded = latin1.try_run(&[0x63, 0x61, 0x66, 0xE9]).unwrap();
     assert_eq!(decoded.text, "café");
-    assert!(api::decode_to_utf8(b"x", Some("FAKE-999"), 0.0, false).is_err());
+    let fake = api::DecodeToUtf8::new().encoding("FAKE-999");
+    assert!(fake.try_run(b"x").is_err());
     let det = api::detect_encoding(b"hello world");
     assert!(!det.label.is_empty() && det.confidence > 0.0);
 }
@@ -168,18 +168,18 @@ fn deprecated_preset_aliases_forward_to_new_names() {
 
 #[test]
 fn hostname() {
-    let analysis = api::is_suspicious_hostname("example.com");
+    let analysis = api::analyze_hostname("example.com");
     assert!(!analysis.suspicious);
     assert_eq!(analysis.canonical, "example.com");
+    assert!(!api::is_suspicious_hostname("example.com"));
     // A Cyrillic 'а' spoof in a Latin label is flagged.
-    let spoof = api::is_suspicious_hostname("p\u{0430}ypal.com");
-    assert!(spoof.suspicious);
+    assert!(api::is_suspicious_hostname("p\u{0430}ypal.com"));
 }
 
 #[test]
 fn emoji() {
     // Built-in CLDR demojize (the custom Python provider is binding-only).
-    assert_eq!(api::demojize("hi", false), "hi");
+    assert_eq!(api::Demojize::new().run("hi"), "hi");
 }
 
 // ── #586: the Layer-2 surface must converge, like Python already does ────────────

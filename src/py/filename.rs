@@ -9,23 +9,37 @@ use pyo3::prelude::*;
 
 /// `sanitize_filename(text, *, separator="_", max_length=255, platform="universal",
 /// lang=None, preserve_extension=True) -> str`
+///
+/// Runs [`crate::api::SanitizeFilename`]. An option left out keeps the builder's
+/// default, which is the Python default; the public wrapper passes every option.
 #[pyfunction]
-#[pyo3(signature = (text, *, separator = "_", max_length = 255, platform = "universal", lang = None, preserve_extension = true))]
+#[pyo3(signature = (text, *, separator = None, max_length = None, platform = None, lang = None, preserve_extension = None))]
 pub fn _sanitize_filename(
     text: &str,
-    separator: &str,
-    max_length: i64,
-    platform: &str,
+    separator: Option<&str>,
+    max_length: Option<i64>,
+    platform: Option<&str>,
     lang: Option<&str>,
-    preserve_extension: bool,
+    preserve_extension: Option<bool>,
 ) -> PyResult<String> {
-    let max_length = crate::error::checked_max_length(max_length)?;
-    Ok(crate::filename::sanitize_filename(
-        text,
-        separator,
-        max_length,
-        platform,
-        lang,
-        preserve_extension,
-    )?)
+    let mut builder = crate::api::SanitizeFilename::new();
+    if let Some(max_length) = max_length {
+        builder = builder.max_length(crate::error::checked_max_length(max_length)?);
+    }
+    // Layer 1 reads `lang` before `platform`, so an input with both wrong reports the
+    // language, as it did when the platform string reached Layer 1 directly.
+    crate::transliterate::validate_lang(lang)?;
+    if let Some(platform) = platform {
+        builder = builder.platform(platform.parse::<crate::api::Platform>()?);
+    }
+    if let Some(separator) = separator {
+        builder = builder.separator(separator);
+    }
+    if let Some(lang) = lang {
+        builder = builder.lang(lang);
+    }
+    if let Some(preserve_extension) = preserve_extension {
+        builder = builder.preserve_extension(preserve_extension);
+    }
+    Ok(builder.try_run(text)?)
 }

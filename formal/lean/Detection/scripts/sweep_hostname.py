@@ -23,7 +23,8 @@ def main() -> int:
     for cp in range(0x80, 0x110000):
         if 0xD800 <= cp <= 0xDFFF:
             continue
-        suspicious, analysis = disarm.is_suspicious_hostname("ev" + chr(cp) + "il.com")
+        analysis = disarm.analyze_hostname("ev" + chr(cp) + "il.com")
+        suspicious = analysis.suspicious
         if not suspicious and analysis.canonical == "evil.com":
             rows.append(cp)
     print(f"{len(rows)} code points deleted silently by the hostname screen")

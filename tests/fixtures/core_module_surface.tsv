@@ -20,6 +20,7 @@ _KEY_SCHEMA_VERSION	int
 _MAX_BATCH_SIZE	int
 _TextPipeline	class	builtins._TextPipeline
 _UNICODE_VERSION	str
+_analyze_hostname	function
 _anomaly_severity	function
 _canonicalize	function
 _canonicalize_strict	function
@@ -59,7 +60,6 @@ _is_confusable	function
 _is_mixed_script	function
 _is_normalized	function
 _is_normalized_stream_safe	function
-_is_suspicious_hostname	function
 _is_zalgo	function
 _list_langs	function
 _list_profiles	function

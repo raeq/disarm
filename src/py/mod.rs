@@ -150,7 +150,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(width::_grapheme_width, m)?)?;
 
     // Hostname safety
-    m.add_function(wrap_pyfunction!(hostname::_is_suspicious_hostname, m)?)?;
+    m.add_function(wrap_pyfunction!(hostname::_analyze_hostname, m)?)?;
     m.add_class::<hostname::HostnameAnalysis>()?;
     m.add_function(wrap_pyfunction!(anomalies::_has_anomalies, m)?)?;
     m.add_function(wrap_pyfunction!(anomalies::_anomaly_severity, m)?)?;

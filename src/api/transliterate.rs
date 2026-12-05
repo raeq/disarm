@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// Remove diacritical marks while preserving base characters (NFD → strip
 /// combining marks → NFC). For example `"café"` → `"cafe"`.
 ///
-/// **Destructive for Indic scripts, and not in the way "accent" suggests** (#624).
+/// **Destructive for Indic scripts, and not in the way "accent" suggests.**
 /// A Latin acute and a Devanagari vowel sign are both general category `Mn`, so
 /// both go — but in Latin an `Mn` is decoration and in an Indic script it carries
 /// the vowel. `José` → `Jose` stays readable; `বাংলা` → `বল` is not a word. Scope
@@ -371,7 +371,7 @@ pub struct Untranslatable {
     /// The input's own character at [`offset`](Self::offset). A base followed by combining
     /// marks is looked up as the character they compose to, so a decomposed spelling is
     /// judged as the precomposed one is; when that is what is reported, `ch` is the base as
-    /// written, and the report covers the cluster that starts there (#1040).
+    /// written, and the report covers the cluster that starts there.
     pub ch: char,
     /// Its byte offset in the input string.
     pub offset: usize,
@@ -434,7 +434,7 @@ pub fn clear_replacements() -> Result<(), Error> {
 /// Freeze the registration tables (langs + replacements). One-way latch: after
 /// this, every `register_*`/`remove_*`/`clear_*` call fails, so an application can
 /// configure canonicalization at startup and prevent later code from mutating the
-/// process-global state every caller shares (#64). Idempotent.
+/// process-global state every caller shares. Idempotent.
 ///
 /// A registration running on another thread when this is called either finishes
 /// first or fails: none lands after this returns.

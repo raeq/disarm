@@ -105,24 +105,19 @@ fn e1_registered_replacements_reach_try_run() {
 }
 
 /// D1: an emoji CLDR cannot name becomes the `[?]` sentinel, Python's documented
-/// default, and `demojize_with` picks the policy.
+/// default, and `Demojize::on_unknown` picks the policy.
 #[test]
 fn d1_unnameable_emoji_takes_the_sentinel() {
     let lone_ri = "\u{1F1E6}";
-    assert_eq!(api::demojize(lone_ri, false), "[?]");
-    assert_eq!(api::demojize_with(lone_ri, false, &OnUnknown::Ignore), "");
-    assert_eq!(
-        api::demojize_with(lone_ri, false, &OnUnknown::Preserve),
-        lone_ri
-    );
-    assert_eq!(
-        api::demojize_with(lone_ri, false, &OnUnknown::Replace("<?>".into())),
-        "<?>"
-    );
+    let with = |policy| api::Demojize::new().on_unknown(policy);
+    assert_eq!(api::Demojize::new().run(lone_ri), "[?]");
+    assert_eq!(with(OnUnknown::Ignore).run(lone_ri), "");
+    assert_eq!(with(OnUnknown::Preserve).run(lone_ri), lone_ri);
+    assert_eq!(with(OnUnknown::Replace("<?>".into())).run(lone_ri), "<?>");
     // A lone tag character is the other bundled class.
-    assert_eq!(api::demojize("\u{E0041}", false), "[?]");
+    assert_eq!(api::Demojize::new().run("\u{E0041}"), "[?]");
     // Named emoji are unchanged.
-    assert_eq!(api::demojize("\u{1F600}", false), "grinning face");
+    assert_eq!(api::Demojize::new().run("\u{1F600}"), "grinning face");
 }
 
 /// B1: the zalgo defaults every binding reads are the core's, and equal (#788).

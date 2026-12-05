@@ -116,6 +116,18 @@ it is a required check on `main`.
 
 > If an AI agent assisted the commit, it **also** needs an `Assisted-by:` trailer — see [Attribute the assistant][attribution]. The assistant is attributed there; the human still signs off here.
 
+## Adding to the Rust API
+
+A public function in `disarm::api` takes at most two parameters and no mode. Anything
+wider gets a builder named for the operation, as `Transliterate` and `Canonicalize` are:
+`new()` with the plain function's defaults, one setter per option, and `run(text)` or
+`try_run(text)`. A mode is a `#[non_exhaustive]` enum with `FromStr` and `Display`, never
+a `&str` or a `bool`, and no new `_with` function is added. A replaced function is
+deprecated, not removed, until 1.0.
+[docs/RUST_API.md](https://github.com/raeq/disarm/blob/main/docs/RUST_API.md) has the
+full rule and the deprecation schedule; `tests/api_surface_contract.rs` fails on a new
+wide function.
+
 ## Submitting changes
 
 All changes go through pull requests; direct pushes to `main` are blocked by branch

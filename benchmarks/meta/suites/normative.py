@@ -47,6 +47,15 @@ def _fires(fn: Callable[[str], bool], text: str) -> bool:
         return False
 
 
+def _hostname_analysis(disarm: object, host: str) -> object:
+    """The `HostnameAnalysis` on any build: `analyze_hostname` since 0.22, before that the
+    second element of the tuple `is_suspicious_hostname` returned."""
+    analyze = getattr(disarm, "analyze_hostname", None)
+    if analyze is not None:
+        return analyze(host)
+    return disarm.is_suspicious_hostname(host)[1]  # type: ignore[attr-defined]
+
+
 def _is_latin_target(target: str) -> bool:
     """Does this UTS #39 pair resolve to a Latin character?"""
     if not target:
@@ -460,7 +469,7 @@ class UTS39AugmentedScripts(SuiteBase):
 
     def reproduce(self) -> dict[str, float]:
         # augmented_script_probe.py. The gist reads HostnameAnalysis.mixed_script,
-        # not is_suspicious_hostname()[0]; the latter is an overall verdict that
+        # not the is_suspicious_hostname verdict; the latter is an overall verdict that
         # folds in several other rules, so it answers a different question.
         import disarm
 
@@ -468,7 +477,7 @@ class UTS39AugmentedScripts(SuiteBase):
         for _label, text, host, _spoof in self.CASES:
             anomalous = "mixed_script" in disarm.inspect_anomalies(text).kinds
             mixed = disarm.is_mixed_script(text)
-            _, analysis = disarm.is_suspicious_hostname(host)
+            analysis = _hostname_analysis(disarm, host)
             if anomalous != mixed or mixed != analysis.mixed_script:
                 disagreements += 1
         return {"cases": len(self.CASES), "three_way_disagreements": disagreements}
@@ -481,7 +490,7 @@ class UTS39AugmentedScripts(SuiteBase):
         disagreements = wrong = 0
         by_surface: Counter[str] = Counter()
         for _label, text, host, spoof in cases:
-            _, analysis = disarm.is_suspicious_hostname(host)
+            analysis = _hostname_analysis(disarm, host)
             verdicts = {
                 "is_mixed_script": disarm.is_mixed_script(text),
                 "inspect_anomalies": "mixed_script" in disarm.inspect_anomalies(text).kinds,

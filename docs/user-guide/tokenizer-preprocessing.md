@@ -51,15 +51,16 @@ the script is preserved:
 === "Rust"
 
     ```rust
-    use disarm::api;
+    use disarm::api::MlNormalize;
 
-    // ml_normalize(text, lang, emoji_style, fold_case) — lang=None preserves the script
-    assert_eq!(api::ml_normalize("CAFÉ", None, "cldr", true).unwrap(), "cafe");
-    assert_eq!(api::ml_normalize("Привет", None, "cldr", true).unwrap(), "привет");        // stays Cyrillic, normalized
-    assert_eq!(api::ml_normalize("Café — RÉSUMÉ 🎉", None, "cldr", true).unwrap(), "cafe — resume party popper");
+    // `new()`: no lang (the script is preserved), CLDR emoji names, case folded
+    let ml = MlNormalize::new();
+    assert_eq!(ml.try_run("CAFÉ").unwrap(), "cafe");
+    assert_eq!(ml.try_run("Привет").unwrap(), "привет");        // stays Cyrillic, normalized
+    assert_eq!(ml.try_run("Café — RÉSUMÉ 🎉").unwrap(), "cafe — resume party popper");
 
-    // fold_case=false keeps capitals for a cased model (#559).
-    assert_eq!(api::ml_normalize("CAFÉ", None, "cldr", false).unwrap(), "CAFE");
+    // fold_case(false) keeps capitals for a cased model.
+    assert_eq!(MlNormalize::new().fold_case(false).try_run("CAFÉ").unwrap(), "CAFE");
     ```
 
 !!! warning "Case folding is on by default — turn it off for a cased model"

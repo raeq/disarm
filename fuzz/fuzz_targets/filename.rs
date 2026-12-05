@@ -22,7 +22,7 @@
 #![no_main]
 
 use arbitrary::Arbitrary;
-use disarm::api::{sanitize_filename, Platform};
+use disarm::api::{Platform, SanitizeFilename};
 use disarm::ErrorKind;
 use disarm_fuzz::{text_and, Lang};
 use libfuzzer_sys::fuzz_target;
@@ -91,14 +91,15 @@ fuzz_target!(|data: &[u8]| {
             .chars()
             .all(|c| c.is_ascii_graphic() && c != '/' && c != '\\' && !illegal.contains(&c));
 
-    let out = match sanitize_filename(
-        &s,
-        sep,
-        max_length,
-        platform,
-        lang.as_deref(),
-        o.preserve_extension,
-    ) {
+    let mut builder = SanitizeFilename::new()
+        .separator(sep)
+        .max_length(max_length)
+        .platform(platform)
+        .preserve_extension(o.preserve_extension);
+    if let Some(l) = lang.as_deref() {
+        builder = builder.lang(l);
+    }
+    let out = match builder.try_run(&s) {
         Ok(out) => out,
         Err(e) => {
             assert_eq!(e.kind(), ErrorKind::InvalidArgument, "{e}");
@@ -158,14 +159,8 @@ fuzz_target!(|data: &[u8]| {
         );
     }
     // P9.
-    let again = sanitize_filename(
-        &out,
-        sep,
-        max_length,
-        platform,
-        lang.as_deref(),
-        o.preserve_extension,
-    )
-    .expect("the arguments were accepted once");
+    let again = builder
+        .try_run(&out)
+        .expect("the arguments were accepted once");
     assert_eq!(again, out, "P9: not a fixed point for {s:?}");
 });

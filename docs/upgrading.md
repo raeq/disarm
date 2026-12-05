@@ -31,15 +31,18 @@ allow = allowed.append
 
     ```python
     # WRONG - mechanical rename, branch polarity silently flipped
-    ok, details = is_suspicious_hostname(host)
+    ok = is_suspicious_hostname(host)
     if ok:
         allow(host)  # now allows *suspicious* hosts
 
     # RIGHT - invert the branch along with the name
-    suspicious, analysis = is_suspicious_hostname(host)
-    if not suspicious:
+    if not is_suspicious_hostname(host):
         allow(host)
     ```
+
+    Since 0.22.0 `is_suspicious_hostname` returns the verdict alone, and
+    `analyze_hostname` returns the `HostnameAnalysis`. Unpacking the former
+    `(suspicious, analysis)` tuple still works until 1.0, with a `DeprecationWarning`.
 
     For a spoof-detection library, this is exactly the failure an upgrade guide exists to
     prevent. See [`is_suspicious_hostname`](api/predicates.md#is_suspicious_hostname) for the

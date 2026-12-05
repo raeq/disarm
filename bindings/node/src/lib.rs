@@ -177,7 +177,11 @@ fn parse_policy(digit_policy: &str) -> Result<api::DigitPolicy, NapiError> {
 /// Whether `text` is already its own canonical form under `preset` (#730).
 #[napi]
 pub fn is_canonical(text: String, preset: String) -> Result<bool, NapiError> {
-    api::is_canonical(&text, &preset).map_err(|e| map_err(&e))
+    let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
+    api::IsCanonical::new()
+        .preset(preset)
+        .try_run(&text)
+        .map_err(|e| map_err(&e))
 }
 
 /// Whether `text` contains a character confusable with `target`.
@@ -329,7 +333,9 @@ pub fn nearest_match(
 /// emoji CLDR cannot name becomes `[?]`, as in every binding.
 #[napi]
 pub fn demojize(text: String, strip_modifiers: bool) -> String {
-    api::demojize(&text, strip_modifiers)
+    api::Demojize::new()
+        .strip_modifiers(strip_modifiers)
+        .run(&text)
 }
 
 /// Replace every emoji with `replacement`, verbatim (#972). The counterpart to
@@ -441,7 +447,9 @@ pub fn is_zalgo(text: String, threshold: Option<i64>) -> Result<bool, NapiError>
 /// Canonicalize, but fail rather than silently normalize a structural difference away.
 #[napi]
 pub fn canonicalize_strict(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::canonicalize_strict_with(&text, parse_policy(&digit_policy)?)
+    api::CanonicalizeStrict::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -453,7 +461,9 @@ pub fn strip_format(text: String) -> String {
 
 #[napi]
 pub fn strip_obfuscation(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::strip_obfuscation_with(&text, parse_policy(&digit_policy)?)
+    api::StripObfuscation::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -469,7 +479,9 @@ pub fn strip_obfuscation(text: String, digit_policy: String) -> Result<String, N
 /// non-Latin text from firing; a delimiter-only string is not reported.
 #[napi]
 pub fn canonicalize(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::canonicalize_with(&text, parse_policy(&digit_policy)?)
+    api::Canonicalize::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -497,15 +509,15 @@ pub fn sanitize_filename(
 ) -> Result<String, NapiError> {
     let max_length = checked_size("maxLength", max_length)?;
     let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
-    api::sanitize_filename(
-        &text,
-        &separator,
-        max_length,
-        platform,
-        lang.as_deref(),
-        preserve_extension,
-    )
-    .map_err(|e| map_err(&e))
+    let mut builder = api::SanitizeFilename::new()
+        .separator(separator)
+        .max_length(max_length)
+        .platform(platform)
+        .preserve_extension(preserve_extension);
+    if let Some(lang) = lang {
+        builder = builder.lang(lang);
+    }
+    builder.try_run(&text).map_err(|e| map_err(&e))
 }
 
 // ── Key-derivation presets (fallible, #404) ───────────────────────────────────
@@ -518,7 +530,11 @@ pub fn search_key(
     lang: Option<String>,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    api::search_key_with(&text, lang.as_deref(), parse_policy(&digit_policy)?)
+    let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -531,7 +547,11 @@ pub fn sort_key(
     lang: Option<String>,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    api::sort_key_with(&text, lang.as_deref(), parse_policy(&digit_policy)?)
+    let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -546,14 +566,20 @@ pub fn catalog_key(
     strict_iso9: bool,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    api::catalog_key_with(
-        &text,
-        lang.as_deref(),
-        strict_iso9,
-        parse_policy(&digit_policy)?,
-    )
-    .map(std::borrow::Cow::into_owned)
-    .map_err(|e| map_err(&e))
+    let scheme = if strict_iso9 {
+        api::Scheme::StrictIso9
+    } else {
+        api::Scheme::Default
+    };
+    let mut key = api::CatalogKey::new()
+        .scheme(scheme)
+        .digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// ML/NLP normalization: resolve deletions → NFKC → emoji→text → transliterate →
@@ -570,12 +596,29 @@ pub fn ml_normalize(
     emoji_style: String,
     fold_case: bool,
 ) -> Result<String, NapiError> {
-    api::ml_normalize(&text, lang.as_deref(), &emoji_style, fold_case)
+    let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
+    let mut builder = api::MlNormalize::new()
+        .emoji_style(emoji_style)
+        .fold_case(fold_case);
+    if let Some(lang) = lang {
+        builder = builder.lang(lang);
+    }
+    builder
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
 
 // ── Grapheme clusters ─────────────────────────────────────────────────────────
+
+/// The `ambiguousWide` flag this binding takes, as the core's width mode.
+fn ambiguous_width(ambiguous_wide: bool) -> api::AmbiguousWidth {
+    if ambiguous_wide {
+        api::AmbiguousWidth::Wide
+    } else {
+        api::AmbiguousWidth::Narrow
+    }
+}
 
 #[napi]
 pub fn grapheme_len(text: String) -> i64 {
@@ -595,12 +638,16 @@ pub fn grapheme_truncate(text: String, max_graphemes: i64) -> Result<String, Nap
 
 #[napi]
 pub fn grapheme_width(cluster: String, ambiguous_wide: bool) -> i64 {
-    api::grapheme_width(&cluster, ambiguous_wide) as i64
+    api::GraphemeWidth::new()
+        .ambiguous_width(ambiguous_width(ambiguous_wide))
+        .run(&cluster) as i64
 }
 
 #[napi]
 pub fn terminal_width(text: String, ambiguous_wide: bool) -> i64 {
-    api::terminal_width(&text, ambiguous_wide) as i64
+    api::TerminalWidth::new()
+        .ambiguous_width(ambiguous_width(ambiguous_wide))
+        .run(&text) as i64
 }
 
 // ── Hostname / script analysis ────────────────────────────────────────────────
@@ -611,7 +658,7 @@ pub fn terminal_width(text: String, ambiguous_wide: bool) -> i64 {
 /// #412). A `false` asserts nothing was *found*, not that the host is safe.
 #[napi]
 pub fn is_suspicious_hostname(host: String) -> bool {
-    api::is_suspicious_hostname(&host).suspicious
+    api::is_suspicious_hostname(&host)
 }
 
 /// Findings from a hostname homoglyph analysis (#549). Factual signals only — a
@@ -670,7 +717,9 @@ pub struct HostnameAnalysis {
 /// the boolean shorthand for `.suspicious`.
 #[napi]
 pub fn analyze_hostname(host: String, contractions: bool) -> HostnameAnalysis {
-    let a = api::analyze_hostname_with(&host, contractions);
+    let a = api::AnalyzeHostname::new()
+        .contractions(contractions)
+        .run(&host);
     HostnameAnalysis {
         suspicious: a.suspicious,
         scripts: a.scripts,

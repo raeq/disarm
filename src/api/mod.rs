@@ -42,7 +42,8 @@ pub use transliterate::*;
 /// use disarm::api::TargetScript;
 /// assert_eq!("раypal".normalize_confusables(TargetScript::Latin), "paypal");
 /// assert_eq!("café".strip_accents(), "cafe");
-/// assert!("p\u{0430}ypal.com".is_suspicious_hostname().suspicious);
+/// assert!("p\u{0430}ypal.com".is_suspicious_hostname());
+/// assert!("p\u{0430}ypal.com".analyze_hostname().mixed_script);
 /// ```
 pub trait DisarmStr: AsRef<str> {
     /// See [`normalize_confusables`].
@@ -77,10 +78,17 @@ pub trait DisarmStr: AsRef<str> {
     fn transliterate(&self) -> Result<Cow<'_, str>, Error> {
         transliterate(self.as_ref())
     }
-    /// See [`demojize`].
+    /// See [`Demojize`].
+    #[deprecated(
+        since = "0.22.0",
+        note = "use `Demojize::new().strip_modifiers(..).run(text)`; this signature is \
+                removed in 1.0"
+    )]
     #[must_use]
     fn demojize(&self, strip_modifiers: bool) -> String {
-        demojize(self.as_ref(), strip_modifiers)
+        Demojize::new()
+            .strip_modifiers(strip_modifiers)
+            .run(self.as_ref())
     }
     /// See [`normalize`].
     #[must_use]
@@ -119,8 +127,13 @@ pub trait DisarmStr: AsRef<str> {
     }
     /// See [`is_suspicious_hostname`].
     #[must_use]
-    fn is_suspicious_hostname(&self) -> HostnameAnalysis {
+    fn is_suspicious_hostname(&self) -> bool {
         is_suspicious_hostname(self.as_ref())
+    }
+    /// See [`analyze_hostname`].
+    #[must_use]
+    fn analyze_hostname(&self) -> HostnameAnalysis {
+        analyze_hostname(self.as_ref())
     }
     /// See [`grapheme_len`].
     #[must_use]
@@ -211,36 +224,45 @@ mod tests {
 
     #[test]
     fn terminal_width_sums_clusters() {
-        assert_eq!(terminal_width("hello", false), 5);
-        assert_eq!(terminal_width("世界", false), 4); // wide CJK
-        assert_eq!(terminal_width("", false), 0);
+        assert_eq!(TerminalWidth::new().run("hello"), 5);
+        assert_eq!(TerminalWidth::new().run("世界"), 4); // wide CJK
+        assert_eq!(TerminalWidth::new().run(""), 0);
     }
 
     #[test]
     fn grapheme_width_single_cluster() {
-        assert_eq!(grapheme_width("a", false), 1);
-        assert_eq!(grapheme_width("世", false), 2);
-        assert_eq!(grapheme_width("👨\u{200D}👩\u{200D}👧\u{200D}👦", false), 2);
+        assert_eq!(GraphemeWidth::new().run("a"), 1);
+        assert_eq!(GraphemeWidth::new().run("世"), 2);
         // ZWJ family
+        assert_eq!(
+            GraphemeWidth::new().run("👨\u{200D}👩\u{200D}👧\u{200D}👦"),
+            2
+        );
     }
 
     #[test]
     fn ambiguous_wide_policy() {
         // U+00A1 INVERTED EXCLAMATION MARK is East Asian Ambiguous.
-        assert_eq!(terminal_width("\u{00A1}", false), 1);
-        assert_eq!(terminal_width("\u{00A1}", true), 2);
-        assert_eq!(grapheme_width("\u{00A1}", true), 2);
+        let wide = AmbiguousWidth::Wide;
+        assert_eq!(TerminalWidth::new().run("\u{00A1}"), 1);
+        assert_eq!(
+            TerminalWidth::new().ambiguous_width(wide).run("\u{00A1}"),
+            2
+        );
+        assert_eq!(
+            GraphemeWidth::new().ambiguous_width(wide).run("\u{00A1}"),
+            2
+        );
     }
 
     #[test]
     fn sanitize_filename_happy_path() {
         // Transliterates to ASCII and strips illegal characters.
-        let out = sanitize_filename("héllo/wörld.txt", "_", 255, Platform::Universal, None, true)
-            .unwrap();
+        let out = SanitizeFilename::new().try_run("héllo/wörld.txt").unwrap();
         assert_eq!(out, "hello_world.txt");
         // POSIX keeps ':' (only '/' and NUL are illegal there).
-        let out = sanitize_filename("a:b", "_", 255, Platform::Posix, None, true).unwrap();
-        assert_eq!(out, "a:b");
+        let posix = SanitizeFilename::new().platform(Platform::Posix);
+        assert_eq!(posix.try_run("a:b").unwrap(), "a:b");
     }
 
     #[test]
@@ -249,27 +271,27 @@ mod tests {
         // one carrying a path separator (or NUL, whitespace, non-ASCII) is refused. A
         // space is accepted only as the whole separator (#1079).
         for sep in ["/", "\\", "\0", "_ ", "\u{202E}"] {
-            let err = sanitize_filename("../etc/passwd", sep, 255, Platform::Posix, None, true)
+            let err = SanitizeFilename::new()
+                .separator(sep)
+                .platform(Platform::Posix)
+                .try_run("../etc/passwd")
                 .unwrap_err();
             assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument, "{sep:?}");
             assert_eq!(err.code(), "invalid_filename_separator");
         }
-        assert_eq!(
-            sanitize_filename("a: b", " ", 255, Platform::Universal, None, true).unwrap(),
-            "a b"
-        );
-        assert_eq!(
-            sanitize_filename("a:b", "", 255, Platform::Universal, None, true).unwrap(),
-            "ab"
-        );
+        let with = |sep: &str| SanitizeFilename::new().separator(sep);
+        assert_eq!(with(" ").try_run("a: b").unwrap(), "a b");
+        assert_eq!(with("").try_run("a:b").unwrap(), "ab");
     }
 
     #[test]
     fn sanitize_filename_bad_lang_is_invalid_argument() {
         // An unknown language code surfaces the opaque Error, classified as
         // InvalidArgument (the first fallible Layer-2 path).
-        let err =
-            sanitize_filename("x", "_", 255, Platform::Universal, Some("zzz"), true).unwrap_err();
+        let err = SanitizeFilename::new()
+            .lang("zzz")
+            .try_run("x")
+            .unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
         // Opaque: no inner source leaks.
         assert!(std::error::Error::source(&err).is_none());
@@ -278,12 +300,17 @@ mod tests {
     #[test]
     fn decode_to_utf8_explicit_and_error() {
         // Explicit encoding round-trips; "café" in ISO-8859-1 is 0x63 61 66 E9.
-        let decoded =
-            decode_to_utf8(&[0x63, 0x61, 0x66, 0xE9], Some("ISO-8859-1"), 0.0, false).unwrap();
+        let decoded = DecodeToUtf8::new()
+            .encoding("ISO-8859-1")
+            .try_run(&[0x63, 0x61, 0x66, 0xE9])
+            .unwrap();
         assert_eq!(decoded.text, "café");
         assert!(!decoded.had_errors);
         // An unknown label surfaces the opaque Error (InvalidArgument).
-        let err = decode_to_utf8(b"hi", Some("FAKE-999"), 0.0, false).unwrap_err();
+        let err = DecodeToUtf8::new()
+            .encoding("FAKE-999")
+            .try_run(b"hi")
+            .unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
         // detect_encoding is infallible. ASCII is valid UTF-8, and the detector reports
         // the one confidence it ever gives.
@@ -300,15 +327,18 @@ mod tests {
     fn strip_log_injection_and_bad_replacement() {
         // CR/LF/NUL are neutralized; a clean line borrows.
         assert_eq!(
-            strip_log_injection("a\r\nb\0c", "\u{FFFD}", false).unwrap(),
+            StripLogInjection::new().try_run("a\r\nb\0c").unwrap(),
             "a\u{FFFD}\u{FFFD}b\u{FFFD}c"
         );
         assert!(matches!(
-            strip_log_injection("plain line", "\u{FFFD}", false).unwrap(),
+            StripLogInjection::new().try_run("plain line").unwrap(),
             std::borrow::Cow::Borrowed(_)
         ));
         // A replacement that itself contains a neutralized char (CR) is rejected.
-        let err = strip_log_injection("x", "\r", false).unwrap_err();
+        let err = StripLogInjection::new()
+            .replacement("\r")
+            .try_run("x")
+            .unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
         assert_eq!(err.code(), "invalid_log_replacement");
     }
@@ -353,9 +383,9 @@ mod tests {
         // Key presets are case/accent/script insensitive.
         assert_eq!(search_key("CAFÉ", None).unwrap(), "cafe");
         assert_eq!(sort_key("Москва", None).unwrap(), "moskva");
-        assert_eq!(catalog_key("Café", None, false).unwrap(), "cafe");
+        assert_eq!(CatalogKey::new().try_run("Café").unwrap(), "cafe");
         // ml_normalize lowercases, strips accents.
-        assert_eq!(ml_normalize("Café", None, "cldr", true).unwrap(), "cafe");
+        assert_eq!(MlNormalize::new().try_run("Café").unwrap(), "cafe");
         // Infallible presets.
         assert_eq!(strip_format("hello   world"), "hello world");
         assert_eq!(strip_bidi("pass\u{00AD}word"), "password");
@@ -368,7 +398,7 @@ mod tests {
             crate::ErrorKind::InvalidArgument
         );
         assert_eq!(
-            ml_normalize("x", None, "bogus", true).unwrap_err().kind(),
+            "bogus".parse::<EmojiStyle>().unwrap_err().kind(),
             crate::ErrorKind::InvalidArgument
         );
     }
@@ -407,13 +437,15 @@ mod tests {
     #[test]
     fn is_suspicious_hostname_surface() {
         // Plain ASCII hostname: not suspicious, single-script, canonical == input.
-        let a = is_suspicious_hostname("example.com");
+        let a = analyze_hostname("example.com");
         assert!(!a.suspicious && !a.mixed_script);
         assert_eq!(a.canonical, "example.com");
+        assert!(!is_suspicious_hostname("example.com"));
         // A label mixing Cyrillic 'а' (U+0430) into Latin "paypal" is a homoglyph
         // spoof — flagged, with the mixed-script / confusable findings set.
-        let a2 = is_suspicious_hostname("p\u{0430}ypal.com");
+        let a2 = analyze_hostname("p\u{0430}ypal.com");
         assert!(a2.suspicious);
         assert!(a2.mixed_script || a2.has_confusables);
+        assert!(is_suspicious_hostname("p\u{0430}ypal.com"));
     }
 }

@@ -152,14 +152,33 @@ def _row_for(base: dict[str, Any], out: Outcome) -> tuple[str, dict[str, Any]] |
     key = f"{out.method.subject_key}::{out.suite}"
     if key in suites:
         return key, suites[key]
-    others = [
-        (other, row)
-        for other, row in suites.items()
-        if other.rpartition("::")[2] == out.suite
+    others = [(other, row) for other, row in suites.items() if _same_row(other, row, out)]
+    return others[0] if len(others) == 1 else None
+
+
+def _same_row(key: str, row: dict[str, Any], out: Outcome) -> bool:
+    """Is this ``out``'s row for some build: one suite, one tool, one composition?"""
+    return (
+        key.rpartition("::")[2] == out.suite
         and row.get("subject") == out.method.subject
         and _composition(row.get("subject_version", "")) == _composition(out.method.subject_version)
-    ]
-    return others[0] if len(others) == 1 else None
+    )
+
+
+def dropped_rows(outcomes: list[Outcome], name: str = "default") -> dict[str, int]:
+    """Each row a rewrite from ``outcomes`` would lose, with its count of measurements.
+
+    :func:`save` replaces the file whole and keeps only OK runs, so a suite that
+    skipped, errored or was not selected loses its rows, and so does a tool that is
+    not installed. Nothing in the rewritten file shows they were there.
+    """
+    suites: dict[str, dict[str, Any]] = load(name).get("suites", {})
+    ok = [out for out in outcomes if out.status is Status.OK]
+    return {
+        key: len(row.get("measurements", {}))
+        for key, row in sorted(suites.items())
+        if not any(_same_row(key, row, out) for out in ok)
+    }
 
 
 def without_a_row(outcomes: list[Outcome], name: str = "default") -> list[str]:

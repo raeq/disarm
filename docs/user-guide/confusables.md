@@ -422,7 +422,20 @@ By default, confusables are normalized to Latin. You can specify a different tar
 | `"arabic"` | 373 | Non-Arabic → Arabic. `⸮`→`؟`, `𞣉`→`٣`, etc. |
 | `"hebrew"` | 261 | Non-Hebrew → Hebrew. `ℵ`→`א`, `∸`→`﬩`, etc. |
 
-Characters without a confusable equivalent in the target script pass through unchanged. This is pure visual mapping — not transliteration. Latin `f` has no Cyrillic lookalike, so it stays as `f`.
+Characters without a confusable equivalent in the target script are not mapped. This is pure visual mapping — not transliteration. Latin `f` has no Cyrillic lookalike, so it stays as `f`.
+
+The output is composed cluster by cluster, whether or not anything in a cluster folds, so
+text the fold does not touch can still come back different, and it is not NFC either. A
+decomposed `é` comes back as `U+00E9`, and `U+05E9` `U+05C2` (shin and sin dot) comes back
+as `U+FB2B`, a composition-excluded form that NFC never produces; a lone `U+212B` stays
+`U+212B`, where NFC gives `U+00C5`. Normalize the result yourself if you need NFC:
+
+```python
+from disarm import normalize, normalize_confusables
+
+assert normalize_confusables("\u05e9\u05c2") == "\ufb2b"
+assert normalize(normalize_confusables("\u05e9\u05c2"), form="NFC") == "\u05e9\u05c2"
+```
 
 ### The targets are not views of one table
 

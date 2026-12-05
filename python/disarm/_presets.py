@@ -1401,6 +1401,14 @@ def get_pipeline(profile: str, *, digit_policy: str = "numeric") -> TextPipeline
     never run, so a non-default one is refused rather than kept. ``rag_ingest`` recovers
     by transliteration, not by a fold.
 
+    Warning:
+        ``normalize_web_input`` is for Latin-script input. It folds confusables toward
+        Latin without transliterating, so a non-Latin letter with a Latin look-alike is
+        replaced and the rest of the word is not: Moscow in Cyrillic comes back as
+        ``Mockba``, and a Hebrew or Arabic word gains a Latin ``l``. For multilingual
+        input, build keys with `canonicalize_strict` or use a profile that transliterates,
+        such as ``search_index``.
+
     Note:
         A *profile* name is not a `PRESETS` key, and the two sets are
         disjoint — ``get_pipeline("canonicalize")`` raises. `PRESETS` holds

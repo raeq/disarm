@@ -78,15 +78,25 @@ assert pipe("Città di Firenze") == "citta di firenze"
 
 **Use case:** Lightweight Unicode normalization of web form input (NFKC + confusable-folding). This is *input* normalization, **not** output sanitization — it performs no escaping and is not an XSS/HTML/SQL defense (see [Threat Model](https://github.com/raeq/disarm/blob/main/THREAT_MODEL.md)). It is intentionally lighter than `canonicalize_strict()`: it strips control and zero-width characters and the Private Use Area, and keeps bidi controls, zalgo marks, the TAG block and variation selectors. Use that function for adversarial input.
 
+!!! warning "For Latin-script input only"
+    The profile folds confusables toward Latin and does not transliterate, so a non-Latin
+    letter with a Latin look-alike is replaced and the rest of the word is not. Moscow in
+    Cyrillic comes back as `Mockba`, Greek `Αθήνα` as `Aoήva`, and a Hebrew or Arabic word
+    gains a Latin `l`. For a form that takes multilingual input, do not keep this output as
+    the text. Build comparison keys with `canonicalize_strict()`, which folds the same way and
+    is documented as a key for identifiers, or use a profile that transliterates first, such
+    as `search_index`.
+
 ```python
 pipe = get_pipeline("normalize_web_input")
 assert pipe("  Hello   World  ") == "Hello World"
+assert pipe("\u041c\u043e\u0441\u043a\u0432\u0430") == "Mockba"
 ```
 
 | Property | Value |
 |----------|-------|
 | Steps | NFKC → confusables → strip_control → strip_zero_width → strip_pua → collapse_whitespace |
-| Output charset | UTF-8 (original script preserved) |
+| Output charset | UTF-8; non-Latin letters with a Latin look-alike become Latin |
 | Reversibility | No (NFKC is lossy for some characters) |
 | Confusables | Folds TR39 confusable homoglyphs (not an output/injection defense) |
 

@@ -53,12 +53,8 @@ bitflags! {
         /// LLM-pipeline docs send a guardrail author to — could not strip PUA even in
         /// principle, and passed through exactly what `canonicalize` removes.
         ///
-        /// Set by `ProfileSpec::build`, which is the only thing that sets it. It is
-        /// deliberately **not** a `Pipeline::new` parameter: that constructor is the
-        /// public hand-built path across six bindings, and adding a thirteenth positional
-        /// argument to it is a breaking change owed to all of them. #814 is about the
-        /// named profiles, which are curated recommendations and can take the preset
-        /// policy without a signature change. Exposing it to a caller is its own change.
+        /// Set from the `strip_pua` parameter of `Pipeline::new`, which a profile and a
+        /// hand-built `TextPipeline` both pass.
         const STRIP_PUA = 0b1_0000_0000_0000;
         /// The case fold that runs AFTER the second confusable pass (#751).
         ///
@@ -125,8 +121,8 @@ bitflags! {
 /// this one list, so the order a pipeline *reports* can never diverge from the
 /// order it *runs* — structurally preventing the #141-class bug where reported
 /// and executed positions drifted apart. To add a step: add its flag here in the
-/// correct position and handle it in `apply_step`. Do not encode order anywhere
-/// else.
+/// correct position and handle it in `Pipeline::apply_step_into`. Do not encode order
+/// anywhere else.
 ///
 /// Transliterate runs BEFORE confusables so non-Latin scripts are fully
 /// romanized before confusable normalization; running confusables first on
@@ -156,20 +152,6 @@ const STEP_ORDER: &[(PipelineSteps, &str)] = &[
     // `demojize`/`transliterate` byte-identical (#914).
     (PipelineSteps::STRIP_PLANE14, "strip_plane14"),
     (PipelineSteps::DEMOJIZE, "demojize"),
-    // The confusable fold runs a second time after `fold_case` — see
-    // `CONFUSABLES_POST` below the `strip_accents`/`transliterate`/`confusables` run.
-    //
-    // A cased letter whose *folded* form is in the confusable table and whose original is
-    // not folded only on a second call: `\u{00DE}` has no entry, case-folds to
-    // `\u{00FE}`, and only then folds to `p`. Measured over the BMP, 126 code points
-    // behaved that way in `llm_guardrail`.
-    //
-    // `fold_case` itself is NOT moved earlier, and an earlier draft of this comment said
-    // it was (#871 review). Folding before the confusable fold would also close the class
-    // and is the wrong trade: 73 cased code points fold to a different target than their
-    // case pair — `\u{00D0}` is `D` where `\u{00F0}` is unmapped, `\u{0397}` is `H` where
-    // `\u{03B7}` is `n` — so pre-folding loses the uppercase mapping outright rather than
-    // reaching it one pass later.
     (PipelineSteps::STRIP_ACCENTS, "strip_accents"),
     (PipelineSteps::TRANSLITERATE, "transliterate"),
     // #834: `NORMALIZE` runs first, so the fold here sees an NFKC image rather than the
@@ -185,6 +167,7 @@ const STEP_ORDER: &[(PipelineSteps, &str)] = &[
     // report.
     (PipelineSteps::CONFUSABLES, "confusables"),
     (PipelineSteps::FOLD_CASE, "fold_case"),
+    // The fold again, after the case fold: see the `CONFUSABLES_POST` flag for why.
     (PipelineSteps::CONFUSABLES_POST, "confusables"),
     // #751: the pass above can EMIT an uppercase letter — ten Cherokee small letters fold
     // to one — and there was no case fold after it, so the profile returned `B` on the
@@ -559,7 +542,7 @@ impl Pipeline {
     /// Iterates the single [`STEP_ORDER`] source so the execution order is, by
     /// construction, the order `steps()` reports — there is no second list to
     /// drift out of sync (#174). Each active step is applied as its own pass via
-    /// `apply_step`.
+    /// `apply_step_into`.
     ///
     /// Uses `Cow<str>` to avoid cloning the input when no steps modify it
     /// (e.g. empty pipeline, or input that passes through unchanged).
@@ -576,20 +559,23 @@ impl Pipeline {
     /// A named profile runs the list again until the output stops changing, bounded by
     /// [`crate::presets::CONFUSABLE_FIXED_POINT_ITERS`] (see the `fixed_point` field). Text a
     /// first pass leaves unchanged is already a fixed point and costs one pass, as before.
+    /// Text still changing at the bound is refused with [`ErrorRepr::FoldDidNotConverge`]
+    /// rather than returned as it stood after the last pass.
     pub(crate) fn process(&self, text: &str) -> Result<String, ErrorRepr> {
         let once = self.process_once(text)?;
         if !self.fixed_point || once == text {
             return Ok(once);
         }
         let mut cur = once;
-        for _ in 0..crate::presets::CONFUSABLE_FIXED_POINT_ITERS {
+        let budget = confusables::pass_budget(crate::presets::CONFUSABLE_FIXED_POINT_ITERS);
+        for _ in 0..budget {
             let next = self.process_once(&cur)?;
             if next == cur {
-                break;
+                return Ok(cur);
             }
             cur = next;
         }
-        Ok(cur)
+        Err(confusables::did_not_converge(budget))
     }
 
     /// One pass of the active steps, in [`STEP_ORDER`].
@@ -712,9 +698,8 @@ impl Pipeline {
                 }
             }
         } else if step == PipelineSteps::CONFUSABLES || step == PipelineSteps::CONFUSABLES_POST {
-            // `Numeric`, which is what this did implicitly before the fold took a
-            // policy. Exposing the choice on `TextPipeline` is a public parameter owed
-            // across six bindings and is left to its own change (#646 §2).
+            // Under `self.digit_policy`, which a caller sets on a `TextPipeline` and through
+            // `get_pipeline`; `Numeric` unless one does.
             //
             // Iterated to a fixed point against the pipeline's OWN form when it normalizes
             // (#886) — `NFKC` for every profile that configures one, not the `NFC` the
@@ -741,7 +726,7 @@ impl Pipeline {
             let mut nxt = String::new();
             let mut cur_is_normal = false;
             let mut settled = false;
-            for _ in 0..crate::presets::CONFUSABLE_FIXED_POINT_ITERS {
+            for _ in 0..confusables::pass_budget(crate::presets::CONFUSABLE_FIXED_POINT_ITERS) {
                 confusables::normalize_confusables_into(
                     &cur,
                     "latin",
@@ -1438,8 +1423,8 @@ mod tests {
         // If a new PipelineSteps flag is added but not registered in STEP_ORDER,
         // it would be neither executed nor reported. This fails loudly instead.
         //
-        // `FOLD_CASE_PRE` is its own flag rather than a second `FOLD_CASE` entry, so
-        // this stays an exactly-once check (#852).
+        // `CONFUSABLES_POST` is its own flag rather than a second `CONFUSABLES` entry, and
+        // `FOLD_CASE_POST` likewise, so this stays an exactly-once check.
         let mut seen = PipelineSteps::empty();
         for (flag, _name) in STEP_ORDER {
             assert!(
@@ -1458,10 +1443,10 @@ mod tests {
     #[test]
     fn every_step_in_order_is_actually_applied() {
         // For each step, a pipeline with ONLY that step enabled must change a
-        // witness input — proving apply_step has a real branch for the flag
-        // rather than silently falling through to the `else { buf }` arm. A new
+        // witness input — proving `apply_step_into` has a real branch for the flag
+        // rather than silently falling through to the `else { Ok(false) }` arm. A new
         // step added to STEP_ORDER without a witness here panics, forcing the
-        // author to exercise its apply_step branch.
+        // author to exercise its branch.
         for (flag, name) in STEP_ORDER {
             let (form, input): (Option<&str>, &str) = if *flag == PipelineSteps::NORMALIZE
                 || *flag == PipelineSteps::NORMALIZE_POST
@@ -1503,7 +1488,7 @@ mod tests {
                 (None, "a  b")
             } else {
                 panic!(
-                    "no witness for new step '{name}'; add one so apply_step coverage stays gated"
+                    "no witness for new step '{name}'; add one so apply_step_into coverage stays gated"
                 );
             };
             // strip_zalgo needs its cap set for the witness to fire.
@@ -1514,7 +1499,7 @@ mod tests {
             let out = p.process(input).unwrap();
             assert_ne!(
                 out, input,
-                "step '{name}' left its witness unchanged — apply_step may be missing a branch"
+                "step '{name}' left its witness unchanged — apply_step_into may be missing a branch"
             );
         }
     }
@@ -1842,9 +1827,7 @@ mod tests {
                 "transliterate",
                 "confusables",
                 "fold_case",
-                // The fold runs again after the case fold (#852): a cased letter whose
-                // folded form is in the confusable table and whose original is not would
-                // otherwise fold only on a second call.
+                // `CONFUSABLES_POST`: the fold again, after the case fold.
                 "confusables",
                 "fold_case",
                 "strip_control",
@@ -2179,12 +2162,10 @@ mod tests {
             p
         }
 
-        /// Pipeline without confusables — used for idempotency testing.
-        /// Confusables intentionally remaps ASCII characters that
-        /// transliteration produced (e.g. `|` → `l`), so the combined
-        /// pipeline stabilises in one pass but is not idempotent in the
-        /// mathematical sense.  All other steps are individually
-        /// idempotent and their composition must be too.
+        /// Every step but `CONFUSABLES` — used for idempotency testing. The fold still
+        /// runs, as `CONFUSABLES_POST` after the case fold. This list is held to one pass
+        /// (`pipeline_all_steps_idempotent`) and the full list to two
+        /// (`pipeline_all_steps_stabilises`).
         fn idempotent_steps_pipeline() -> Pipeline {
             let mut p = pipeline(
                 PipelineSteps::all() & !PipelineSteps::CONFUSABLES,
@@ -2230,9 +2211,8 @@ mod tests {
             }
 
             /// Full pipeline (including confusables) stabilises in two
-            /// passes: confusables runs before transliterate, so
-            /// transliteration output only passes through confusables on
-            /// the second application.
+            /// passes. A hand-built pipeline runs its steps once, and this
+            /// holds the full list to two rather than one.
             #[test]
             fn pipeline_all_steps_stabilises(s in "\\PC*") {
                 let p = all_steps_pipeline();

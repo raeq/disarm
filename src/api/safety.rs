@@ -102,7 +102,7 @@ impl std::str::FromStr for TargetScript {
 }
 
 /// Replace Unicode confusable homoglyphs with their `target`-script prototypes
-/// (TR39). Characters with no mapping pass through unchanged.
+/// (TR39). A character with no mapping is not replaced.
 ///
 /// Each base + combining-mark cluster is canonically composed at lookup (#475, in the
 /// Layer-1 core), so the fold is invariant to the input's normal form — a decomposed
@@ -112,6 +112,21 @@ impl std::str::FromStr for TargetScript {
 /// SIGN, is looked up as written. A cluster also takes in the one starter that composes
 /// with the character before it, U+16D67 (Kirat Rai, Unicode 16); until the Lean model
 /// in `formal/lean/Confusables` found it, U+16D68 and its NFD folded differently.
+///
+/// **So the output is composed cluster by cluster, and it is not NFC.** A cluster comes
+/// back composed whether or not anything in it folds, which means text the fold leaves
+/// alone can still change: a decomposed `e` + U+0301 comes back as U+00E9, and U+05E9
+/// U+05C2 (shin and sin dot) as U+FB2B, a composition-excluded form NFC never produces.
+/// Normalize the result if you need NFC.
+///
+/// ```
+/// use disarm::api::{normalize_confusables, TargetScript};
+///
+/// assert_eq!(normalize_confusables("\u{5E9}\u{5C2}", TargetScript::Latin), "\u{FB2B}");
+/// assert_eq!(normalize_confusables("e\u{301}", TargetScript::Latin), "\u{E9}");
+/// // A singleton stays as written, where NFC would give U+00C5.
+/// assert_eq!(normalize_confusables("\u{212B}", TargetScript::Latin), "\u{212B}");
+/// ```
 ///
 /// The fold iterates to a fixed point (#522/#586), so the result is idempotent —
 /// `f(f(x)) == f(x)` — and complete: [`is_confusable`] is always false for the output.
@@ -126,8 +141,15 @@ impl std::str::FromStr for TargetScript {
 /// conjoining Hangul leading consonant or U+16D67) and nothing folds, which allocates
 /// nothing, and `Cow::Owned` otherwise, even when the owned string equals the input.
 /// Being NFC is not the test: `"x\u{0301}"` is NFC and comes back owned, and U+2126
-/// is not NFC and comes back borrowed. Infallible: a [`TargetScript`] is always a
-/// supported script.
+/// is not NFC and comes back borrowed.
+///
+/// # Panics
+///
+/// If the fold is still changing when its pass budget runs out. No known input does
+/// that; the alternative was to return the last iterate, which [`is_confusable`] could
+/// still flag. The presets, the profiles and [`skeleton_key`](crate::api::skeleton_key)
+/// return an [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) error in the
+/// same case.
 #[must_use]
 pub fn normalize_confusables(text: &str, target: TargetScript) -> Cow<'_, str> {
     normalize_confusables_with(text, target, DigitPolicy::Numeric)
@@ -237,14 +259,21 @@ impl std::fmt::Display for DigitPolicy {
 ///     "google"
 /// );
 /// ```
+///
+/// # Panics
+///
+/// As [`normalize_confusables`]: if the fold is still changing when its pass budget runs
+/// out, which no known input does.
 #[must_use]
 pub fn normalize_confusables_with(
     text: &str,
     target: TargetScript,
     digit_policy: DigitPolicy,
 ) -> Cow<'_, str> {
-    // The only error paths of the Layer-1 fn are unsupported target/policy *strings*;
-    // neither enum can produce one, so this is unreachable.
+    // The Layer-1 fn fails on an unsupported target or policy *string*, which neither enum
+    // can produce, and on a fold that does not settle within its pass budget, which no
+    // known input reaches. This signature has no way to return the second, and returning
+    // the last iterate could hand back text `is_confusable` still flags.
     //
     // #586: the *fixed-point* form, not the single-pass `_cow`. Folding and canonical
     // composition expose work for each other, so one pass can return output that
@@ -256,7 +285,7 @@ pub fn normalize_confusables_with(
         target.as_str(),
         digit_policy.as_str(),
     )
-    .expect("TargetScript and DigitPolicy always map to supported tokens")
+    .expect("the fold settles within its pass budget for a supported target and policy")
 }
 
 /// True if `text` contains any character confusable with a `target`-script
@@ -267,11 +296,24 @@ pub fn normalize_confusables_with(
 /// flip a composed `ç` from detected to not-detected). Infallible: a [`TargetScript`]
 /// is always a supported script.
 ///
-/// **Printable ASCII is never a detection (#957).** `"`, `` ` `` and `|` are TR39
-/// confusable sources and the fold rewrites all three, which is deliberate and is
-/// recorded in `docs/limitations.md`. Counting them here made this return `true` for
-/// every quoted sentence and every JSON document — 588 of the 1,342 pure-ASCII lines of
-/// this repository's own prose. The rows stay in the fold; they stop being reported.
+/// **ASCII punctuation, symbols and digits are never a detection.** The hebrew and arabic
+/// tables fold some of them (`'` and `"` to Hebrew letters, `|` to Arabic alef, `%` to the
+/// Arabic percent sign), and counting a TR39 source such as `"` once made this return
+/// `true` for 588 of the 1,342 pure-ASCII lines of this repository's own prose.
+/// ASCII **letters** are a detection wherever the target's table folds them. The latin
+/// table folds none; the cyrillic, hebrew and arabic tables fold 44 between them, so
+/// English text checked against one of those targets reports its look-alike letters.
+///
+/// ```
+/// use disarm::api::{is_confusable, TargetScript};
+///
+/// // Moscow in Cyrillic, with a Latin `o`.
+/// let moscow = "\u{43C}o\u{441}\u{43A}\u{432}\u{430}";
+/// assert!(is_confusable(moscow, TargetScript::Cyrillic));
+/// assert!(is_confusable("hello", TargetScript::Cyrillic));
+/// assert!(!is_confusable("hello", TargetScript::Latin));
+/// assert!(!is_confusable("say \"hi\" | grep", TargetScript::Hebrew));
+/// ```
 #[must_use]
 pub fn is_confusable(text: &str, target: TargetScript) -> bool {
     crate::confusables::is_confusable(text, target.as_str())
@@ -413,7 +455,8 @@ pub fn find_confusables(text: &str, target: TargetScript) -> Vec<MappedConfusabl
 
 /// [`find_confusables`], with the scripts the caller considers legitimate (#900).
 ///
-/// Printable ASCII is never reported, for the reason [`is_confusable`] gives (#957).
+/// ASCII punctuation, symbols and digits are never reported, and an ASCII letter is
+/// reported only under a target whose table folds it, as [`is_confusable`] describes.
 ///
 /// `find_confusables` asks *"could this character imitate a `target` letter"*, one
 /// character at a time, with no reference to the string around it. That is the right

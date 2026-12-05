@@ -109,6 +109,7 @@ def test_documented_example_outputs():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.serial
 @pytest.mark.slow
 def test_short_string_faster_than_unidecode():
     """Per-call, short mixed-script field. Published ~13–17×; floor 4×."""
@@ -120,6 +121,7 @@ def test_short_string_faster_than_unidecode():
     assert ratio > 4, f"short-string vs Unidecode: {ratio:.1f}x (floor 4x)"
 
 
+@pytest.mark.serial
 @pytest.mark.slow
 def test_document_scale_faster_than_unidecode():
     """Document scale (~3 KB). Published 24–116× Latin / ~13× Cyrillic; floor 6×."""
@@ -133,6 +135,7 @@ def test_document_scale_faster_than_unidecode():
     assert ratio > 6, f"document-scale vs Unidecode: {ratio:.1f}x (floor 6x)"
 
 
+@pytest.mark.serial
 @pytest.mark.slow
 def test_sanitize_filename_faster_than_pathvalidate():
     """Published ~7–11× vs pathvalidate; floor 3×."""

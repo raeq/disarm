@@ -91,10 +91,13 @@ jobs:
           # The seed is logged first, and is a step output the failure issue quotes.
           # `pytest -m hypothesis --hypothesis-profile=nightly --hypothesis-seed=<seed>`
           # reproduces the run.
+          #
+          # `not serial`: a wall-clock test in a Hypothesis module runs in ci.yml's serial
+          # step, not under this run's `-n auto` (tests/test_serial_tier.py).
           SEED=$(python -c 'import secrets; print(secrets.randbelow(2**32))')
           echo "seed=$SEED" >> "$GITHUB_OUTPUT"
           echo "Hypothesis seed: $SEED" | tee hypothesis.log
-          pytest -m hypothesis --hypothesis-profile=nightly --hypothesis-seed="$SEED" --tb=short -q 2>&1 | tee -a hypothesis.log
+          pytest -m "hypothesis and not serial" --hypothesis-profile=nightly --hypothesis-seed="$SEED" --tb=short -q 2>&1 | tee -a hypothesis.log
           exit "${PIPESTATUS[0]}"
 
       - name: Upload the log

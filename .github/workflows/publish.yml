@@ -29,6 +29,14 @@ jobs:
   tier3:
     name: Tier 3 (exhaustive + formal)
     uses: ./.github/workflows/tier3.yml
+    # A ceiling, not a grant to the tests: tier3.yml's `report` job asks for
+    # `issues: write` to file a scheduled failure (#1312), and GitHub refuses to start a
+    # run whose called workflow asks for more than its caller allows, even for a job
+    # that would be skipped. `report` runs only on `schedule`, never here, and the test
+    # job keeps tier3.yml's own `contents: read`.
+    permissions:
+      contents: read
+      issues: write
 
   build-sdist:
     name: Build source distribution

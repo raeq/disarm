@@ -31,6 +31,7 @@ looks like a complete gate and reads like one.
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import urlparse
@@ -214,6 +215,9 @@ def _pins(step: dict) -> bool:
     return "pin_published_core.sh" in (step.get("run") or "")
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="a Linux runner's bash script; bash.exe on Windows is WSL"
+)
 @pytest.mark.parametrize("name", PUBLISHERS)
 def test_the_poll_waits_for_the_version_this_ref_releases(name: str) -> None:
     """The version expression, run for real, must yield the root crate's version.
@@ -266,6 +270,7 @@ def test_every_compile_on_the_publish_path_is_pinned_first(name: str) -> None:
     assert compiling, f"{name}: no compiling step found; the check above checked nothing"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
 def test_the_pin_script_is_executable() -> None:
     script = ROOT / "scripts" / "pin_published_core.sh"
     assert script.exists()

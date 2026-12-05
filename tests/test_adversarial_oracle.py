@@ -44,7 +44,8 @@ from hypothesis import strategies as st
 
 import disarm
 
-# Dev-tier property suite: excluded from CI's fast lane, run with `pytest -m hypothesis`.
+# Hypothesis tier: out of the default run; nightly at full budget and on every PR
+# under the `pr` profile. Run it with `pytest -m hypothesis`.
 #
 # The deprecation filter is the second half of the mark (#658). This module runs
 # every transform over every generated input, and three of them —
@@ -421,6 +422,9 @@ PATHOLOGICAL = {
 }
 
 
+# `serial`: a wall-clock bound, so it runs on a box with no other test workers on it
+# (tests/test_serial_tier.py). The Hypothesis runs deselect it; CI's serial step runs it.
+@pytest.mark.serial
 @pytest.mark.parametrize("label,s", list(PATHOLOGICAL.items()))
 def test_no_pathological_blowup(label, s):
     for name, f in TRANSFORMS:

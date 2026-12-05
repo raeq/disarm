@@ -229,6 +229,8 @@ pub(crate) fn transliterate_strict(
 /// Returns the core [`crate::ErrorRepr`] so it is unit-testable without a
 /// Python interpreter; the PyO3 shim
 /// `crate::py::transliterate::_validate_transliterate_args` wraps it.
+// Only that shim calls it; compiled for it and for the unit tests.
+#[cfg(any(feature = "extension-module", test))]
 pub(crate) fn validate_transliterate_args(
     lang: Option<&str>,
     target: Option<&str>,
@@ -280,6 +282,7 @@ pub(crate) fn validate_transliterate_args(
     Ok(())
 }
 
+#[cfg(feature = "extension-module")]
 type ContextDictRef = &'static crate::context::ContextDict;
 
 /// Context-aware transliteration using dictionary-based vowel restoration.
@@ -290,6 +293,9 @@ type ContextDictRef = &'static crate::context::ContextDict;
 ///
 /// Pure Layer-1 core (#38): returns the native [`crate::ErrorRepr`]; the PyO3
 /// shim `crate::py::transliterate::_transliterate_context` converts via `?`.
+// Only that shim calls it, and the Rust API has no context transliteration, so
+// the pure build leaves it out.
+#[cfg(feature = "extension-module")]
 pub(crate) fn transliterate_context(
     text: &str,
     lang: Option<&str>,

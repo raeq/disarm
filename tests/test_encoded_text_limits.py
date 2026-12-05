@@ -81,7 +81,7 @@ def test_the_threat_model_is_right_about_percent_encoding() -> None:
     assert "disarm does not decode these and does not detect them" not in page
     assert (
         "disarm does not rewrite these and `inspect_anomalies` does not report them. "
-        "`decode_smuggled` reads one of them, percent-encoding, once and rewrites nothing (#727)."
+        "`decode_smuggled` reads one of them, percent-encoding, once and rewrites nothing."
     ) in page
     assert "side effect and not a control" in page
 

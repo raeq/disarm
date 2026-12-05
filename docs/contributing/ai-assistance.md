@@ -1,6 +1,6 @@
 # A note on AI-assisted contributions
 
-AI tools are fine to use — many of us use them. The bar is simple and it's the same
+AI tools are fine to use — I use them myself. The bar is simple and it's the same
 bar that has always applied: **you must be able to reproduce and stand behind what you
 submit.**
 

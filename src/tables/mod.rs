@@ -206,7 +206,14 @@ pub fn has_registered_lang(code: &str) -> bool {
 
 /// Fail if the registered-language lock is poisoned. Every fallible entry point with a
 /// `lang` calls this (through `validate_lang`) before the engine reads the tables.
+///
+/// Until a language is registered this is one atomic load: [`register_lang`] sets
+/// [`HAS_REGISTERED_LANGS`] before its swap, so no lock can be poisoned while it reads
+/// `false`, and the lock is never touched (or first built) on that path.
 pub(crate) fn check_registered_langs() -> Result<(), crate::ErrorRepr> {
+    if !HAS_REGISTERED_LANGS.load(Ordering::Acquire) {
+        return Ok(());
+    }
     crate::lock::check(&LANG_TABLES, LANGS)
 }
 
@@ -602,10 +609,12 @@ pub(crate) fn register_lang(
     let mapping_count = char_map.len();
     tables.insert(code.to_owned(), Arc::new(char_map));
     crate::lock::fault_point("build");
-    crate::lock::swap(&LANG_TABLES, &mut tables, LANGS)?;
-    // Release so a reader's Acquire load that observes `true` also observes the
-    // swap above (same configure-then-use contract as `HAS_REPLACEMENTS`).
+    // Set before the swap, so a reader that finds the flag clear can skip the lock: a
+    // panic in the swap poisons it with the flag already set. Release pairs with the
+    // readers' Acquire (same configure-then-use contract as `HAS_REPLACEMENTS`); a
+    // reader that sees `true` before the swap lands reads the old tables under the lock.
     HAS_REGISTERED_LANGS.store(true, Ordering::Release);
+    crate::lock::swap(&LANG_TABLES, &mut tables, LANGS)?;
     tl_info!("register_lang: code={code:?} mappings={mapping_count}");
     // `tables` now holds the replaced map, dropped here, after the lock.
     Ok(())
@@ -677,6 +686,10 @@ fn publish_replacements(map: HashMap<String, String>) -> Result<(), crate::Error
     let has = !map.is_empty();
     let mut next = Replacements::new(map);
     crate::lock::fault_point("build");
+    // Readers take the locked path from here until the swap is done, so a panic in the
+    // swap poisons the lock with the flag set and no reader skips it. The flag is
+    // cleared only after a swap that completed.
+    HAS_REPLACEMENTS.store(true, Ordering::Release);
     crate::lock::swap(&REPLACEMENTS, &mut next, REPLACEMENTS_NAME)?;
     // Release so a reader's Acquire load that observes `true` also observes the swap.
     // (This does not order a registration with a concurrent transliteration: a reader
@@ -713,10 +726,11 @@ pub(crate) fn apply_registered_replacements(
     text: &str,
     max_len: usize,
 ) -> Result<Cow<'_, str>, crate::ErrorRepr> {
-    // Fast path: no replacements registered (single Acquire atomic load,
-    // pairing with the Release stores in the mutators). A poisoned lock still fails.
+    // Fast path: no replacements registered (single Acquire atomic load, pairing with
+    // the Release stores in the mutators). It neither reads nor first builds the lock.
+    // A writer sets the flag before its swap and clears it only after a completed
+    // one, so a lock a panic poisoned is never skipped here.
     if !HAS_REPLACEMENTS.load(Ordering::Acquire) {
-        crate::lock::check(&REPLACEMENTS, REPLACEMENTS_NAME)?;
         return Ok(Cow::Borrowed(text));
     }
     // #242 item 1: O(n) longest-match via the prebuilt automaton instead of the
@@ -1599,8 +1613,12 @@ mod tests {
             if !in_child("tables::tests::poisoned::replacements") {
                 return;
             }
-            poison(&REPLACEMENTS);
-            // With nothing registered the readers skip the lock, and still fail.
+            // A writer that panics in the swap, with nothing registered before it.
+            panic_at("swap", || {
+                let _ = api::clear_replacements();
+            });
+            assert!(REPLACEMENTS.is_poisoned());
+            // The fast path, which skips the lock when nothing is registered, fails too.
             assert_poisoned(api::transliterate("abc"));
             assert_poisoned(Transliterate::new().try_find_untranslatable("abc"));
             assert_poisoned(api::register_replacements(mapping("q", "x")));
@@ -1658,6 +1676,21 @@ mod tests {
                 let _ = api::register_replacements(mapping("q", "new"));
             });
             assert_eq!(api::transliterate("q").unwrap(), "old");
+        }
+
+        #[test]
+        fn a_panic_in_the_first_registration_fails_the_readers() {
+            if !in_child(
+                "tables::tests::poisoned::a_panic_in_the_first_registration_fails_the_readers",
+            ) {
+                return;
+            }
+            panic_at("swap", || {
+                let _ = api::register_lang("x-first", mapping("\u{436}", "zh"));
+            });
+            assert!(LANG_TABLES.is_poisoned());
+            // No language was registered before, and the fast path still fails.
+            assert_poisoned(api::validate_lang("de"));
         }
 
         #[test]

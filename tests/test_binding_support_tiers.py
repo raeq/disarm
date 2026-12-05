@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -65,6 +66,8 @@ def _gate(results: dict[str, str], event: str = "pull_request") -> subprocess.Co
     """Run `all-ok`'s script with every job green and every filter matched, then `results`."""
     if shutil.which("bash") is None:
         pytest.skip("bash is not installed")
+    if sys.platform == "win32":
+        pytest.skip("the roll-up runs on a Linux runner; bash.exe on Windows is WSL")
     (step,) = _jobs()["all-ok"]["steps"]
 
     def value(match: re.Match[str]) -> str:

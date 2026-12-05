@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import tomllib
 import warnings
 from pathlib import Path
 from types import ModuleType
@@ -72,3 +73,21 @@ def test_the_shim_docs_do_not_call_the_api_unchanged() -> None:
     for page in (SHIM / "README.md", SHIM / "translit" / "__init__.py"):
         text = " ".join(page.read_text(encoding="utf-8").split())
         assert "unchanged" not in text, page
+
+
+def test_every_place_names_the_same_shim_version() -> None:
+    """A half-done bump publishes a wheel whose warning and README name another release."""
+    project = tomllib.loads((SHIM / "pyproject.toml").read_text(encoding="utf-8"))
+    version = project["project"]["version"]
+    shim = load_shim()
+    assert shim.__version__ == version
+    readme = (SHIM / "README.md").read_text(encoding="utf-8")
+    assert f"`translit-rs {version}` is a thin compatibility shim" in readme
+    init = (SHIM / "translit" / "__init__.py").read_text(encoding="utf-8")
+    assert f"This {version} release is a thin compatibility shim" in init
+    assert f"This translit-rs {version} shim re-exports disarm" in init
+    workflow = (ROOT / ".github" / "workflows" / "publish-translit-rs.yml").read_text(
+        encoding="utf-8"
+    )
+    assert f"name: Build translit-rs {version}" in workflow
+    assert f"name: Publish translit-rs {version}" in workflow

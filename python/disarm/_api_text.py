@@ -59,7 +59,7 @@ def normalize_confusables(
         untrusted rather than merely mixed-script.
 
     Warning:
-        **`target_script` folds toward a script; it does not protect one** (#907).
+        **`target_script` folds toward a script; it does not protect one**.
         Passing a script does not mean "leave this script alone". It means "send
         confusables to this script's letters", and a word written in some *third*
         script is rewritten into the target::
@@ -75,10 +75,10 @@ def normalize_confusables(
         because those tables happen not to map Greek.
 
         Declaring which scripts a caller considers legitimate is a different question
-        with a different answer. It is tracked as ``allowed_scripts`` in #900.
+        with a different answer: `find_confusables` takes it as ``allowed_scripts``.
 
     Warning:
-        **The presets fold a different table, because NFKC runs first (#834).**
+        **The presets fold a different table, because NFKC runs first.**
         Every preset and profile that folds confusables normalizes to NFKC
         before doing it, so the fold sees a decomposed image of the input and
         **67 code points get a different answer** than they do here (5 for the
@@ -90,19 +90,19 @@ def normalize_confusables(
         Neither order is right everywhere, which is why both ship: 45 of the 67
         favour the preset answer (``\u2474`` is ``(1)`` rather than ``(l)``, the
         mathematical ``m`` is ``m`` rather than ``rn``, and the fullwidth ``"`` is
-        ``"`` rather than ``''``, #1236), 15 favour this one
+        ``"`` rather than ``''``), 15 favour this one
         (``\u00b4`` is ``'`` here and a space plus a combining acute there), and
         7 are judgment calls. What matters is that they differ.
 
         The consequence for keys: this function alone is **not** a canonical
         skeleton. ``\u2474`` folds to ``(l)`` while ASCII ``(1)`` stays ``(1)``,
-        because the table has no ASCII source (#1236) — so two strings
+        because the table has no ASCII source — so two strings
         a reader cannot tell apart get different keys here and the same key
         under any preset. Build keys with ``canonicalize`` or ``search_key``.
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644, #733). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         values. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -116,10 +116,10 @@ def normalize_confusables(
             The two RTL targets exist because generation drops an equivalence
             class entirely when no member belongs to the target script, so a
             class whose members are all Arabic folded to nothing under either of
-            the first two (#791/#792). They do **not** reach an intra-Arabic pair
+            the first two. They do **not** reach an intra-Arabic pair
             such as ``"\u06a9"`` against ``"\u0643"``: both members are already in
-            the target script, which a cross-script table cannot express (#848).
-        digit_policy: How non-Latin **digits** fold (#561).
+            the target script, which a cross-script table cannot express.
+        digit_policy: How non-Latin **digits** fold.
 
             ``"numeric"`` (default) sends them to the ASCII digit — ``०`` becomes
             ``0`` — which is the right reading for prose, where a Devanagari zero
@@ -139,7 +139,7 @@ def normalize_confusables(
             Latin table and carry TR39's Latin-script targets, so with
             ``target_script="cyrillic"`` this is a no-op.
 
-            ``"preserve"`` leaves the digit alone (#648). The other two both rewrite
+            ``"preserve"`` leaves the digit alone. The other two both rewrite
             a non-Latin numeral and neither keeps the script: ``२०२४`` becomes
             ``२0२४`` under ``"numeric"`` and ``२o२४`` under ``"tr39"``. Both are
             *mixed-script* numerals, which is neither the original nor a clean fold.
@@ -252,7 +252,7 @@ def sanitize_filename(
         What the sanitizer will not do is manufacture one. Compatibility folding
         maps five code points to ``%`` (``؉`` U+0609, ``؊`` U+060A, ``٪`` U+066A,
         ``﹪`` U+FE6A, ``％`` U+FF05), which used to assemble ``%2E%2E%2F`` out of
-        input containing no ``%`` at all (#721). The rule is exact and per
+        input containing no ``%`` at all. The rule is exact and per
         character: **every ``%`` in the output is one the input contained** (or
         part of a separator the caller chose). Typing one ``%`` does not let a
         folded one through.
@@ -299,7 +299,7 @@ def fold_case(text: str) -> str:
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644, #733). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         values. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -393,7 +393,7 @@ def is_case_fold_stable(text: str) -> bool:
 def collapse_whitespace(text: str) -> str:
     """Fold all Unicode whitespace runs to single ASCII spaces, trimming the ends.
 
-    Folds **whitespace only** (#433): the line controls (TAB/LF/VT/FF/CR), the
+    Folds **whitespace only**: the line controls (TAB/LF/VT/FF/CR), the
     information separators (U+001C–U+001F), NEL, the ``Zs``/``Zl``/``Zp`` spaces,
     and the blank-rendering set (Braille blank, the Hangul fillers) each fold to a
     single space. It does **not** delete control or zero-width characters — for
@@ -425,7 +425,7 @@ def collapse_whitespace(text: str) -> str:
 
 
 def strip_control_chars(text: str) -> str:
-    """Remove control characters that are **not** whitespace (#433).
+    """Remove control characters that are **not** whitespace.
 
     Deletes every C0/C1 control (NUL, BEL, ESC, DEL, the C1 block) *except* the
     ones `collapse_whitespace` folds — TAB, LF, VT, FF, CR, the information
@@ -464,10 +464,10 @@ def strip_zero_width_chars(text: str) -> str:
     - ``U+FEFF`` — BOM / zero-width no-break space
     - ``U+180E`` — Mongolian vowel separator (reclassified ``Zs`` → ``Cf`` in
       Unicode 6.3, so it is a format character despite the name)
-    - ``U+1BCA0``–``U+1BCA3`` — the Duployan shorthand format controls (#813)
-    - ``U+1D173``–``U+1D17A`` — the musical symbol format controls (#813)
+    - ``U+1BCA0``–``U+1BCA3`` — the Duployan shorthand format controls
+    - ``U+1D173``–``U+1D17A`` — the musical symbol format controls
     - ``U+2065`` — this and the next three are reserved as default-ignorable and not
-      assigned (#1103)
+      assigned
     - ``U+FFF0``–``U+FFF8``
     - ``U+E0080``–``U+E00FF``
     - ``U+E01F0``–``U+E0FFF``
@@ -549,7 +549,7 @@ def is_canonical(text: str, *, preset: str = "canonicalize") -> bool:
 
     That is not a detector bug to be fixed by widening it: ``ＮＨＫ`` is how a
     Japanese broadcaster writes its own name, and a detector that flags it is one
-    callers turn off (#633, #907). Two questions, two answers — ask this one when
+    callers turn off. Two questions, two answers — ask this one when
     you need canonicity, and ``has_anomalies`` when you need suspicion.
 
     Equivalent to ``globals()[preset](text) == text`` and defined by it, but it

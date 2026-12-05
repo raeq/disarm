@@ -15,7 +15,7 @@ def unidecode(text: str, errors: str = "ignore", replace_str: str = "?") -> str:
     """Drop-in replacement for ``from unidecode import unidecode``.
 
     Mirrors the Unidecode 1.3 signature
-    ``unidecode(string, errors="ignore", replace_str="?")`` (#72), mapping
+    ``unidecode(string, errors="ignore", replace_str="?")``, mapping
     Unidecode's *errors* values onto disarm's native error modes:
 
     - ``"ignore"`` (default) — drop unmapped characters.

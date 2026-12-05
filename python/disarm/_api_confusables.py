@@ -101,7 +101,7 @@ def is_confusable(
 
 
 def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[str]:
-    """Every upstream confusable source disarm's bundled table does not fold (#563).
+    """Every upstream confusable source disarm's bundled table does not fold.
 
     Read this as **exposure**, not as a score. A tool at 95% per-source coverage is not
     95% safe — it is one query away from the other 5%, and this set is where an adaptive
@@ -112,7 +112,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
     `CONFUSABLES_VERSION` and ``docs/provenance.md`` before reading any one
     codepoint as a defect.
 
-    **The population is TR39's, not the world's (#738).** This enumerates the 6,565
+    **The population is TR39's, not the world's.** This enumerates the 6,565
     single-code-point sources in ``confusables_upstream_sources.tsv`` — what upstream
     lists and disarm drops. A pair upstream never listed is outside the denominator as
     well as outside the table: ``U+4E28`` and ``U+3021`` score higher against ``l`` than
@@ -128,7 +128,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
     backtick, ``m`` and ``|``. TR39 is a *skeleton* transform (m→rn, I/1/|→l, 0→O, "→'',
     `→'), so those are upstream sources; disarm's table does not apply those rows because
     folding a legitimate ASCII ``m`` to ``rn`` corrupts prose and folding ``"`` to ``''``
-    breaks every JSON document (#1236). Nothing is filtered out here: a coverage report
+    breaks every JSON document. Nothing is filtered out here: a coverage report
     that quietly drops rows reads as coverage it does not have.
 
     Args:
@@ -138,7 +138,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
             largest for the RTL targets because most of TR39 has no Arabic or Hebrew
             member at all.
 
-            **Two spellings, and the member bridges them (#767).** `list_scripts` returns
+            **Two spellings, and the member bridges them.** `list_scripts` returns
             ``"Arabic"`` and this parameter's raw-string form takes ``"arabic"``; a raw
             string stays strict on purpose, so a caller who hard-coded the wrong one finds
             out. Pass the member and the question does not arise, since
@@ -152,7 +152,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
             entirely by a table's absence reads as coverage and is not. For the fair
             per-script figure — of the sources whose prototype is in script X, how many
             disarm reaches — call `confusable_coverage`, which answers for every script
-            including the ones with no bundled table (#963).
+            including the ones with no bundled table.
 
     Returns:
         A frozenset of single-character strings.
@@ -171,7 +171,7 @@ def unmapped_confusables(*, target_script: str | Script = "latin") -> frozenset[
 
 
 def confusable_coverage(script: str | Script) -> ConfusableCoverage:
-    """TR39 sources whose prototype is in *script*, and how many disarm folds (#963).
+    """TR39 sources whose prototype is in *script*, and how many disarm folds.
 
     The denominator `unmapped_confusables` does not have. That function measures one
     bundled table against the whole 6,565-source population, which is the right question
@@ -226,14 +226,14 @@ def find_confusables(
     target_script: str | Script = "latin",
     allowed_scripts: Iterable[str | Script] | None = None,
 ) -> list[tuple[str, int, str]]:
-    """Find the confusables in *text* that disarm's table **does** fold (#737).
+    """Find the confusables in *text* that disarm's table **does** fold.
 
     The mirror of `find_unmapped_confusables`: that one answers *"what would survive the
     fold?"* — exposure — and this one answers *"what did the fold change, and to what?"* —
     evidence.
 
     Note:
-        **Pair this with a key reducer; neither is complete (#882).** This function
+        **Pair this with a key reducer; neither is complete.** This function
         reports what *looks like* something else. `canonicalize` and the other key
         reducers report what two strings *collapse to*. Measured over
         ``confusable-bench.v1`` — 120 malicious identifiers, 20 benign — this catches 66
@@ -255,10 +255,10 @@ def find_confusables(
     anchored in *text* rather than in the composed intermediate — the same contract the
     sibling gives. Each reported character is the one *text* holds at that offset: a
     decomposed homoglyph is found as the character it composes to and reported as its
-    base, as written, with the fold of the composed character as ``target`` (#1040).
+    base, as written, with the fold of the composed character as ``target``.
 
     **This asks what could imitate a `target_script` letter, not what is
-    suspicious (#900).** It runs one character at a time with no reference to the
+    suspicious.** It runs one character at a time with no reference to the
     string around it, so a word written entirely in another script comes back as a
     list of findings — ``find_confusables("Москва")`` is six findings out of six
     letters, and Moscow is not an attack. A caller who gates registration on
@@ -321,7 +321,7 @@ def find_confusables(
 
 
 def decode_smuggled(text: str) -> list[SmuggledPayload]:
-    """Decode what a smuggled run *spells*, rather than reporting one is present (#701).
+    """Decode what a smuggled run *spells*, rather than reporting one is present.
 
     disarm strips the three ASCII-smuggling carriers and `inspect_anomalies` reports
     that invisible characters are there. Neither answer tells you the run reads
@@ -341,7 +341,7 @@ def decode_smuggled(text: str) -> list[SmuggledPayload]:
     | ``variation_bytes`` | ``U+FE00``–``U+FE0F``, ``U+E0100``–``U+E01EF`` | index 0–255 |
     | ``zero_width_binary`` | ``U+200B`` = 0, ``U+200C`` = 1 | MSB first; ZWJ/WJ/BOM separate |
     | ``sneaky_bits`` | ``U+2062`` = 0, ``U+2064`` = 1 | eight bits per byte, or unpadded with ``U+200B`` for a space |
-    | ``percent_escape`` | ``%XX``, two hex digits | one byte per triple, decoded once (#727) |
+    | ``percent_escape`` | ``%XX``, two hex digits | one byte per triple, decoded once |
 
     Carriers, then, plus one textual encoding, ``percent_escape``. It does not read base64,
     hex or binary; see the threat model.
@@ -401,7 +401,7 @@ def decode_smuggled(text: str) -> list[SmuggledPayload]:
 def find_unmapped_confusables(
     text: str, *, target_script: str | Script = "latin"
 ) -> list[tuple[str, int]]:
-    """Find confusable sources in *text* that disarm's table does not fold (#563).
+    """Find confusable sources in *text* that disarm's table does not fold.
 
     The confusables analogue of `find_untranslatable`, and it follows the same
     convention: ``(character, byte_offset)`` pairs in order of appearance. This is what
@@ -412,7 +412,7 @@ def find_unmapped_confusables(
     *decomposed* homoglyph whose precomposed form is mapped counts as covered rather
     than as a gap — otherwise the report would disagree with what the transform does.
     Offsets are anchored in *text*, never in the composed intermediate, and each reported
-    character is the one *text* holds at its offset (#1040).
+    character is the one *text* holds at its offset.
 
     Ordinary English will report the letter ``m``; see `unmapped_confusables` for
     why that is deliberate.
@@ -445,7 +445,7 @@ def find_key_collisions(
     key: str,
     lang: str | None = None,
 ) -> list[KeyCollision]:
-    """Which of *values* reduce to the same identity key (#620).
+    """Which of *values* reduce to the same identity key.
 
     Every other disarm detector is a single-string predicate, and a collision is
     not a property of a single string — ``groß.txt`` is an ordinary German
@@ -483,7 +483,7 @@ def find_key_collisions(
     it holds **two or more distinct inputs** — the same string twice is the same
     name twice, which a reservation table already handles.
 
-    **The return is not a partition, and the two counts do not add (#763).** A name
+    **The return is not a partition, and the two counts do not add.** A name
     that collides with nothing never appears, so the groups do not cover the input.
     The quantity a registry actually wants — *after reduction, how many distinct
     identities does this batch hold?* — has to be derived, and there is one correct
@@ -566,7 +566,7 @@ def edit_distance(a: str, b: str) -> int:
     text. So every key reducer misses all twelve such rows in ``confusable-bench.v1``, and
     so does `find_confusables`. That is correct behaviour, and it left the class with no
     reachable defence from Python even though the function was already compiled into the
-    wheel (#883).
+    wheel.
 
     All twelve are **distance 1** from the name they imitate, so guarding a reserved list
     needs only ``edit_distance(candidate, reserved) <= 1``.
@@ -615,7 +615,7 @@ def nearest_match(
         mean …?"* helper skips them, because there the caller has already rejected the
         input — a registry asking about a name it protects verbatim would have been told
         ``None``. That, and a threshold tuned for two-letter language codes, is why this
-        is a separate function rather than that one exposed (#883).
+        is a separate function rather than that one exposed.
 
     Ties go to the **first** candidate at the lowest distance, so the order you supply
     decides. Sort *candidates* if that matters to you.

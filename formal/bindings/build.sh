@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build every binding against the IN-REPO core, the way AGENTS.md "Binding gates"
 # says: append a [patch.crates-io] redirect to the binding's manifest, build, then
-# revert the manifest (a trap reverts it even when the build fails).
+# revert the manifest and its committed Cargo.lock (reverted even when the build fails).
 #
 #   bash formal/bindings/build.sh [rust|cabi|node|ruby|java ...]   (default: all)
 #
@@ -16,11 +16,15 @@ targets=("$@"); [ ${#targets[@]} -eq 0 ] && targets=(rust cabi node ruby java)
 
 with_redirect() {   # <manifest> <path to repo root, relative to the manifest> <cmd...>
   local manifest="$1" rel="$2"; shift 2
+  # The lockfile is committed too, and the redirect rewrites its core entry.
+  local lock; lock="$(dirname "$manifest")/Cargo.lock"
   cp "$manifest" "$manifest.formal-orig"
+  cp "$lock" "$lock.formal-orig"
   printf '\n[patch.crates-io]\ndisarm = { path = "%s" }\n' "$rel" >> "$manifest"
   local rc=0
   "$@" || rc=$?
   mv -f "$manifest.formal-orig" "$manifest"
+  mv -f "$lock.formal-orig" "$lock"
   return "$rc"
 }
 

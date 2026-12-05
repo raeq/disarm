@@ -226,14 +226,14 @@ cd bindings/node
 printf '\n[patch.crates-io]\ndisarm = { path = "../.." }\n' >> Cargo.toml
 npm ci && npm run lint && npm run build:debug && npm test
 cd ../.. && node scripts/check_doc_node_examples.mjs   # runs from the repo root
-git checkout bindings/node/Cargo.toml
+git checkout bindings/node/Cargo.toml bindings/node/Cargo.lock
 
 # Ruby — the redirect goes in the GEM ROOT workspace manifest, not ext/disarm
 cd bindings/ruby
 printf '\n[patch.crates-io]\ndisarm = { path = "../.." }\n' >> Cargo.toml
 bundle exec rake compile && bundle exec rspec && bundle exec rubocop
 cd ../.. && ruby scripts/check_doc_ruby_examples.rb
-git checkout bindings/ruby/Cargo.toml
+git checkout bindings/ruby/Cargo.toml bindings/ruby/Cargo.lock
 
 # C ABI — redirect in bindings/cabi/Cargo.toml; then the C smoke test
 # Java/Kotlin — redirect in bindings/java/rust/Cargo.toml; then ./gradlew test
@@ -258,7 +258,7 @@ of any change to the C surface:
 cd bindings/cabi
 printf '\n[patch.crates-io]\ndisarm = { path = "../.." }\n' >> Cargo.toml
 cargo test --features headers -- generate_headers
-git checkout Cargo.toml && git add disarm.h
+git checkout Cargo.toml Cargo.lock && git add disarm.h
 ```
 
 Then read the diff. **Additive is fine; widening is not.** Adding a parameter to an

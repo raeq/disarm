@@ -45,6 +45,9 @@ def _regenerate(dest: pathlib.Path) -> str:
     manifest = CABI / "Cargo.toml"
     original = manifest.read_text(encoding="utf-8")
     saved = HEADER.read_text(encoding="utf-8") if HEADER.exists() else None
+    # The lockfile is committed, and the redirect rewrites its core entry.
+    lock = CABI / "Cargo.lock"
+    locked = lock.read_bytes() if lock.exists() else None
     try:
         manifest.write_text(original + PATCH, encoding="utf-8")
         proc = subprocess.run(
@@ -69,6 +72,8 @@ def _regenerate(dest: pathlib.Path) -> str:
             manifest.write_text(original, encoding="utf-8")
             if saved is not None:
                 HEADER.write_text(saved, encoding="utf-8")
+            if locked is not None:
+                lock.write_bytes(locked)
         except OSError:  # pragma: no cover - the original error is the useful one
             pass
 
@@ -90,8 +95,14 @@ def test_committed_header_matches_the_exported_abi(tmp_path: pathlib.Path) -> No
     if shutil.which("cargo") is None:  # pragma: no cover
         pytest.skip("cargo not available; cannot regenerate the header")
 
+    lock = CABI / "Cargo.lock"
+    locked = lock.read_bytes() if lock.exists() else None
     produced = _regenerate(tmp_path / "disarm.h")
     committed = HEADER.read_text(encoding="utf-8")
+    # The redirect rewrites the lockfile's core entry; a committed lockfile must come back.
+    assert (lock.read_bytes() if lock.exists() else None) == locked, (
+        "bindings/cabi/Cargo.lock was left with the redirect's core entry"
+    )
 
     if produced != committed:
         import difflib
@@ -112,7 +123,7 @@ def test_committed_header_matches_the_exported_abi(tmp_path: pathlib.Path) -> No
             "  cd bindings/cabi\n"
             "  printf '\\n[patch.crates-io]\\ndisarm = { path = \"../..\" }\\n' >> Cargo.toml\n"
             "  cargo test --features headers -- generate_headers\n"
-            "  git checkout Cargo.toml && git add disarm.h\n\n"
+            "  git checkout Cargo.toml Cargo.lock && git add disarm.h\n\n"
             "Then check the diff below is ADDITIVE. Widening an existing function's "
             "signature breaks every linked caller; add a new `_opts` entry point instead "
             "and keep the original delegating to it, as disarm_transliterate does.\n\n"

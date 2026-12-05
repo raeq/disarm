@@ -121,7 +121,7 @@ fn the_two_superscript_digits_agree_under_numeric() {
 #[test]
 fn hostname_analysis_is_unaffected() {
     let host = "g\u{0966}\u{0966}gle.com";
-    let analysis = disarm::api::is_suspicious_hostname(host);
+    let analysis = disarm::api::analyze_hostname(host);
     // The canonical form is the numeric-policy skeleton, verbatim — not the TR39 one.
     assert_eq!(
         analysis.canonical,

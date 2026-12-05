@@ -10,12 +10,12 @@
 use std::collections::HashSet;
 
 use disarm::api::{
-    canonicalize, decode_smuggled, has_anomalies, inspect_anomalies, is_suspicious_hostname,
+    analyze_hostname, canonicalize, decode_smuggled, has_anomalies, inspect_anomalies,
     strip_format, strip_tags, strip_variation_selectors, HostnameAnalysis,
 };
 
 fn screen(host: &str) -> HostnameAnalysis {
-    is_suspicious_hostname(host)
+    analyze_hostname(host)
 }
 
 // -- `is_invisible_in_hostname` and `strip_invisibles` ------------------------------

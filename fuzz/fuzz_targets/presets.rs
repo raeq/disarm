@@ -17,7 +17,7 @@
 #![no_main]
 
 use arbitrary::Arbitrary;
-use disarm::api::{self as d, DigitPolicy};
+use disarm::api::{self as d, DigitPolicy, Scheme};
 use disarm::ErrorKind;
 use disarm_fuzz::{text_and, Lang, Policy};
 use libfuzzer_sys::fuzz_target;
@@ -57,9 +57,9 @@ fn preset(name: &str, s: &str) -> String {
         "strip_format" | "display_clean" => d::strip_format(s).into_owned(),
         "strip_obfuscation" => d::strip_obfuscation(s).unwrap().into_owned(),
         "search_key" => d::search_key(s, None).unwrap().into_owned(),
-        "catalog_key" => d::catalog_key(s, None, false).unwrap().into_owned(),
+        "catalog_key" => d::CatalogKey::new().try_run(s).unwrap().into_owned(),
         "sort_key" => d::sort_key(s, None).unwrap().into_owned(),
-        "ml_normalize" => d::ml_normalize(s, None, "cldr", true).unwrap().into_owned(),
+        "ml_normalize" => d::MlNormalize::new().try_run(s).unwrap().into_owned(),
         "skeleton_key" => d::skeleton_key(s, DigitPolicy::Numeric)
             .unwrap()
             .into_owned(),
@@ -79,38 +79,46 @@ fuzz_target!(|data: &[u8]| {
     };
     let s = s.as_str();
     let policy = DigitPolicy::from(o.policy);
+    let scheme = if o.strict_iso9 {
+        Scheme::StrictIso9
+    } else {
+        Scheme::Default
+    };
 
     // 1. Idempotence.
-    assert_idempotent("canonicalize_with", s, |t| {
-        d::canonicalize_with(t, policy).unwrap().into_owned()
+    let canonicalize = d::Canonicalize::new().digit_policy(policy);
+    assert_idempotent("Canonicalize", s, |t| {
+        canonicalize.try_run(t).unwrap().into_owned()
     });
-    assert_idempotent("canonicalize_strict_with", s, |t| {
-        d::canonicalize_strict_with(t, policy).unwrap().into_owned()
+    let strict = d::CanonicalizeStrict::new().digit_policy(policy);
+    assert_idempotent("CanonicalizeStrict", s, |t| {
+        strict.try_run(t).unwrap().into_owned()
     });
-    assert_idempotent("strip_obfuscation_with", s, |t| {
-        d::strip_obfuscation_with(t, policy).unwrap().into_owned()
+    let obfuscation = d::StripObfuscation::new().digit_policy(policy);
+    assert_idempotent("StripObfuscation", s, |t| {
+        obfuscation.try_run(t).unwrap().into_owned()
     });
-    assert_idempotent("catalog_key_with", s, |t| {
-        d::catalog_key_with(t, None, o.strict_iso9, policy)
-            .unwrap()
-            .into_owned()
+    let catalog = d::CatalogKey::new().scheme(scheme).digit_policy(policy);
+    assert_idempotent("CatalogKey", s, |t| {
+        catalog.try_run(t).unwrap().into_owned()
     });
-    assert_idempotent("search_key_with", s, |t| {
-        d::search_key_with(t, None, policy).unwrap().into_owned()
-    });
-    assert_idempotent("sort_key_with", s, |t| {
-        d::sort_key_with(t, None, policy).unwrap().into_owned()
-    });
+    let search = d::SearchKey::new().digit_policy(policy);
+    assert_idempotent("SearchKey", s, |t| search.try_run(t).unwrap().into_owned());
+    let sort = d::SortKey::new().digit_policy(policy);
+    assert_idempotent("SortKey", s, |t| sort.try_run(t).unwrap().into_owned());
     assert_idempotent("skeleton_key", s, |t| {
         d::skeleton_key(t, policy).unwrap().into_owned()
     });
     assert_idempotent("strip_format", s, |t| d::strip_format(t).into_owned());
-    let emoji_style = if o.emoji_cldr { "cldr" } else { "none" };
-    assert_idempotent("ml_normalize", s, |t| {
-        d::ml_normalize(t, None, emoji_style, o.fold_case)
-            .unwrap()
-            .into_owned()
-    });
+    let emoji_style = if o.emoji_cldr {
+        d::EmojiStyle::Cldr
+    } else {
+        d::EmojiStyle::None
+    };
+    let ml = d::MlNormalize::new()
+        .emoji_style(emoji_style)
+        .fold_case(o.fold_case);
+    assert_idempotent("MlNormalize", s, |t| ml.try_run(t).unwrap().into_owned());
     let profiles = d::list_profiles();
     let profile = &profiles[usize::from(o.profile) % profiles.len()];
     let pipe = d::get_pipeline(profile).unwrap();
@@ -126,7 +134,10 @@ fuzz_target!(|data: &[u8]| {
     let name = PRESETS[usize::from(o.profile) % PRESETS.len()];
     for n in [name, profile.as_str()] {
         assert_eq!(
-            d::is_canonical(s, n).unwrap(),
+            d::IsCanonical::new()
+                .preset(n.parse().unwrap())
+                .try_run(s)
+                .unwrap(),
             preset(n, s) == s,
             "is_canonical({s:?}, {n:?}) disagrees with its definition"
         );
@@ -146,11 +157,17 @@ fuzz_target!(|data: &[u8]| {
     // 4. `Numeric` is the default, byte for byte.
     assert_eq!(
         canon,
-        d::canonicalize_with(s, DigitPolicy::Numeric).unwrap()
+        d::Canonicalize::new()
+            .digit_policy(DigitPolicy::Numeric)
+            .try_run(s)
+            .unwrap()
     );
     assert_eq!(
         d::search_key(s, None).unwrap(),
-        d::search_key_with(s, None, DigitPolicy::Numeric).unwrap()
+        d::SearchKey::new()
+            .digit_policy(DigitPolicy::Numeric)
+            .try_run(s)
+            .unwrap()
     );
 
     // 5. `lang` validation: a built-in code or "auto" works, anything else is refused.
@@ -161,7 +178,11 @@ fuzz_target!(|data: &[u8]| {
     for r in [
         d::search_key(s, lang.as_deref()).map(|_| ()),
         d::sort_key(s, lang.as_deref()).map(|_| ()),
-        d::catalog_key(s, lang.as_deref(), o.strict_iso9).map(|_| ()),
+        lang.as_deref()
+            .map_or(d::CatalogKey::new(), |l| d::CatalogKey::new().lang(l))
+            .scheme(scheme)
+            .try_run(s)
+            .map(|_| ()),
     ] {
         match r {
             // Not the converse: `is_valid_lang` also takes BCP-47 aliases (`nb`, `nn`,

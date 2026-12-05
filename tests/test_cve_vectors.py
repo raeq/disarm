@@ -52,6 +52,7 @@ import pytest
 import disarm
 from disarm import (
     DisarmError,
+    analyze_hostname,
     canonicalize,
     canonicalize_strict,
     catalog_key,
@@ -182,8 +183,8 @@ DISPOSITION_LABELS: dict[frozenset[str], str] = {
 #: Each entry says what *firing* means for it, because they do not all report the
 #: same way and one of them reports by returning ``False``.
 SURFACE_DETECTORS: dict[str, object] = {
-    #: Returns ``(suspicious, analysis)``; the verdict is the first element.
-    "is_suspicious_hostname": lambda s: is_suspicious_hostname(s)[0],
+    #: Returns the verdict; `analyze_hostname` returns the analysis behind it.
+    "is_suspicious_hostname": lambda s: bool(is_suspicious_hostname(s)),
     #: The panel's `has_anomalies` with the kinds attached.
     "inspect_anomalies": lambda s: inspect_anomalies(s).anomalous,
     #: Signals a problem by returning ``False``. `groß.txt` is *not* case-fold
@@ -559,7 +560,8 @@ class TestFirefoxDotlessISpoof:
         assert defense(SPOOF_HOST) == defense(GENUINE_HOST)
 
     def test_hostname_screen_flags_it(self) -> None:
-        suspicious, analysis = is_suspicious_hostname(SPOOF_HOST)
+        analysis = analyze_hostname(SPOOF_HOST)
+        suspicious = analysis.suspicious
         assert suspicious is True
         assert analysis.has_confusables is True
         assert analysis.canonical == GENUINE_HOST
@@ -1321,7 +1323,8 @@ class TestCombiningMarkEclipse:
 
     def test_detected(self) -> None:
         assert has_anomalies(ECLIPSED_HOST) is True
-        suspicious, analysis = is_suspicious_hostname(ECLIPSED_HOST)
+        analysis = analyze_hostname(ECLIPSED_HOST)
+        suspicious = analysis.suspicious
         assert suspicious is True
 
 
@@ -1497,7 +1500,8 @@ class TestKraAndPunycodeSpoofs:
         assert is_confusable(KRA_HOST) is True
 
     def test_kra_hostname_screen_reports_the_real_name(self) -> None:
-        suspicious, analysis = is_suspicious_hostname(KRA_HOST)
+        analysis = analyze_hostname(KRA_HOST)
+        suspicious = analysis.suspicious
         assert suspicious is True
         assert analysis.canonical == KRA_GENUINE
 
@@ -1507,14 +1511,16 @@ class TestKraAndPunycodeSpoofs:
         ``is_suspicious_hostname`` decodes first, so the analysis is done on the
         name a user reads rather than on its transport encoding.
         """
-        suspicious, analysis = is_suspicious_hostname(PUNYCODE_SPOOF)
+        analysis = analyze_hostname(PUNYCODE_SPOOF)
+        suspicious = analysis.suspicious
         assert suspicious is True
         assert analysis.canonical == "apple.com"
         assert analysis.whole_script_confusable is True
 
     def test_a_legitimate_a_label_is_not_flagged(self) -> None:
         """Guard: decoding must not turn every IDN into a positive."""
-        suspicious, analysis = is_suspicious_hostname("xn--bcher-kva.example")
+        analysis = analyze_hostname("xn--bcher-kva.example")
+        suspicious = analysis.suspicious
         assert analysis.canonical == "bücher.example"
         assert suspicious is False
 

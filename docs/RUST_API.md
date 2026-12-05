@@ -19,7 +19,8 @@ The **only** semver-governed Rust API is:
 - the [`disarm::api`](https://docs.rs/disarm/latest/disarm/api/) module — the
   idiomatic, `pyo3`-free function surface, its parameter/builder types
   (`TargetScript`, `NormalizationForm`, `UrlComponent`, `ReverseLang`,
-  `Platform`, `Scheme`, `OnUnknown`, `Transliterate`,
+  `Platform`, `Scheme`, `OnUnknown`, `AmbiguousWidth`, `EmojiStyle`, `OnMalformed`,
+  `Preset`, `Transliterate`, `Canonicalize`, `SanitizeFilename` and the other builders,
   `AutoLangInspection`, `HostnameAnalysis`, `AnomalyReport`, `AnomalyKind`, `AnomalySeverity`, `Finding`, …), and the
   [`DisarmStr`](https://docs.rs/disarm/latest/disarm/trait.DisarmStr.html)
   extension trait (re-exported at the crate root);
@@ -27,13 +28,72 @@ The **only** semver-governed Rust API is:
   [`ErrorKind`](https://docs.rs/disarm/latest/disarm/enum.ErrorKind.html), and
   [`ErrorMode`](https://docs.rs/disarm/latest/disarm/enum.ErrorMode.html).
 
-Wide functions use the builder pattern: [`Transliterate`] collapses the
-mutually-exclusive Cyrillic schemes into [`Scheme`] (so the illegal
-`iso9 && gost` state can't be built) and folds the replacement string into
-[`OnUnknown`]. The public enums are `#[non_exhaustive]` and implement
-`FromStr` + `Display`; the no-op-returning transforms (`strip_accents`,
-`fold_case`, `normalize_confusables`, …) return `Cow<'_, str>` and borrow on the
-unchanged path. Pure functions are `#[must_use]`.
+The public enums are `#[non_exhaustive]` and implement `FromStr` + `Display`; the
+no-op-returning transforms (`strip_accents`, `fold_case`, `normalize_confusables`, …)
+return `Cow<'_, str>` and borrow on the unchanged path. Pure functions are `#[must_use]`.
+
+### Wide functions get builders
+
+A function with more than two parameters, or with a parameter that selects a mode, gets
+a builder named for the operation (`Canonicalize`, `SanitizeFilename`, `Transliterate`):
+
+- `new()` carries the plain function's defaults, and `Default` is the same value;
+- each option has one setter, which takes the builder by value and returns it;
+- `run(text)` runs it, or `try_run(text)` where it can fail;
+- the plain function (`canonicalize(text)`) stays as the default-options shortcut;
+- a mode is a `#[non_exhaustive]` enum with `as_str`, `FromStr` and `Display`
+  (`Scheme`, `EmojiStyle`, `AmbiguousWidth`, `OnMalformed`, `Preset`), never a `&str` or
+  a `bool`;
+- no new `_with` functions.
+
+```rust
+use disarm::api::{self, Canonicalize, DigitPolicy, Platform, SanitizeFilename};
+
+assert_eq!(api::canonicalize("g\u{966}\u{966}gle").unwrap(), "g00gle");
+let tr39 = Canonicalize::new().digit_policy(DigitPolicy::Tr39);
+assert_eq!(tr39.try_run("g\u{966}\u{966}gle").unwrap(), "google");
+
+let name = SanitizeFilename::new()
+    .platform(Platform::Windows)
+    .max_length(64)
+    .try_run("report: final?.pdf")
+    .unwrap();
+assert_eq!(name, "report_final.pdf");
+```
+
+[`Transliterate`] also collapses the mutually-exclusive Cyrillic schemes into [`Scheme`]
+(so the illegal `iso9 && gost` state can't be built) and folds the replacement string into
+[`OnUnknown`].
+
+A builder holds option values and nothing else. It must not match on a runtime value to
+pick a step list, hold an `Option<&dyn Fn>` that stays `None`, or reach the preset engine
+through a recursive dispatch: each of these links every step table into every entry point.
+`scripts/wasm_size_probe.py` measures it. `tests/api_surface_contract.rs` lists the
+public functions that still break the rule, against an allowlist that may only shrink.
+
+**Deprecation schedule.** A function that a builder replaces carries
+`#[deprecated(since = "0.22.0", note = "use …")]` from 0.22.0 and is removed at 1.0. Where
+the plain name is the wide form, it comes back at 1.0 as the one-argument shortcut.
+
+| Deprecated in 0.22.0 | Use |
+| --- | --- |
+| `canonicalize_with`, `canonicalize_strict_with`, `strip_obfuscation_with` | `Canonicalize`, `CanonicalizeStrict`, `StripObfuscation` with `.digit_policy(..)` |
+| `search_key_with`, `sort_key_with` | `SearchKey`, `SortKey` with `.lang(..)` and `.digit_policy(..)` |
+| `catalog_key`, `catalog_key_with` | `CatalogKey` with `.lang(..)`, `.scheme(..)` and `.digit_policy(..)` |
+| `ml_normalize` | `MlNormalize` with `.lang(..)`, `.emoji_style(EmojiStyle::..)`, `.fold_case(..)` |
+| `is_canonical(text, preset)` | `IsCanonical::new().preset(Preset::..)` |
+| `analyze_hostname_with` | `AnalyzeHostname::new().contractions(..)` |
+| `demojize`, `demojize_with`, `DisarmStr::demojize` | `Demojize` with `.strip_modifiers(..)` and `.on_unknown(..)` |
+| `terminal_width`, `grapheme_width` | `TerminalWidth`, `GraphemeWidth` with `.ambiguous_width(AmbiguousWidth::..)` |
+| `sanitize_filename` | `SanitizeFilename` |
+| `decode_to_utf8` | `DecodeToUtf8` with `.on_malformed(OnMalformed::..)` |
+| `strip_log_injection` | `StripLogInjection` |
+
+`is_suspicious_hostname` changed in 0.22.0 rather than being deprecated: it returns the
+`bool` verdict, and `analyze_hostname` returns the `HostnameAnalysis`.
+
+The bindings keep their own surfaces ([BINDINGS.md](BINDINGS.md)) and call the
+builders under their shims; a binding's signature does not change when a Rust one does.
 
 `api::CONFUSABLES_VERSION` (and `api::confusables_version()`) is a special case: the
 *item* is semver-governed like any other, but its **value** is bundled data and moves

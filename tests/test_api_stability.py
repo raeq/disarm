@@ -85,6 +85,7 @@ EXPECTED_ALL = {
     "grapheme_width",
     "terminal_width",
     # Hostname safety
+    "analyze_hostname",
     "is_suspicious_hostname",
     "HostnameAnalysis",
     # Anomaly detection (#389)
@@ -395,6 +396,7 @@ CORE_FUNCTION_PARAMS = {
     "grapheme_width": ["cluster", "ambiguous_wide"],
     "terminal_width": ["text", "ambiguous_wide"],
     # Hostname
+    "analyze_hostname": ["hostname", "contractions"],
     "is_suspicious_hostname": ["hostname", "contractions"],
     # Anomaly detection (#389)
     "has_anomalies": ["text", "lexicon"],

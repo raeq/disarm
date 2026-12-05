@@ -1,4 +1,4 @@
-//! `is_suspicious_hostname` / `analyze_hostname_with`.
+//! `is_suspicious_hostname` / `analyze_hostname` / `AnalyzeHostname`.
 //!
 //! Properties (the `HostnameAnalysis` field docs in `src/api/safety.rs`, and H1 of
 //! `formal/lean/Sanitizers`):
@@ -8,10 +8,10 @@
 //! - Every field the docs say is "folded into `suspicious`" implies it: `mixed_script`,
 //!   `has_confusables`, `bidi_conflict`, `bidi_control`, `has_invisible`, `compat_fold`.
 //! - The per-label vectors are parallel.
-//! - `contractions = false` is `is_suspicious_hostname`.
+//! - `contractions = false` is `analyze_hostname`, and `is_suspicious_hostname` is its verdict.
 #![no_main]
 
-use disarm::api::{analyze_hostname_with, has_bidi_control, is_suspicious_hostname};
+use disarm::api::{analyze_hostname, has_bidi_control, is_suspicious_hostname, AnalyzeHostname};
 use disarm_fuzz::text_and;
 use libfuzzer_sys::fuzz_target;
 
@@ -34,7 +34,7 @@ fuzz_target!(|data: &[u8]| {
     let Some((s, contractions)) = text_and::<bool>(data) else {
         return;
     };
-    let a = analyze_hostname_with(&s, contractions);
+    let a = AnalyzeHostname::new().contractions(contractions).run(&s);
 
     // H1.
     assert!(
@@ -70,6 +70,7 @@ fuzz_target!(|data: &[u8]| {
 
     // The default entry point is `contractions = false`.
     if !contractions {
-        assert_eq!(is_suspicious_hostname(&s), a);
+        assert_eq!(analyze_hostname(&s), a);
+        assert_eq!(is_suspicious_hostname(&s), a.suspicious);
     }
 });

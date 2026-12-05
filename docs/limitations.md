@@ -967,7 +967,7 @@ change would reach it.
 `confusables_to_latin.tsv` maps one code point to a string, so a source spelled as a base
 plus a combining mark cannot be expressed in it at all. The one file that *can* express a
 multi-code-point source, `confusables_contractions.tsv`, is reachable only from
-`is_suspicious_hostname(contractions=True)` and never from the fold.
+`analyze_hostname(contractions=True)` and never from the fold.
 
 The class this leaves is small and sharp: six Latin bases where a tilde and a macron
 disagree about whether a precomposed form exists.

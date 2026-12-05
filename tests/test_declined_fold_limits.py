@@ -105,5 +105,4 @@ def test_one_spelling_of_each_pair_really_is_two_code_points() -> None:
 def test_the_hostname_screen_sees_neither_spelling() -> None:
     """What the limit costs, stated where it is measurable (#836)."""
     for host in ("mañana.com", "man̄ana.com"):
-        flagged, _analysis = disarm.is_suspicious_hostname(host)
-        assert not flagged, host
+        assert not disarm.is_suspicious_hostname(host), host

@@ -1,6 +1,6 @@
 """Every version field agrees, and the four glue pins track the minor.
 
-`RELEASING.md` lists eight items, covering nine files and ten `version` fields —
+`RELEASING.md` lists nine items, covering ten files and eleven `version` fields —
 its item 3 names two files, and one of those carries two fields. It records what
 happens when one is missed: "the `0.11.1` PR initially left items 5–6 stale —
 caught in review before publish". Caught by a person reading a diff. Nothing
@@ -97,6 +97,22 @@ def test_uv_lock_matches() -> None:
     assert match, "uv.lock has no version under the disarm entry"
     assert match.group(1) == canonical_version(), (
         f"uv.lock says {match.group(1)}; regenerate with `uv lock`"
+    )
+
+
+def test_cargo_lock_matches() -> None:
+    """The root package's entry: the one named `disarm` with no `source`.
+
+    The lockfile is committed and the publish path builds `--locked`, so a release whose
+    lockfile still records the previous version fails at the wheel build. The binding
+    glue crates' entries (version 0.0.0) and the crates.io core never match.
+    """
+    import tomllib
+
+    lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+    (entry,) = [p for p in lock["package"] if p["name"] == "disarm" and "source" not in p]
+    assert entry["version"] == canonical_version(), (
+        f"Cargo.lock says {entry['version']}; any cargo build updates it. Commit it."
     )
 
 

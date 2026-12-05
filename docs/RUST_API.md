@@ -115,6 +115,24 @@ That is the contract, and it is what a consumer can plan against:
 
 The same rule holds in every binding, because they all wrap one core.
 
+### The normalizer is pinned exactly
+
+Every key passes through `unicode-normalization`, and a 0.1.x release of it can move its
+Unicode data: 0.1.26 moved normalization from UCD 17.0.0 to 18.0.0. With a caret
+requirement, a downstream lockfile chose that version, and with it the keys, while
+`KEY_SCHEMA_VERSION` stayed put. So disarm asks for one version:
+
+```toml
+unicode-normalization = "=0.1.26"
+```
+
+The cost falls on a dependency graph that needs a newer 0.1.x for another crate: it fails
+to resolve until a disarm release moves the pin. A bump is a pull request of its own. It
+moves `KEY_SCHEMA_VERSION` if any key moves, and when the UCD moves it replaces the
+`DerivedAge` fixture that `tests/normalizers_agree.rs` reads, which checks that the other
+normalizer in the tree (`icu_normalizer`, through `idna`) gives the same answers for the
+code points the new UCD adds. Dependabot does not propose the bump.
+
 ### The five the gate watches and the contract did not cover (#733)
 
 `tests/test_key_stability.py` recomputes **eight** functions against a stored fixture. The

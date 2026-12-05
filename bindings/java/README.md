@@ -55,8 +55,8 @@ is part of the pre-push gate in
 
 Each binding builds against the **published** core, so work on an unreleased core
 API needs a `[patch.crates-io]` redirect. For this binding it belongs in
-`bindings/java/rust/Cargo.toml`, pointing at `../../..`. Restore the manifest
-before committing — a relative-path redirect breaks packaging.
+`bindings/java/rust/Cargo.toml`, pointing at `../../..`. Restore the manifest and
+`Cargo.lock` before committing — a relative-path redirect breaks packaging.
 
 To run against a locally built native library rather than the bundled one:
 

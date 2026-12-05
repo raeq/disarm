@@ -78,9 +78,12 @@ log = { version = "0.4", optional = true }
 # and of the opt-in contraction step (`src/contraction.rs`).
 aho-corasick = "1"
 bitflags = "2"
-# 0.1.26 is the first with UCD 18.0.0. `KEY_SCHEMA_VERSION` 11 records that move, so an
-# older 0.1.x in a consumer's lockfile would give other keys under the same counter.
-unicode-normalization = "0.1.26"
+# Exact: every stored key passes through it, and a 0.1.x release can move its Unicode
+# data (0.1.26 moved UCD 17.0.0 to 18.0.0, which `KEY_SCHEMA_VERSION` 11 records). With a
+# caret requirement a consumer's lockfile picked the version, and with it the keys. A bump
+# is its own pull request, which moves `KEY_SCHEMA_VERSION` when keys move; Dependabot
+# ignores it (.github/dependabot.yml). docs/RUST_API.md "Key stability" states the cost.
+unicode-normalization = "=0.1.26"
 phf = "0.14"
 unicode-segmentation = "1"
 encoding_rs = "0.8"
@@ -93,7 +96,7 @@ phf_codegen = "0.14"
 # Read only for its `UNICODE_VERSION` const, so `api::UNICODE_VERSION` is derived
 # from the crate that actually normalizes rather than typed a second time (#645).
 # Already in the runtime tree at the same version — this adds no crate to the graph.
-unicode-normalization = "0.1.26"
+unicode-normalization = "=0.1.26"
 
 [dev-dependencies]
 proptest = "1"
@@ -109,6 +112,10 @@ criterion = { version = "0.8", features = ["html_reports"] }
 # tests/test_iai_gate_measures.py holds equal to it.
 gungraun = "=0.20.1"
 stats_alloc = "0.1.10"
+# The second normalizer in the tree, which `idna` brings: tests/normalizers_agree.rs holds
+# it to unicode-normalization's answers. The version and feature `idna_adapter` resolves,
+# so this adds no crate to the graph.
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 
 [[bench]]
 name = "bench_core"

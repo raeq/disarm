@@ -226,13 +226,12 @@ for these projects.
   would also put a third-party action, running with `sudo`, first in exactly the jobs
   this page is protecting. It is a reasonable next step once someone can watch two
   releases in audit mode and build the allow-list from what they see.
-- **Committing `Cargo.lock` and `Gemfile.lock`.** Without a lockfile every CI run and
-  every release resolves the newest matching version of each dependency at that
-  moment, so a dependency version published an hour before a release is built into it,
-  and Dependabot's cooldown does not apply. Committing the lockfiles, and building with
-  `--locked`, fixes that. It is a policy change for a library crate, with effects on
-  the MSRV hold in `.github/dependabot.yml`, the audit jobs and the SBOM, so it is
-  proposed here rather than made.
+- **Committing `Gemfile.lock`.** Without a lockfile every CI run and every release
+  resolves the newest matching version of each dependency at that moment, so a version
+  published an hour before a release is built into it, and Dependabot's cooldown does not
+  apply. The Cargo side is done: the core and each binding workspace commit `Cargo.lock`,
+  the publish path builds with `--locked`, and `cargo audit`, `cargo deny` and the SBOM
+  read the committed files. The Ruby bundle still resolves at build time.
 - **Signing the Maven artifacts outside Gradle.** The Maven publish job runs Gradle,
   and its plugins, with the signing key in the environment. Moving signing into a
   separate job with plain `gpg` would take the key out of the build. It changes the

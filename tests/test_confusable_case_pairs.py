@@ -194,7 +194,8 @@ class TestTheProseAgreesWithTheGate:
         # unrelated reasons — "the seven universal strip primitives" — so a whole-file
         # `in` passes for the wrong reason, which is the failure
         # `normalization_ucd_drift.rs` scopes to a row to avoid.
-        for path in (ROOT / "CHANGELOG.md", ROOT / "docs" / "limitations.md"):
+        # The changelog's count shipped in 0.15.0, which has moved to its archive page.
+        for path in (ROOT / "docs" / "changelog" / "0.15.md", ROOT / "docs" / "limitations.md"):
             text = path.read_text(encoding="utf-8").lower()
             sentences = [
                 line

@@ -28,8 +28,11 @@ The assertions:
 * `CHANGELOG.md` still carries the marker towncrier inserts each release below, and no
   hand-maintained `## [Unreleased]` section for an entry to be prepended to;
 * the configured type names cover every `###` heading the latest release uses, so the
-  vocabulary cannot drift away from the file it describes. (Only the latest: the 7,600
-  lines below it are frozen history with one-off headings nothing should reproduce.)
+  vocabulary cannot drift away from the file it describes. (Only the latest: the older
+  series under `docs/changelog/` are frozen history with one-off headings nothing should
+  reproduce.)
+* the guard step accepts a `CHANGELOG.md` edit without consumed fragments only when it
+  moves whole released sections, verbatim, to their series' page in `docs/changelog/`;
 * towncrier is in the `test` extra, which is what CI's test job installs — so the
   assembly tests above run on every pull request rather than skipping — and the
   *Changelog fragment* job installs the same pin.
@@ -37,6 +40,7 @@ The assertions:
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -52,6 +56,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FRAGMENTS = ROOT / "changelog.d"
 CHANGELOG = ROOT / "CHANGELOG.md"
+#: Older minor series, one page each, moved verbatim out of `CHANGELOG.md`.
+ARCHIVE = ROOT / "docs" / "changelog"
 
 #: towncrier inserts each release directly below this line — above the previous
 #: release — and changes nothing already in the file.
@@ -245,11 +251,12 @@ def test_no_wrapped_line_opens_a_list() -> None:
     CommonMark lets a bullet list interrupt a paragraph, so the 0.21.0 entry for #1285,
     wrapped just before `+ chr(0x20E3)`, rendered a stray list item and split its code
     span in two. The 0.20.0 entry for #1252 had shipped the same wrap before `+ 2×DEL`.
-    towncrier copies a fragment verbatim, so the fragments are checked as well as the file.
+    towncrier copies a fragment verbatim, so the fragments are checked as well as the file,
+    and so are the older series, which move verbatim to `docs/changelog/`.
     """
     bad = [
         f"{path.relative_to(ROOT)}:{n}"
-        for path in [CHANGELOG, *fragments()]
+        for path in [CHANGELOG, *fragments(), *sorted(ARCHIVE.glob("*.md"))]
         for n in wrapped_list_markers(path.read_text(encoding="utf-8"))
     ]
     assert not bad, (
@@ -268,7 +275,7 @@ def latest_release_headings() -> list[str]:
 def test_the_configured_types_cover_the_latest_release_headings() -> None:
     """The vocabulary in `pyproject.toml` has to be the one the changelog actually uses.
 
-    Scoped to the most recent release, not the whole file. The release below it, and the
+    Scoped to the most recent release, not the whole history. The older series, in the
     archive under `docs/changelog/`, are frozen history and were written before any of
     this existed — they carry one-off
     headings (*Maintenance*, *Notes*, *Upgrade notes (output-affecting fix)*) that
@@ -367,10 +374,82 @@ def git(*args: str, cwd: Path) -> None:
     )
 
 
-@pytest.mark.skipif(
+#: The script the guard step runs. Each throwaway repository below carries a copy, at
+#: the path the step names, the way the real checkout does.
+ARCHIVE_SCRIPT = "scripts/check_changelog_archive.py"
+
+needs_git = pytest.mark.skipif(
     sys.platform == "win32" or shutil.which("git") is None,
     reason="the step is a bash script over git; CI runs it on ubuntu",
 )
+
+
+def write_tree(root: Path, files: dict[str, str | None]) -> None:
+    """Write each file (`None` deletes it), making directories as needed."""
+    for name, text in files.items():
+        path = root / name
+        if text is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+
+def test_deleting_an_absent_file_leaves_the_guard_cases_to_their_assertions(
+    tmp_path: Path,
+) -> None:
+    """A case that deletes a file the tree lacks must reach the guard's assertion, not
+    stop on `FileNotFoundError` inside the helper."""
+    (tmp_path / "kept.md").write_text("x\n", encoding="utf-8")
+    write_tree(tmp_path, {"absent.md": None, "kept.md": None, "new/page.md": "y\n"})
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.md")) == [
+        "new/page.md"
+    ]
+
+
+def run_changelog_guard(
+    tmp_path: Path, base: dict[str, str | None], change: dict[str, str | None]
+) -> subprocess.CompletedProcess[str]:
+    """ci.yml's own guard step, over a throwaway repository with an `origin/main`.
+
+    `base` is the tree on `origin/main` and `change` is the pull request. `python` on the
+    step's PATH is this interpreter, as `actions/setup-python` provides one on CI.
+    """
+    repo, shims = tmp_path / "repo", tmp_path / "bin"
+    repo.mkdir()
+    shims.mkdir()
+    python = shims / "python"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    script = (ROOT / ARCHIVE_SCRIPT).read_text(encoding="utf-8")
+    write_tree(repo, {**base, ARCHIVE_SCRIPT: script})
+    git("init", "-q", "-b", "main", cwd=repo)
+    git("add", "-A", cwd=repo)
+    git("commit", "-q", "-m", "base", cwd=repo)
+    git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo)
+    write_tree(repo, change)
+    git("add", "-A", cwd=repo)
+    git("commit", "-q", "-m", "pr", cwd=repo)
+    return subprocess.run(  # noqa: S603 — fixed argv; the script is ci.yml's own
+        [
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            changelog_step("CHANGELOG.md is written only by a release")["run"],
+        ],
+        cwd=repo,
+        env={**os.environ, "BASE": "main", "PATH": f"{shims}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@needs_git
 @pytest.mark.parametrize(
     ("change", "allowed"),
     [
@@ -403,40 +482,179 @@ def test_changelog_md_is_written_only_by_a_release(
     edit, and it is recognisable: `towncrier build` also deletes what it consumed.
     ci.yml's own step, run over a throwaway repository with an `origin/main`.
     """
-    (tmp_path / "changelog.d").mkdir()
-    (tmp_path / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
-    (tmp_path / "changelog.d" / "README.md").write_text("docs\n", encoding="utf-8")
-    (tmp_path / "changelog.d" / "1.fixed.md").write_text("- **Old (#1).**\n", encoding="utf-8")
-    git("init", "-q", "-b", "main", cwd=tmp_path)
-    git("add", "-A", cwd=tmp_path)
-    git("commit", "-q", "-m", "base", cwd=tmp_path)
-    git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=tmp_path)
-    for name, text in change.items():
-        if text is None:
-            (tmp_path / name).unlink()
-        else:
-            (tmp_path / name).write_text(text, encoding="utf-8")
-    git("add", "-A", cwd=tmp_path)
-    git("commit", "-q", "-m", "pr", cwd=tmp_path)
-
-    result = subprocess.run(  # noqa: S603 — fixed argv; the script is ci.yml's own
-        [
-            "bash",
-            "--noprofile",
-            "--norc",
-            "-eo",
-            "pipefail",
-            "-c",
-            changelog_step("CHANGELOG.md is written only by a release")["run"],
-        ],
-        cwd=tmp_path,
-        env={**os.environ, "BASE": "main"},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    base: dict[str, str | None] = {
+        "CHANGELOG.md": "# Changelog\n",
+        "changelog.d/README.md": "docs\n",
+        "changelog.d/1.fixed.md": "- **Old (#1).**\n",
+    }
+    result = run_changelog_guard(tmp_path, base, change)
     assert (result.returncode == 0) is allowed, result.stdout + result.stderr
+
+
+#: Three releases in two minor series, in the real file's shape; 0.1.x is archived.
+R040 = "## [0.4.0] — 2000-01-04\n\n### Added\n\n- **Four (#4).**\n"
+R030 = "## [0.3.0] — 2000-01-03\n\n### Fixed\n\n- **Three (#3).** Body.\n"
+R021 = "## [0.2.1] — 2000-01-02\n\n### Fixed\n\n- **Two, again (#2).**\n"
+R020 = "## [0.2.0] — 2000-01-01\n\n### Added\n\n- **Two (#1).** Body,\n  wrapped.\n"
+R010 = "## [0.1.0] — 1999-12-31\n\n### Added\n\n- **One (#0).**\n"
+
+
+def changelog(archived_before: str, *releases: str) -> str:
+    return (
+        "# Changelog\n\nIntro.\n\n"
+        f"Releases before {archived_before} are archived verbatim, one page per minor "
+        "series, in `docs/changelog/`.\n\n"
+        f"{MARKER}\n\n" + "\n".join(releases)
+    )
+
+
+def archive_page(series: str, *releases: str) -> str:
+    return f"# Changelog: {series}.x\n\nArchived verbatim from `CHANGELOG.md`.\n\n" + "\n".join(
+        releases
+    )
+
+
+ARCHIVE_BASE: dict[str, str | None] = {
+    "CHANGELOG.md": changelog("0.2.0", R030, R021, R020),
+    "changelog.d/README.md": "docs\n",
+    "changelog.d/1.fixed.md": "- **Old (#1).**\n",
+    "docs/changelog/0.1.md": archive_page("0.1", R010),
+}
+#: The move: 0.2.x leaves CHANGELOG.md for its own page, and the pointer follows it.
+MOVED = changelog("0.3.0", R030)
+PAGE_02 = archive_page("0.2", R021, R020)
+
+
+@needs_git
+@pytest.mark.parametrize(
+    ("change", "allowed"),
+    [
+        ({"CHANGELOG.md": MOVED, "docs/changelog/0.2.md": PAGE_02}, True),
+        (
+            {
+                "CHANGELOG.md": MOVED,
+                "docs/changelog/0.2.md": PAGE_02.replace("wrapped.", "wrapped!"),
+            },
+            False,
+        ),
+        (
+            {
+                "CHANGELOG.md": MOVED + "- **Hand-written (#5).**\n",
+                "docs/changelog/0.2.md": PAGE_02,
+            },
+            False,
+        ),
+        ({"CHANGELOG.md": MOVED}, False),
+        (
+            {
+                "CHANGELOG.md": MOVED,
+                "docs/changelog/0.1.md": archive_page("0.1", R021, R020, R010),
+            },
+            False,
+        ),
+        (
+            {
+                "CHANGELOG.md": changelog(
+                    "0.2.0", R030.replace("Body.", "Body, edited."), R021, R020
+                )
+            },
+            False,
+        ),
+        (
+            {
+                "CHANGELOG.md": changelog("0.3.0", R040, R030),
+                "changelog.d/1.fixed.md": None,
+                "docs/changelog/0.2.md": PAGE_02,
+            },
+            True,
+        ),
+    ],
+    ids=[
+        "move",
+        "move-alters-one-character",
+        "move-adds-a-bullet",
+        "move-without-a-destination",
+        "move-to-another-series-page",
+        "hand-edit-to-a-release",
+        "release-assembly-with-a-move",
+    ],
+)
+def test_changelog_md_may_lose_released_sections_to_the_archive(
+    tmp_path: Path, change: dict[str, str | None], allowed: bool
+) -> None:
+    """The other legitimate edit: older series moved out to `docs/changelog/<minor>.md`.
+
+    A move consumes no fragment, so the step used to fail it as a hand edit, and the
+    split could only ride along with a release. It passes now when the only change is
+    whole released sections leaving (and the `Releases before …` line following them),
+    and every removed line arrives, verbatim and in order, on its series' page in the
+    same pull request. An altered character, an added bullet or a section with nowhere
+    to go is still a hand edit.
+    """
+    result = run_changelog_guard(tmp_path, ARCHIVE_BASE, change)
+    assert (result.returncode == 0) is allowed, result.stdout + result.stderr
+
+
+def archive_check() -> Any:
+    spec = importlib.util.spec_from_file_location("check_changelog_archive", ROOT / ARCHIVE_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def move_problems(new: str, page: str | None, *, base_page: str | None = None) -> list[str]:
+    """What the script finds wrong with turning `ARCHIVE_BASE`'s changelog into `new`."""
+    old_pages = {"docs/changelog/0.1.md": archive_page("0.1", R010)}
+    if base_page is not None:
+        old_pages["docs/changelog/0.2.md"] = base_page
+    new_pages = dict(old_pages)
+    if page is not None:
+        new_pages["docs/changelog/0.2.md"] = page
+    problems: list[str] = archive_check().problems(
+        changelog("0.2.0", R030, R021, R020), new, old_pages, new_pages
+    )
+    return problems
+
+
+def test_a_verbatim_move_has_no_problems() -> None:
+    assert move_problems(MOVED, PAGE_02) == []
+
+
+def test_only_the_pointer_changes_above_the_releases() -> None:
+    problems = move_problems(MOVED.replace("Intro.", "Intro, edited."), PAGE_02)
+    assert problems
+    assert all("above the first release" in p for p in problems), problems
+
+
+def test_rewriting_the_pointer_alone_is_not_a_move() -> None:
+    problems = move_problems(changelog("0.3.0", R030, R021, R020), None)
+    assert problems
+    assert all("no released section" in p for p in problems), problems
+
+
+def test_a_page_that_already_held_the_section_is_not_its_destination() -> None:
+    """`adds or extends`: deleting a section an older commit archived is not a move."""
+    problems = move_problems(MOVED, PAGE_02, base_page=PAGE_02)
+    assert {p.split(":")[0] for p in problems} == {
+        "## [0.2.1] — 2000-01-02",
+        "## [0.2.0] — 2000-01-01",
+    }
+
+
+def test_moved_sections_keep_their_order() -> None:
+    problems = move_problems(MOVED, archive_page("0.2", R020, R021))
+    assert problems
+    assert all("order" in p for p in problems), problems
+
+
+def test_only_a_released_section_moves() -> None:
+    unreleased = "## [Unreleased]\n\n- **Pending (#6).**\n"
+    problems: list[str] = archive_check().problems(
+        changelog("0.2.0", unreleased, R030), changelog("0.2.0", R030), {}, {}
+    )
+    assert problems
+    assert all("not a released section" in p for p in problems), problems
 
 
 @pytest.mark.skipif(

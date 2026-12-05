@@ -402,7 +402,19 @@ pub struct Untranslatable {
 /// # Ok::<(), disarm::Error>(())
 /// ```
 pub fn transliterate(text: &str) -> Result<Cow<'_, str>, Error> {
-    Transliterate::new().try_run(text)
+    // `Transliterate::new().try_run(text)` without the builder: every default, and no
+    // `lang` to validate. A second caller of `try_run` would stop it being inlined
+    // into the callers that build one.
+    crate::transliterate::transliterate_after_replacements(
+        text,
+        None,
+        Some(crate::ErrorMode::Replace),
+        "[?]",
+        false,
+        false,
+        false,
+    )
+    .map_err(Error::from)
 }
 
 // ── Registration of process-global tables ────────────────────────────────────

@@ -51,7 +51,8 @@ def _workflow(name: str) -> dict:
 
 
 def _lock(directory: str) -> str:
-    return str(Path(directory) / "Cargo.lock") if directory != "." else "Cargo.lock"
+    """The lockfile's path as `git ls-files` prints it: POSIX separators on every OS."""
+    return (Path(directory) / "Cargo.lock").as_posix()
 
 
 # ---------------------------------------------------------------------------

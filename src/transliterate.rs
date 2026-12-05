@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::MutexGuard;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::tables;
@@ -10,21 +9,14 @@ use crate::ErrorMode;
 // Resource limits are centralized in `crate::limits` (#256).
 use crate::limits::{MAX_CAPACITY_HINT, MAX_REPLACEMENT_OUTPUT_BYTES};
 
-/// Apply the global replacement pre-pass under the output-size bound, mapping an
-/// amplification overflow to the canonical `ErrorRepr::ReplacementOutputTooLarge`.
+/// Apply the global replacement pre-pass under the output-size bound: an
+/// amplification overflow is `ErrorRepr::ReplacementOutputTooLarge`, and a poisoned
+/// replacement registry `ErrorRepr::RegistryPoisoned`.
 ///
-/// Single source for the cap + error construction shared by every transliterate
-/// entrypoint (#251); previously duplicated at four sites. On the PyO3 paths the
-/// call-site `?` converts the `ErrorRepr` to a `PyErr` (#181).
+/// Single source for the cap shared by every transliterate entrypoint (#251). On the
+/// PyO3 paths the call-site `?` converts the `ErrorRepr` to a `PyErr` (#181).
 pub(crate) fn apply_replacements_bounded(text: &str) -> Result<Cow<'_, str>, crate::ErrorRepr> {
-    tables::apply_replacements(text, MAX_REPLACEMENT_OUTPUT_BYTES).map_err(|size| {
-        // #208: WARN with sizes only (a resource-limit hit), never the text.
-        tl_warn!("replacement output too large: size={size} max={MAX_REPLACEMENT_OUTPUT_BYTES}");
-        crate::ErrorRepr::ReplacementOutputTooLarge {
-            size,
-            max: MAX_REPLACEMENT_OUTPUT_BYTES,
-        }
-    })
+    tables::apply_registered_replacements(text, MAX_REPLACEMENT_OUTPUT_BYTES)
 }
 
 /// Transliterate the way every public `transliterate` does: the registered replacement
@@ -125,8 +117,12 @@ pub(crate) fn find_untranslatable_after_replacements(
 /// `errors=`/`form=`, which reject bad values. Returns an error listing the
 /// valid codes. The special `"auto"` detection mode, the BCP-47 aliases
 /// (`nb`/`nn`/`da`), and any `register_lang()` additions are also accepted.
+///
+/// Every `lang` makes the engine read the registered tables, which may override a
+/// built-in code, so a poisoned registered-language lock fails here for every code.
 pub(crate) fn validate_lang(lang: Option<&str>) -> Result<(), crate::ErrorRepr> {
     if let Some(l) = lang {
+        tables::check_registered_langs()?;
         if l != "auto" && !tables::is_valid_lang(l) {
             // `list_langs()` already includes any `register_lang()` codes, so
             // we only need to call out the extras it omits: the "auto" mode and
@@ -637,9 +633,9 @@ fn transliterate_dispatch<'a>(
 
     // #235 item 1+3: resolve the per-call lookup ONCE and dispatch into a
     // monomorphized loop. The built-in language override map is resolved a
-    // single time (not via a ~24-arm `match lang` per character) and the
-    // user-registered tables are consulted (behind the `HAS_REGISTERED_LANGS`
-    // gate, so the common case never locks) only on a miss. Building the
+    // single time (not via a ~24-arm `match lang` per character), and so is the
+    // user-registered table, consulted only on a miss. Taking it once means a
+    // registration that lands mid-text cannot give one output two tables. Building the
     // mode-specific `lookup` closure *before* the loop lets `transliterate_run`
     // monomorphize into one tight loop per mode instead of re-testing the
     // loop-invariant strict/gost/lang branches for every character.
@@ -688,12 +684,18 @@ fn transliterate_dispatch<'a>(
         )
     } else {
         let builtin_lang_map = lang.and_then(tables::resolve_lang_map);
+        let registered_map = lang.and_then(tables::registered_lang_map);
         transliterate_run(
             text,
             |ch| {
                 builtin_lang_map
                     .and_then(|m| m.get(&ch).copied().map(Cow::Borrowed))
-                    .or_else(|| lang.and_then(|l| tables::lookup_registered(l, ch)))
+                    .or_else(|| {
+                        registered_map
+                            .as_deref()
+                            .and_then(|m| m.get(&ch))
+                            .map(|s| Cow::Owned(s.clone()))
+                    })
                     .or_else(|| default_lookup(ch, tones))
             },
             error_mode,
@@ -1800,52 +1802,18 @@ pub fn strip_accents_into(text: &str, out: &mut String) {
     crate::normalize::nfc_into(&kept, out);
 }
 
-/// Reject a registration mutation once the tables have been sealed (#64), and
-/// otherwise hold the registration gate until the returned guard is dropped.
-///
-/// Bind the guard for the whole mutation (`let _gate = unsealed_gate(op)?;`, never
-/// `let _ = …`): the check is only worth anything while the gate is held, because
-/// `seal_registrations` takes the same gate. `pub(crate)` so sibling modules (e.g. the
-/// emoji provider setter, #104) enforce the same latch.
-pub(crate) fn unsealed_gate(op: &str) -> Result<MutexGuard<'static, ()>, crate::ErrorRepr> {
-    let gate = tables::registration_gate();
-    if tables::registrations_sealed() {
-        return Err(crate::ErrorRepr::Sealed { op: op.to_owned() });
-    }
-    Ok(gate)
-}
-
 /// Register or override a transliteration mapping for a language code (#38).
 ///
-/// Pure Layer-1 core of the `_register_lang` shim: enforces the seal latch and
-/// the registered-language cap, under the registration gate so that neither check
-/// can be overtaken before the insert (see `tables::REGISTRATION_GATE`), then
-/// delegates to `tables::register_lang`, returning the native [`crate::ErrorRepr`]. The PyO3 wrapper lives in
-/// `crate::py::transliterate`.
+/// Pure Layer-1 core of the `_register_lang` shim: takes the registration gate, which
+/// enforces the seal latch (see `tables::unsealed_gate`), and delegates to
+/// `tables::register_lang`, which enforces the registered-language cap under it. The
+/// PyO3 wrapper lives in `crate::py::transliterate`.
 pub(crate) fn register_lang(
     code: &str,
     mappings: HashMap<String, String>,
 ) -> Result<(), crate::ErrorRepr> {
-    let _gate = unsealed_gate("register_lang")?;
-    // Guard against unbounded growth of the global language table.
-    let current = tables::registered_lang_count();
-    if current >= tables::MAX_REGISTERED_LANGS {
-        // Re-registering an existing code is always allowed (overwrite, not grow).
-        if !tables::has_registered_lang(code) {
-            return Err(crate::ErrorRepr::RegisterLangLimit {
-                max: tables::MAX_REGISTERED_LANGS,
-            });
-        }
-    }
-    tables::register_lang(code, mappings).map_err(|bad_keys| {
-        crate::ErrorRepr::RegisterLangBadKeys {
-            keys: bad_keys
-                .iter()
-                .map(|k| format!("{k:?}"))
-                .collect::<Vec<_>>()
-                .join(", "),
-        }
-    })
+    let gate = tables::unsealed_gate("register_lang")?;
+    tables::register_lang(&gate, code, mappings)
 }
 
 /// Register global pre-transliteration replacements (#38).
@@ -1854,13 +1822,8 @@ pub(crate) fn register_lang(
 pub(crate) fn register_replacements(
     replacements: HashMap<String, String>,
 ) -> Result<(), crate::ErrorRepr> {
-    let _gate = unsealed_gate("register_replacements")?;
-    tables::register_replacements(replacements).map_err(|projected| {
-        crate::ErrorRepr::RegisterReplacementsLimit {
-            max: tables::MAX_REPLACEMENTS,
-            projected,
-        }
-    })
+    let gate = tables::unsealed_gate("register_replacements")?;
+    tables::register_replacements(&gate, replacements)
 }
 
 /// Remove a single global pre-transliteration replacement by key (#38).
@@ -1868,17 +1831,16 @@ pub(crate) fn register_replacements(
 /// Returns `Ok(true)` if the key was present, `Ok(false)` otherwise. Pure
 /// Layer-1 core of the `_remove_replacement` shim.
 pub(crate) fn remove_replacement(key: &str) -> Result<bool, crate::ErrorRepr> {
-    let _gate = unsealed_gate("remove_replacement")?;
-    Ok(tables::remove_replacement(key))
+    let gate = tables::unsealed_gate("remove_replacement")?;
+    tables::remove_replacement(&gate, key)
 }
 
 /// Clear all global pre-transliteration replacements (#38).
 ///
 /// Pure Layer-1 core of the `_clear_replacements` shim.
 pub(crate) fn clear_replacements() -> Result<(), crate::ErrorRepr> {
-    let _gate = unsealed_gate("clear_replacements")?;
-    tables::clear_replacements();
-    Ok(())
+    let gate = tables::unsealed_gate("clear_replacements")?;
+    tables::clear_replacements(&gate)
 }
 
 #[cfg(test)]

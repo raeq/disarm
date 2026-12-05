@@ -237,6 +237,17 @@ pub(crate) enum ErrorRepr {
         max: usize,
     },
 
+    /// A registry lock is poisoned: a thread panicked while holding it. The registry is
+    /// not read through after that (`crate::lock`).
+    #[error(
+        "{registry}: lock poisoned by a thread that panicked while holding it; disarm will \
+         not use it again in this process, so restart the process"
+    )]
+    RegistryPoisoned {
+        /// The registry's name.
+        registry: &'static str,
+    },
+
     /// A registration mutation attempted after `seal_registrations()`.
     #[error(
         "{op}: registration tables are sealed (seal_registrations() was called); \
@@ -494,6 +505,7 @@ impl ErrorRepr {
             ErrorRepr::ReplacementOutputTooLarge { .. } => "replacement_output_too_large",
             ErrorRepr::NormalizeOutputTooLarge { .. } => "normalize_output_too_large",
             ErrorRepr::Sealed { .. } => "sealed",
+            ErrorRepr::RegistryPoisoned { .. } => "registry_poisoned",
             ErrorRepr::RegisterLangLimit { .. } => "register_lang_limit",
             ErrorRepr::RegisterLangBadKeys { .. } => "register_lang_bad_keys",
             ErrorRepr::RegisterReplacementsLimit { .. } => "register_replacements_limit",
@@ -626,7 +638,8 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::ContextDictCorrupt { .. }
             | ErrorRepr::EncodingConfidenceTooLow { .. }
             | ErrorRepr::Untranslatable { .. }
-            | ErrorRepr::LossyDecode { .. } => crate::py::DisarmError::new_err(msg),
+            | ErrorRepr::LossyDecode { .. }
+            | ErrorRepr::RegistryPoisoned { .. } => crate::py::DisarmError::new_err(msg),
         };
 
         if let Some(cause_err) = cause {
@@ -729,7 +742,8 @@ impl Error {
             | ErrorRepr::ContextDictCorrupt { .. }
             | ErrorRepr::EncodingConfidenceTooLow { .. }
             | ErrorRepr::Untranslatable { .. }
-            | ErrorRepr::LossyDecode { .. } => ErrorKind::Other,
+            | ErrorRepr::LossyDecode { .. }
+            | ErrorRepr::RegistryPoisoned { .. } => ErrorKind::Other,
         }
     }
 
@@ -825,6 +839,13 @@ mod tests {
                 ErrorKind::Other,
                 "untranslatable",
             ),
+            (
+                ErrorRepr::RegistryPoisoned {
+                    registry: "registered languages",
+                },
+                ErrorKind::Other,
+                "registry_poisoned",
+            ),
         ];
         for (repr, kind, code) in cases {
             let display = repr.to_string();
@@ -866,6 +887,9 @@ mod tests {
             ErrorRepr::ReplacementOutputTooLarge { size: 2, max: 1 },
             ErrorRepr::Sealed {
                 op: "register".into(),
+            },
+            ErrorRepr::RegistryPoisoned {
+                registry: "registered replacements",
             },
             ErrorRepr::RegisterLangLimit { max: 1 },
             ErrorRepr::RegisterLangBadKeys {
@@ -964,6 +988,7 @@ mod tests {
                 false,
             ),
             (ErrorRepr::Sealed { op: MARKER.into() }, true),
+            (ErrorRepr::RegistryPoisoned { registry: MARKER }, true),
             (ErrorRepr::RegisterLangLimit { max: 1 }, false),
             // keys are rendered with {:?} (arbitrary content) — a double-quote exception.
             (

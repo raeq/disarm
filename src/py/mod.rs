@@ -218,35 +218,24 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
 ///
 /// Prefer this over bare `eprintln!` whenever a `Python<'_>` token is at hand
 /// so that Python applications can capture and redirect diagnostics.
-/// Non-PyO3 callsites that lack a `Python<'_>` token should use
-/// `emit_warning_stderr`, or attach to the interpreter via `pyo3::Python::attach`
-/// — but note `attach` panics if no interpreter is initialized, so guard it as
-/// [`emit_warning_attached`] does (catch the panic, fall back to stderr).
+/// Callsites that lack a `Python<'_>` token use [`emit_warning_stderr`].
 pub(crate) fn emit_py_warning(py: pyo3::Python<'_>, msg: &str) {
     if py
         .import("warnings")
         .and_then(|w| w.call_method1("warn", (msg,)))
         .is_err()
     {
-        crate::lock::emit_warning_stderr(msg);
+        emit_warning_stderr(msg);
     }
 }
 
-/// Emit a warning where no `Python<'_>` token is at hand (the poisoned-lock path
-/// in [`crate::lock::recover_lock`]): attach to the interpreter and route it
-/// through [`emit_py_warning`]. (#117)
-///
-/// `attach` panics if no interpreter is initialized (pyo3 is built without
-/// `auto-initialize`): the shipped extension always has one live, but lock-poison
-/// recovery must stay non-fatal. Catch that panic and fall back to stderr so
-/// recovery never aborts.
-pub(crate) fn emit_warning_attached(msg: &str) {
-    let emitted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        Python::attach(|py| emit_py_warning(py, msg));
-    }));
-    if emitted.is_err() {
-        crate::lock::emit_warning_stderr(msg);
-    }
+/// Emit a warning to stderr: the Python extension's fallback, for a call site with no
+/// `Python<'_>` token (the context-dictionary loaders) or a failed `warnings.warn`. The
+/// pure core writes nothing to stderr; this exists only in the extension build.
+pub(crate) fn emit_warning_stderr(msg: &str) {
+    // Callers already prefix their messages with "disarm: ..."; emit as-is to
+    // avoid a double "disarm warning: disarm: ..." prefix (review on #106).
+    eprintln!("{msg}");
 }
 
 pyo3::create_exception!(

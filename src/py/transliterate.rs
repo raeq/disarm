@@ -37,8 +37,9 @@ pub fn _is_ascii(text: &str) -> bool {
 /// `list_langs() -> list[str]`
 #[pyfunction]
 #[pyo3(signature = ())]
-pub fn _list_langs() -> Vec<String> {
-    crate::tables::list_langs()
+pub fn _list_langs() -> PyResult<Vec<String>> {
+    crate::tables::check_registered_langs()?;
+    Ok(crate::tables::list_langs())
 }
 
 /// Seal the global registration tables: subsequent register/remove/clear calls
@@ -107,6 +108,9 @@ pub fn _clear_replacements() -> PyResult<()> {
 static TRANSLITERATE_FALLBACK: LazyLock<RwLock<Option<Py<PyAny>>>> =
     LazyLock::new(|| RwLock::new(None));
 
+/// The dispatcher registry's name, as a poisoned lock's error reports it.
+const TRANSLITERATE_DISPATCHER: &str = "transliterate dispatcher";
+
 /// Register the Python dispatcher `_transliterate_entry` delegates to (#277
 /// Phase B). Called from `python/disarm/_api.py` at package import.
 #[pyfunction]
@@ -118,12 +122,9 @@ pub fn _set_transliterate_fallback(f: Bound<'_, PyAny>) -> PyResult<()> {
     }
     // Swap under the lock, drop outside it: the old dispatcher's `__del__` is Python
     // and must not run while the lock is held (see `crate::py::emoji::swap_provider`).
-    let old = {
-        let mut slot =
-            crate::lock::recover_lock(TRANSLITERATE_FALLBACK.write(), "TRANSLITERATE_FALLBACK");
-        slot.replace(f.unbind())
-    };
-    drop(old);
+    let mut slot = Some(f.unbind());
+    crate::lock::swap(&TRANSLITERATE_FALLBACK, &mut slot, TRANSLITERATE_DISPATCHER)?;
+    drop(slot);
     Ok(())
 }
 
@@ -187,8 +188,7 @@ pub fn _transliterate_entry<'py>(
     // Everything else: delegate to the Python dispatcher.
     let py = text.py();
     let fallback = {
-        let slot =
-            crate::lock::recover_lock(TRANSLITERATE_FALLBACK.read(), "TRANSLITERATE_FALLBACK");
+        let slot = crate::lock::read(&TRANSLITERATE_FALLBACK, TRANSLITERATE_DISPATCHER)?;
         slot.as_ref().map(|f| f.clone_ref(py))
     };
     let Some(fallback) = fallback else {

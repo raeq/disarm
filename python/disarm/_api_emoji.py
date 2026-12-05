@@ -37,9 +37,9 @@ def demojize(
     **Replacing** (``replacement=...``) asks *is this an emoji by the UCD's properties?*,
     so its domain is the emoji-presentation set: ``Emoji_Presentation=Yes``, an
     ``Emoji=Yes`` base carrying ``U+FE0F`` (not an ``Extended_Pictographic`` one, so
-    ``★`` + ``U+FE0F`` stays, #992), and the ZWJ, modifier, keycap and flag sequences
+    ``★`` + ``U+FE0F`` stays), and the ZWJ, modifier, keycap and flag sequences
     built on those. Nothing else moves — ``©`` and ``™`` stay, where naming
-    would have written a word over them (#972).
+    would have written a word over them.
 
     Args:
         text: Input string potentially containing emoji.
@@ -58,17 +58,16 @@ def demojize(
                 table names. As bundled that is 122 single code points: the 26 regional
                 indicators, which CLDR names only in pairs, and the 96 Plane 14 tag
                 characters when they stand alone, which are removed here because it is
-                the only coverage of that block `ml_normalize` has (#914). Add any
+                the only coverage of that block `ml_normalize` has. Add any
                 sequence a future UCD adds ahead of CLDR. A text-default symbol followed
                 by ``U+FE0F`` does not count: ``©\ufe0f`` keeps the ``©``.
                 "replace" — substitute with replace_with.
                 "ignore" — silently drop.
                 "preserve" — keep the original emoji.
 
-                It governs emoji only. Until #990 it also caught anything in a handful
-                of block ranges, so ``☆`` and 776 other characters carrying no emoji
-                property became ``[?]``; the branch now asks the UCD's properties, the
-                same question *replacement* asks.
+                It governs emoji only: ``☆`` and every other character with no emoji
+                property passes through, because the branch asks the UCD's properties,
+                the same question *replacement* asks.
 
                 A provider's ``None`` does **not** reach here: it means "I don't name
                 this", and the built-in table answers next. To suppress a name, return
@@ -131,14 +130,14 @@ def demojize(
 
 
 def replace_emoji(text: str, replacement: str = "") -> str:
-    """Replace every emoji with *replacement*, verbatim (#972).
+    """Replace every emoji with *replacement*, verbatim.
 
     The counterpart to `demojize`, and a different question of a different table.
     `demojize` asks *what does CLDR call this?*, so its domain is the CLDR name table,
     which is wider than the emoji: ``demojize("x™y")`` is ``"x trade mark y"``. This asks
     *is this an emoji by the UCD's properties?*, so its domain is the emoji-presentation
     set — ``Emoji_Presentation=Yes``, an ``Emoji=Yes`` base carrying ``U+FE0F`` (not an
-    ``Extended_Pictographic`` one, so ``★`` + ``U+FE0F`` stays, #992), and the ZWJ,
+    ``Extended_Pictographic`` one, so ``★`` + ``U+FE0F`` stays), and the ZWJ,
     modifier, keycap and flag sequences built on those. Nothing else moves.
 
     Identical to ``demojize(text, replacement=...)``; this is the spelling every other
@@ -157,7 +156,7 @@ def replace_emoji(text: str, replacement: str = "") -> str:
 
     Note:
         No shipped preset or profile does this. `llm_guardrail` keeps a visible emoji on
-        a measured decision (#910): naming writes attacker-chosen English into screened
+        a measured decision: naming writes attacker-chosen English into screened
         text, and removing fuses the words an emoji separates. Which is right depends on
         whether the caller's emoji sit inside a word or between two.
 
@@ -186,7 +185,7 @@ def set_emoji_provider(provider: EmojiProvider | None = None) -> None:
     Pass None to reset to the built-in default (latest English CLDR).
 
     Note:
-        **Sequence-length cap (#199).** The provider's ``lookup()`` is offered a
+        **Sequence-length cap.** The provider's ``lookup()`` is offered a
         look-ahead window of at most **9 codepoints** — the length of the longest
         built-in CLDR emoji sequence. A provider cannot match a sequence longer
         than 9 codepoints: the extra codepoints fall through to the built-in

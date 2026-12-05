@@ -107,9 +107,10 @@ Releases before 0.15.0 are archived verbatim, one page per minor series, in `doc
   `sort_key`'s transliteration removes 445 code points (the Cyrillic hard and soft signs among
   them) that hid a keycap's base or mark. Each of the four presets now reads a table of those
   characters for its `digit_policy`, `src/tables/data/keycap_later_steps.tsv`, which
-  `scripts/gen_keycap_later_steps.py` measures from the presets and CI checks is current. A text-style keycap, keycap
-  base `U+FE0E` `U+20E3`, is now a keycap: the detector exempts it as it does the emoji form,
-  and the comparison presets remove its selector and mark together. Before this,
+  `scripts/gen_keycap_later_steps.py` measures from the presets and CI checks is current. A
+  text-style keycap (a keycap base followed by `U+FE0E` `U+20E3`) is now a keycap: the detector
+  exempts it as it does the emoji form, and the comparison presets remove its selector and mark
+  together. Before this,
   `strip_format` turned a keycap written with both selectors, which reports `invisible`, into
   the text form, which reported `enclosing_mark`.
 
@@ -117,10 +118,10 @@ Releases before 0.15.0 are archived verbatim, one page per minor series, in `doc
   rule removes a keycap's selector and `U+20E3` together, and reads what a later step of the
   preset folds or removes from a table measured with no language. A language folds and removes
   its own characters. Under `lang="ja"`, `U+30FC` maps to nothing where the default gives `-`,
-  so between a digit and its selector it hid the base: `sort_key("1" + chr(0x30FC) + chr(0xFE0F)
-  + chr(0x20E3), lang="ja")` was `1` and a bare `U+20E3`, and is `1`. Under `bg`, `ru` and `uk`
-  a hard or soft sign the default removes is romanized, so the rule paired the selector with a
-  keycap the key did not have, and the key differed from the same text without the selector.
+  so between a digit and its selector it hid the base:
+  `sort_key("1" + chr(0x30FC) + chr(0xFE0F) + chr(0x20E3), lang="ja")` was `1` and a bare
+  `U+20E3`, and is `1`. Under `bg`, `ru` and `uk` a hard or soft sign the default removes is
+  romanized, so the rule paired the selector with a keycap the key did not have, and the key differed from the same text without the selector.
   The step now asks the caller's language about the character it reads and keeps the table
   where the language agrees with the default. Every other preset passes no language and links
   no transliteration through this. `scripts/gen_keycap_later_steps.py --check`, which CI runs,
@@ -324,8 +325,8 @@ Releases before 0.15.0 are archived verbatim, one page per minor series, in `doc
 - **`BS` and `DEL` resolve as a terminal draws them, and `llm_guardrail` and `rag_ingest` stop resolving
   them (#1252, #1262).** `resolve_deletions` erased the cell before each `BS` or `DEL`. No display erases on
   `DEL`, and a terminal's `BS` only moves the cursor, so the erase removed text every reader sees:
-  `llm_guardrail` turned `do not` + 3×`DEL` + ` delete the log` into `do delete the log`, and `transfer $100`
-  + 2×`DEL` into `transfer $1`. `DEL` now changes nothing, and does not decide whether a `CR` ends its line.
+  `llm_guardrail` turned `do not` + 3×`DEL` + ` delete the log` into `do delete the log`, and
+  `transfer $100` + 2×`DEL` into `transfer $1`. `DEL` now changes nothing, and does not decide whether a `CR` ends its line.
   `BS` moves the cursor back one cell and erases nothing, and the next character that takes a cell
   overwrites the cell under the cursor, so `c` + `BS` + `c` is still `c` and the Boucher et al. construction
   still resolves when text follows it. A control no display draws takes no cell, so `abc` + `BS` + `NUL` no

@@ -247,8 +247,13 @@ upstream releases load without conversion.
 ## Provisioning
 
 A run fetches what the selection needs before any suite executes, and leaves
-untouched anything already on disk — an operator who placed a particular revision
-keeps it. `--offline` never reaches the network; `--refresh` forces a re-fetch.
+untouched any copy already on disk — an operator who placed a particular revision
+keeps it. A path with no file bytes in it is not a copy: a 0-byte file, or a tree
+whose files a cleaner of `/tmp` deleted and whose directories it left. The run
+prints it as `stale` and fetches it again. An archive is expanded beside its
+final directory and moved into place only once complete, so an interrupted
+expansion leaves nothing to reuse. `--offline` never reaches the network;
+`--refresh` forces a re-fetch.
 Every download is recorded with URL, sha256, size and licence in a manifest
 beside the cache, so a figure can be traced to the bytes it came from. Nothing
 fetched is ever committed.
@@ -350,7 +355,10 @@ suite that threw does, because that is a harness defect rather than a result.
 Refresh the baseline when a release is cut, on the released build, and read what moved
 before committing it. A baseline that is several releases old still reports drift, against
 a build nobody is comparing with. The refresh names every subject and selects every suite,
-because the file is replaced whole and whatever a run leaves out loses its row.
+because the file is replaced whole. A refresh that would lose a row does not write: when a
+suite skipped or was left out, or a subject is not installed, it lists the rows and exits
+non-zero, and `--drop-rows` drops them on purpose. A run in which a suite errored never
+writes.
 
 A run looks up the row its own build recorded, and otherwise the one row another build of
 that tool recorded, so a commit or a release does not hide a moved number, and the table

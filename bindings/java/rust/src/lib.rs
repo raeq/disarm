@@ -314,7 +314,7 @@ pub fn transliterate<'l>(
     env.with_env(|env| -> JniResult<JObject> {
         let text = read_str(env, &input)?;
         match api::transliterate(&text) {
-            Ok(result) => Ok(env.new_string(result.into_owned())?.into()),
+            Ok(result) => Ok(env.new_string(&result)?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
     })

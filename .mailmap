@@ -1,0 +1,4 @@
+# Folds old author identities into one person for `git shortlog`, `git blame` and
+# `git log --use-mailmap`. History is not rewritten. New commits must use a real
+# address: scripts/check_commit_attribution.py refuses these in a pull request.
+Richard Quinn <quinn.richard@gmail.com> <subzero@noreply.com>

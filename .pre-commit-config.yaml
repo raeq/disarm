@@ -1,3 +1,7 @@
+# `pre-commit install` sets up both hook types: the file checks below on commit, and the
+# attribution check on the commit message.
+default_install_hook_types: [pre-commit, commit-msg]
+
 repos:
   - repo: local
     hooks:
@@ -30,3 +34,11 @@ repos:
         language: system
         entry: ruff format
         types: [python]
+
+      - id: commit-attribution
+        name: commit attribution
+        description: Refuse an AI tool in an authorship trailer, or an author at a no-reply domain (docs/contributing/ai-assistance.md)
+        language: system
+        entry: python3 scripts/check_commit_attribution.py --message-file
+        stages: [commit-msg]
+        always_run: true

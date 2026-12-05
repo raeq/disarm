@@ -253,10 +253,10 @@ pyo3::create_exception!(
     disarm,
     DisarmError,
     pyo3::exceptions::PyValueError,
-    "Base exception for every error disarm raises.\n\
+    "Base exception for every error disarm raises.\n\n\
      Subclass of ``ValueError`` (so existing ``except ValueError`` code keeps\n\
-     working); catch ``DisarmError`` to handle any disarm failure. The\n\
-     subclasses below categorise the failure (#183)."
+     working); catch ``DisarmError`` to handle any disarm failure. Its\n\
+     subclasses categorise the failure."
 );
 
 pyo3::create_exception!(
@@ -265,7 +265,8 @@ pyo3::create_exception!(
     DisarmError,
     "An argument had an invalid value or a combination of arguments was\n\
      contradictory (e.g. an unknown ``errors``/``form``/``lang`` value, or two\n\
-     mutually-exclusive flags). Subclass of ``disarm.DisarmError``."
+     mutually-exclusive flags).\n\n\
+     Subclass of ``disarm.DisarmError``."
 );
 
 pyo3::create_exception!(
@@ -273,8 +274,8 @@ pyo3::create_exception!(
     ResourceLimitError,
     DisarmError,
     "A configured resource limit was exceeded (batch size, ``grapheme_split``\n\
-     input length, output size, registration cap). Subclass of\n\
-     ``disarm.DisarmError``."
+     input length, output size, registration cap).\n\n\
+     Subclass of ``disarm.DisarmError``."
 );
 
 pyo3::create_exception!(
@@ -282,5 +283,6 @@ pyo3::create_exception!(
     UnsupportedError,
     DisarmError,
     "A requested operation is not supported (e.g. reverse transliteration for a\n\
-     language, or auto-detecting an encoding). Subclass of ``disarm.DisarmError``."
+     language, or auto-detecting an encoding).\n\n\
+     Subclass of ``disarm.DisarmError``."
 );

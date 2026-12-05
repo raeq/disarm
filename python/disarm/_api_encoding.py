@@ -56,7 +56,7 @@ def percent_encode(text: str, *, component: Component) -> str:
     scheme injection or open redirects -- those are URL-*construction* concerns,
     out of scope. Apply at the output sink, exactly once.
 
-    **The result is opaque to the rest of the library (#727).** The output is
+    **The result is opaque to the rest of the library.** The output is
     valid, NFC, all-ASCII Unicode -- it is simply not the Unicode that carries
     the meaning -- and every detector reports it clean rather than unknown:
     ``has_anomalies("ad\\u200bmin")`` is ``True`` and
@@ -135,7 +135,7 @@ def detect_encoding(data: bytes) -> tuple[str, float]:
     This answers a question about bytes and carriers, not textual encodings. It does not
     read base64, hex or binary; see the threat model.
 
-    Note (#194): chardetng (since the 1.0 migration, #164) does not expose a
+    Note: chardetng does not expose a
     graded score — it reports a fixed confidence of ``0.95`` for every
     successful detection. The float is kept for API stability and to align with
     chardet-style ranges, but callers cannot use it to rank detection quality.
@@ -144,7 +144,7 @@ def detect_encoding(data: bytes) -> tuple[str, float]:
     A high confidence score does NOT guarantee correctness. For critical
     pipelines, always prefer explicit encoding metadata over detection.
 
-    **UTF-16** (#710). Two cases are decided *before* chardetng runs, because
+    **UTF-16**. Two cases are decided *before* chardetng runs, because
     chardetng never produces a UTF-16 label at all:
 
     - **A BOM.** ``FF FE``, ``FE FF`` and ``EF BB BF`` yield ``UTF-16LE``,
@@ -203,8 +203,8 @@ def decode_to_utf8(
     encoding metadata over auto-detection (and see ``strict`` below).
 
     If encoding is None, auto-detects using the chardetng algorithm. Note that
-    ``min_confidence`` is effectively a binary accept/reject knob (see #194 and
-    the argument docs below), not a quality grade.
+    ``min_confidence`` is effectively a binary accept/reject knob (see the
+    argument docs below), not a quality grade.
 
     **Byte-order marks.** Auto-detection reads a BOM first. An *explicit*
     ``encoding`` is never overridden by one: only that encoding's own BOM is
@@ -225,10 +225,10 @@ def decode_to_utf8(
             below it. When ``encoding`` is given explicitly the confidence gate
             is bypassed (nothing is detected), but the value is still
             range-validated — an out-of-range ``min_confidence`` raises
-            regardless (#217). Defaults to ``0.95``.
+            regardless. Defaults to ``0.95``.
 
-            **Effectively a binary knob (#194).** Since the chardetng 1.0
-            migration (#164) the detector reports a fixed ``0.95`` for every
+            **Effectively a binary knob.** Since the chardetng 1.0
+            migration the detector reports a fixed ``0.95`` for every
             successful detection, so ``min_confidence`` cannot grade detection
             quality: any value ``<= 0.95`` (including the ``0.95`` default)
             accepts every guess, and any value ``> 0.95`` (e.g. ``1.0``) rejects
@@ -238,7 +238,7 @@ def decode_to_utf8(
             ``0.0`` to be explicit about accepting any guess.
         strict: When ``True``, raise `DisarmError` instead of silently
             returning ``had_errors=True`` if the input contains byte sequences
-            that decode to the U+FFFD replacement character (#189). Use this to
+            that decode to the U+FFFD replacement character. Use this to
             turn lossy decodes — a common silent-data-loss source — into a hard
             failure. Note ``had_errors`` is a *replacement-character* flag, not a
             full fidelity guarantee (see the module docs), so ``strict`` catches

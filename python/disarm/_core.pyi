@@ -78,7 +78,7 @@ class Lexicon:
     def __len__(self) -> int: ...
 
 class SurrogateSafe:
-    """A ``_core`` function guarded by the #469 scrub-and-retry (``_boundary.py``)."""
+    """A ``_core`` function guarded by the surrogate scrub-and-retry in ``_boundary.py``."""
 
     def __init__(
         self,

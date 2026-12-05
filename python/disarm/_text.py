@@ -119,12 +119,12 @@ class Text:
         """Replace confusable homoglyphs with target-script equivalents.
 
         ``digit_policy="tr39"`` selects upstream's digit targets, which fold most
-        non-Latin digits to a Latin letter instead of the ASCII digit (#561). Three of
+        non-Latin digits to a Latin letter instead of the ASCII digit. Three of
         the 47 rows land elsewhere: two fold to ``.`` and one to the two characters
         ``rn``. Scoped to ``target_script="latin"``; with any other target it is a
         no-op.
 
-        ``digit_policy="preserve"`` leaves the digit alone (#648), since the other two
+        ``digit_policy="preserve"`` leaves the digit alone, since the other two
         both produce a mixed-script numeral: ``२०२४`` becomes ``२0२४`` or ``२o२४``.
         It applies under every target script.
         """
@@ -178,7 +178,7 @@ class Text:
         return Text(self._t().fold_case(self._value))
 
     def collapse_whitespace(self) -> Text:
-        """Fold whitespace runs to single ASCII spaces, trimming the ends (#433).
+        """Fold whitespace runs to single ASCII spaces, trimming the ends.
 
         Folds whitespace only — it does not delete control or zero-width
         characters. The line controls (CR/VT/FF/NEL/…) fold to a space rather
@@ -186,7 +186,7 @@ class Text:
         return Text(self._t().collapse_whitespace(self._value))
 
     def strip_control_chars(self) -> Text:
-        """Remove control characters that are not whitespace (#433).
+        """Remove control characters that are not whitespace.
 
         The controls `collapse_whitespace` folds — TAB, LF, VT, FF, CR, the
         information separators and NEL — are preserved so the fold can turn them
@@ -244,17 +244,17 @@ class Text:
     def canonicalize(self) -> Text:
         """Apply the canonicalize precompiled pipeline.
 
-        resolve deletions → NFKC → strip bidi/format → strip invisibles (#413) →
+        resolve deletions → NFKC → strip bidi/format → strip invisibles →
         strip control → strip zero-width → collapse whitespace → drop repeated marks →
-        cap combining marks (anti-zalgo, #429) → NFC → confusables and NFC to a fixed
+        cap combining marks (anti-zalgo) → NFC → confusables and NFC to a fixed
         point → drop repeated marks → cap combining marks again (the confusable fold is
         iterated with NFC for
-        idempotency, #416/#434). `PRESETS` lists the steps exactly.
+        idempotency). `PRESETS` lists the steps exactly.
         """
         return Text(self._t().canonicalize(self._value))
 
     def security_clean(self) -> Text:
-        """Deprecated alias for `canonicalize` (#430); removed in 1.0."""
+        """Deprecated alias for `canonicalize`; removed in 1.0."""
         warnings.warn(
             "Text.security_clean is deprecated; use Text.canonicalize (removed in 1.0)",
             DeprecationWarning,
@@ -275,7 +275,7 @@ class Text:
         emoji→text → [fold_case] → strip_control → strip_zero_width →
         collapse_whitespace → NFC.
 
-        ``fold_case=False`` drops the fold step for a cased downstream model (#559);
+        ``fold_case=False`` drops the fold step for a cased downstream model;
         every other stage still runs, so accents are still stripped.
         """
         return Text(
@@ -291,7 +291,7 @@ class Text:
         return Text(self._t().strip_format(self._value))
 
     def display_clean(self) -> Text:
-        """Deprecated alias for `strip_format` (#430); removed in 1.0."""
+        """Deprecated alias for `strip_format`; removed in 1.0."""
         warnings.warn(
             "Text.display_clean is deprecated; use Text.strip_format (removed in 1.0)",
             DeprecationWarning,
@@ -303,16 +303,16 @@ class Text:
         """Apply the canonicalize_strict precompiled pipeline.
 
         Strict Unicode hygiene for untrusted input: resolve deletions → NFKC → strip
-        bidi/format, zero-width and control → strip invisibles (#413) → confusables
+        bidi/format, zero-width and control → strip invisibles → confusables
         and NFC, iterated with the cross-script mark strip → drop repeated marks →
         strip_zalgo → collapse whitespace → NFC. Like `canonicalize` but also strips
         zalgo, and unlike the key presets it has no transliteration step — though the
-        confusable fold still rewrites individual non-Latin letters (#907).
+        confusable fold still rewrites individual non-Latin letters.
         """
         return Text(self._t().canonicalize_strict(self._value))
 
     def normalize_user_input(self) -> Text:
-        """Deprecated alias for `canonicalize_strict` (#430); removed in 1.0."""
+        """Deprecated alias for `canonicalize_strict`; removed in 1.0."""
         warnings.warn(
             "Text.normalize_user_input is deprecated; use Text.canonicalize_strict "
             "(removed in 1.0)",
@@ -325,11 +325,11 @@ class Text:
         """Apply the strip_obfuscation precompiled pipeline.
 
         Maximum-strength deobfuscation: resolve deletions → NFKC → strip_zalgo(0) →
-        strip bidi → strip zero-width → strip invisibles (#413) → confusables →
+        strip bidi → strip zero-width → strip invisibles → confusables →
         strip_accents → strip control → collapse whitespace → NFC. Strips all combining
         marks (zalgo and accents) and resolves homoglyphs by visual similarity,
         but preserves case, does not transliterate, and leaves emoji where they
-        stand (#910).
+        stand.
         """
         return Text(self._t().strip_obfuscation(self._value))
 
@@ -340,17 +340,20 @@ class Text:
         return self._t().is_ascii(self._value)
 
     def is_case_fold_stable(self) -> bool:
-        """True if full case folding and a simple lowercase agree, so the value is a
-        stable identity key. Both are compiled into disarm rather than taken from the
-        host, so this is not always ``fold_case(t) == t.lower()`` (see
-        `disarm.is_case_fold_stable`). ``False`` means another string folds to the same
-        thing (``groß.txt`` / ``gross.txt``) — a fact, not an accusation."""
+        """True if the value is a stable identity key under case folding.
+
+        That is, full case folding and a simple lowercase agree. Both are compiled into
+        disarm rather than taken from the host, so this is not always
+        ``fold_case(t) == t.lower()`` (see `disarm.is_case_fold_stable`). ``False`` means
+        another string folds to the same thing (``groß.txt`` / ``gross.txt``) — a fact,
+        not an accusation.
+        """
         return self._t().is_case_fold_stable(self._value)
 
     def is_canonical(self, *, preset: str = "canonicalize") -> bool:
         """True if the value is already its own canonical form under ``preset``.
 
-        The verification-path counterpart to the presets (#730). Not the same
+        The verification-path counterpart to the presets. Not the same
         question as `has_anomalies`, which stays silent on 5,292 non-PUA
         code points that are not their own canonical form."""
         return self._t().is_canonical(self._value, preset=preset)

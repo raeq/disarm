@@ -142,6 +142,9 @@ class _LexiconMeta(type):
 
 
 class Lexicon(metaclass=_LexiconMeta):
-    """Boundary-guarded handle for the Rust ``Lexicon`` (#469/#476): construction scrubs
+    """A word list for `has_anomalies` and `inspect_anomalies`, built once and reused.
+
+    Construct via ``Lexicon([...])`` and pass it as ``lexicon=``. Construction scrubs
     WTF-8 -> UTF-8 on the boundary failure instead of raising, and ``isinstance`` against
-    it recognizes every real ``_core.Lexicon`` instance. Construct via ``Lexicon([...])``."""
+    it recognizes every real ``_core.Lexicon`` instance.
+    """

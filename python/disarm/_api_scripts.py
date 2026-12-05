@@ -87,7 +87,7 @@ def inspect_auto_lang(text: str) -> dict[str, str | list[str] | None]:
 def is_mixed_script(text: str, *, per_word: bool = False) -> bool:
     """True if text contains characters from more than one Unicode **writing system**.
 
-    Resolves the UTS #39 §5.1 augmented script sets (#776), so a script pair that one
+    Resolves the UTS #39 §5.1 augmented script sets, so a script pair that one
     writing system uses is not "mixed":
 
     ==================================  ============================
@@ -137,10 +137,10 @@ def is_mixed_script(text: str, *, per_word: bool = False) -> bool:
         True
 
     **This is a string-level question, and callers compose it into a different
-    one (#901).** Bilingual text triggers it by design. A reject rule written as
+    one.** Bilingual text triggers it by design. A reject rule written as
     ``is_mixed_script(x) or has_bidi_conflict(x) or find_confusables(x)`` turns
-    away every bilingual user — measured, it rejects all four bilingual strings
-    in #901's table alongside the two spoofs. `has_anomalies` is the composition
+    away every bilingual user — measured over four bilingual strings and two
+    spoofs, it rejects all six. `has_anomalies` is the composition
     that tells them apart; ``per_word=True`` is that distinction on its own.
 
     ``per_word`` splits on **words**, not whitespace tokens: `IT-специалист`,
@@ -177,7 +177,7 @@ def has_bidi_conflict(text: str, *, per_word: bool = False) -> bool:
 
     Warning:
         **This reads the whole string; `inspect_anomalies` reads one token at a
-        time** (#769). ``bidi_mixed`` is the closest thing the detector has to
+        time**. ``bidi_mixed`` is the closest thing the detector has to
         this check, and it fires on a *token* that mixes directions. So a string
         whose directions are split across two whitespace-separated words is a
         conflict here and clean there::
@@ -219,10 +219,10 @@ def has_bidi_conflict(text: str, *, per_word: bool = False) -> bool:
         ['bidi']
 
     **This is a string-level question, and callers compose it into a different
-    one (#901).** Bilingual text triggers it by design. A reject rule written as
+    one.** Bilingual text triggers it by design. A reject rule written as
     ``is_mixed_script(x) or has_bidi_conflict(x) or find_confusables(x)`` turns
-    away every bilingual user — measured, it rejects all four bilingual strings
-    in #901's table alongside the two spoofs. `has_anomalies` is the composition
+    away every bilingual user — measured over four bilingual strings and two
+    spoofs, it rejects all six. `has_anomalies` is the composition
     that tells them apart; ``per_word=True`` is that distinction on its own.
 
     ``per_word`` splits on **words**, not whitespace tokens: `IT-специалист`,
@@ -248,7 +248,7 @@ def has_bidi_control(text: str) -> bool:
 
     The complete answer already existed and was reachable only through
     ``analyze_hostname(...).bidi_control``, which meant calling a hostname
-    analyser on something that is not a hostname (#778).
+    analyser on something that is not a hostname.
 
     Args:
         text: Input string.

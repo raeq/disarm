@@ -125,7 +125,7 @@ def analyze_hostname(hostname: str, *, contractions: bool = False) -> HostnameAn
         hostname: Hostname string to check (e.g. "example.com").
         contractions: Also fold ASCII digraphs that can impersonate a single letter
             — ``rn`` to ``m``, ``vv`` to ``w``, ``cl`` to ``d`` — into ``canonical``,
-            so ``arnazon.com`` canonicalizes to ``amazon.com`` (#562).
+            so ``arnazon.com`` canonicalizes to ``amazon.com``.
 
             **Off by default, and deliberately confined to hostnames.** Unconditional
             contraction is worse than none: ``rn`` to ``m`` is right for ``arnazon``
@@ -234,7 +234,7 @@ def has_anomalies(text: str, lexicon: Iterable[str] | Lexicon | None = None) -> 
     zero-width / bidi control, or zalgo — and leaves the malicious-or-not judgement
     to the caller, exactly as `analyze_hostname` does for hostnames.
 
-    **The confusable table is consulted since #737, and was not before.** `canonicalize`
+    **The confusable table is consulted.** `canonicalize`
     has two steps that can put ASCII into its output: NFKC, and the confusable fold. This
     reported the first (``compat_fold``) and had no rule for the second, so
     ``has_anomalies("pɑypal")`` was ``False`` while ``is_confusable`` was ``True`` and
@@ -242,12 +242,12 @@ def has_anomalies(text: str, lexicon: Iterable[str] | Lexicon | None = None) -> 
     result still is not a claim about *unmapped* confusables — see
     `find_unmapped_confusables` for that exposure set.
 
-    **A clean result is not a claim of canonicity (#730).** 142,760 assigned code
+    **A clean result is not a claim of canonicity.** 142,760 assigned code
     points (5,292 excluding the Private Use Area) are reported clean here and are
     still not their own canonical form — CJK compatibility ideographs, Arabic
     presentation forms, Kangxi radicals, fullwidth and halfwidth forms. That is
     deliberate: ``ＮＨＫ`` is ordinary Japanese text, and a detector that flagged it
-    would be one callers switch off (#633, #907). If the
+    would be one callers switch off. If the
     question is "may I store these bytes as they arrived", ask `is_canonical`,
     which is the verification-path predicate; this one answers "does this look
     disguised".
@@ -330,12 +330,12 @@ def inspect_anomalies(text: str, lexicon: Iterable[str] | Lexicon | None = None)
     invisible, bidi, zalgo, and mixed-script branches still run; only leet and
     segmentation detection requires a lexicon.
 
-    **A clean result is not a claim of canonicity (#730).** 142,760 assigned code
+    **A clean result is not a claim of canonicity.** 142,760 assigned code
     points (5,292 excluding the Private Use Area) are reported clean here and are
     still not their own canonical form — CJK compatibility ideographs, Arabic
     presentation forms, Kangxi radicals, fullwidth and halfwidth forms. That is
     deliberate: ``ＮＨＫ`` is ordinary Japanese text, and a detector that flagged it
-    would be one callers switch off (#633, #907). If the
+    would be one callers switch off. If the
     question is "may I store these bytes as they arrived", ask `is_canonical`,
     which is the verification-path predicate; this one answers "does this look
     disguised".

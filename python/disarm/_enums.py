@@ -13,7 +13,7 @@ class Script(enum.Enum):
     arguments to is_confusable() / normalize_confusables().
 
     Every script name the Rust core can resolve has a member here; a name it emits that
-    this enum cannot spell makes `detect_scripts` drop it (#775), so the two are pinned
+    this enum cannot spell makes `detect_scripts` drop it, so the two are pinned
     together by `tests/test_script_enum_coverage.py` rather than by a count in prose.
     """
 
@@ -258,7 +258,7 @@ class ScriptMeta(TypedDict):
 
 
 class ConfusableCoverage(TypedDict):
-    """Per-script confusable coverage — the fair denominator (#963)."""
+    """Per-script confusable coverage — the fair denominator."""
 
     script: str  # The script the figures are about, in disarm's spelling
     sources: int  # TR39 sources whose prototype is in this script

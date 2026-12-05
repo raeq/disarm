@@ -36,12 +36,14 @@ pull request.
 Each of these has sent an avoidable red build. They are listed here because running the
 core-and-Python commands to the letter is *not* sufficient to predict CI.
 
-**1. `cargo doc` is run by nobody.** No CI job invokes it, so a broken rustdoc link ships
-to docs.rs unnoticed — six were live at once in August 2026. It is fast, and it is the
-published API page:
+**1. `cargo doc`.** CI's *Rustdoc* job builds the docs with warnings denied, so a broken
+rustdoc link fails the pull request rather than shipping to docs.rs, where six were live
+at once in August 2026. It then fails any rendered page that cites an issue number. Both
+are fast:
 
 ```bash
-cargo doc --no-deps      # must be warning-free
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+python3 scripts/check_rustdoc_issue_refs.py
 ```
 
 Note `crate::` paths in public docs must point at the **`crate::api::` re-export**, not at

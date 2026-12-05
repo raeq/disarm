@@ -852,6 +852,34 @@ jobs:
         run: python3 scripts/check_doc_rust_examples.py
 
 
+  # ── Rustdoc: no broken link, no issue number (#1295) ────────────
+  # docs.rs renders `cargo doc`, and nothing else here built it: #620 and #624 found six
+  # broken intra-doc links live at once. `-D warnings` rejects one before a release
+  # ships it. The checker then reads the rendered pages, which is what docs.rs shows,
+  # including the doc comment rustdoc copies from a `pub use` onto every item it names,
+  # and fails on an issue number. The Python half is tests/test_public_docstrings.py.
+  rustdoc:
+    name: Rustdoc (no warnings, no issue numbers)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+
+      - name: cargo doc, warnings denied
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --no-deps
+
+      - name: No issue number on a rendered page
+        run: python3 scripts/check_rustdoc_issue_refs.py target/doc/disarm
+
+
   # ── Ruby binding, built against the LOCAL core (#374) ───────────
   # PR-time gate for the Ruby gem. The release workflow (publish-ruby.yml) builds
   # the binding against the PUBLISHED core; this job builds it against the
@@ -1360,7 +1388,7 @@ jobs:
   all-ok:
     name: All checks passed
     if: always()
-    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
+    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, rustdoc, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate every language gate
@@ -1379,6 +1407,7 @@ jobs:
           WHEEL="${{ needs['python-wheel'].result }}"
           PYTHON="${{ needs.python.result }}"
           RUST_OS="${{ needs['rust-os'].result }}"
+          RUSTDOC="${{ needs.rustdoc.result }}"
 
           failed=0
           fail() { echo "::error title=$1::$2"; failed=1; }
@@ -1402,6 +1431,7 @@ jobs:
             [[ "$WHEEL" == "success" ]] || fail "python-wheel" "a wheel did not build ($WHEEL)"
             [[ "$PYTHON" == "success" ]] || fail "python" "a CPython/OS leg failed ($PYTHON)"
             [[ "$RUST_OS" == "success" ]] || fail "rust-os" "Rust tests failed on macOS or Windows ($RUST_OS)"
+            [[ "$RUSTDOC" == "success" ]] || fail "rustdoc" "cargo doc warned, or a rendered page cites an issue ($RUSTDOC)"
           else
             echo "No code changes — lint/test not required"
           fi

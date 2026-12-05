@@ -56,7 +56,7 @@ fn main() {
     println!("F15 {}", show(sf("%\u{ff05}\u{ff12}\u{ff25}\u{ff05}\u{ff12}\u{ff25}\u{ff05}\u{ff12}\u{ff26}etc.txt", "_", 255, true), None));
     // Hostname
     for h in ["e\u{ad}vil.com", "e\u{115f}vil.com", "e\u{34f}vil.com", "e\u{180b}vil.com"] {
-        let a = api::is_suspicious_hostname(h);
+        let a = api::analyze_hostname(h);
         println!("F12 {:?} suspicious={} invisible={} canonical={:?}", h, a.suspicious, a.has_invisible, a.canonical);
     }
 }

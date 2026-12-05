@@ -179,6 +179,26 @@ fn parse_policy(digit_policy: &str) -> Result<api::DigitPolicy, disarm_core::Err
     digit_policy.parse::<api::DigitPolicy>()
 }
 
+// The catalog-key builder both C entry points share; `strict_iso9` picks the scheme.
+fn catalog_key(
+    lang: Option<char_p::Ref<'_>>,
+    strict_iso9: bool,
+    digit_policy: api::DigitPolicy,
+) -> api::CatalogKey {
+    let scheme = if strict_iso9 {
+        api::Scheme::StrictIso9
+    } else {
+        api::Scheme::Default
+    };
+    let key = api::CatalogKey::new()
+        .scheme(scheme)
+        .digit_policy(digit_policy);
+    match opt_str(lang) {
+        Some(lang) => key.lang(lang),
+        None => key,
+    }
+}
+
 /// Apply a normalization form: `"NFC"` | `"NFD"` | `"NFKC"` | `"NFKD"`.
 #[ffi_export]
 fn disarm_normalize(text: char_p::Ref<'_>, form: char_p::Ref<'_>) -> DisarmResult {
@@ -214,7 +234,11 @@ fn disarm_is_case_fold_stable(text: char_p::Ref<'_>) -> bool {
 /// alone) becomes `[?]`, as in every binding.
 #[ffi_export]
 fn disarm_demojize(text: char_p::Ref<'_>, strip_modifiers: bool) -> char_p::Box {
-    to_c(api::demojize(&arg(text), strip_modifiers))
+    to_c(
+        api::Demojize::new()
+            .strip_modifiers(strip_modifiers)
+            .run(&arg(text)),
+    )
 }
 
 /// Replace every emoji with `replacement`, verbatim (#972). Free the result with
@@ -363,7 +387,7 @@ fn disarm_catalog_key(
     lang: Option<char_p::Ref<'_>>,
     strict_iso9: bool,
 ) -> DisarmResult {
-    match api::catalog_key(&arg(text), opt_str(lang).as_deref(), strict_iso9) {
+    match catalog_key(lang, strict_iso9, api::DigitPolicy::default()).try_run(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -379,7 +403,10 @@ fn disarm_canonicalize_opts(text: char_p::Ref<'_>, digit_policy: char_p::Ref<'_>
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::canonicalize_with(&arg(text), policy) {
+    match api::Canonicalize::new()
+        .digit_policy(policy)
+        .try_run(&arg(text))
+    {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -395,7 +422,10 @@ fn disarm_canonicalize_strict_opts(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::canonicalize_strict_with(&arg(text), policy) {
+    match api::CanonicalizeStrict::new()
+        .digit_policy(policy)
+        .try_run(&arg(text))
+    {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -411,7 +441,10 @@ fn disarm_strip_obfuscation_opts(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::strip_obfuscation_with(&arg(text), policy) {
+    match api::StripObfuscation::new()
+        .digit_policy(policy)
+        .try_run(&arg(text))
+    {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -429,7 +462,11 @@ fn disarm_search_key_opts(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::search_key_with(&arg(text), opt_str(lang).as_deref(), policy) {
+    let mut key = api::SearchKey::new().digit_policy(policy);
+    if let Some(lang) = opt_str(lang) {
+        key = key.lang(lang);
+    }
+    match key.try_run(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -446,7 +483,11 @@ fn disarm_sort_key_opts(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::sort_key_with(&arg(text), opt_str(lang).as_deref(), policy) {
+    let mut key = api::SortKey::new().digit_policy(policy);
+    if let Some(lang) = opt_str(lang) {
+        key = key.lang(lang);
+    }
+    match key.try_run(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -464,7 +505,7 @@ fn disarm_catalog_key_opts(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::catalog_key_with(&arg(text), opt_str(lang).as_deref(), strict_iso9, policy) {
+    match catalog_key(lang, strict_iso9, policy).try_run(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -543,7 +584,10 @@ fn disarm_nearest_match(
 /// otherwise treating a non-zero value as "canonical" would read a new `-2` as a yes.
 #[ffi_export]
 fn disarm_is_canonical(text: char_p::Ref<'_>, preset: char_p::Ref<'_>) -> i8 {
-    match api::is_canonical(&arg(text), &arg(preset)) {
+    let checked = arg(preset)
+        .parse::<api::Preset>()
+        .and_then(|preset| api::IsCanonical::new().preset(preset).try_run(&arg(text)));
+    match checked {
         Ok(true) => 1,
         Ok(false) => 0,
         Err(_) => -1,
@@ -553,7 +597,7 @@ fn disarm_is_canonical(text: char_p::Ref<'_>, preset: char_p::Ref<'_>) -> i8 {
 /// Whether the hostname looks like a mixed-script / confusable / bidi IDN spoof.
 #[ffi_export]
 fn disarm_is_suspicious_hostname(host: char_p::Ref<'_>) -> bool {
-    api::is_suspicious_hostname(&arg(host)).suspicious
+    api::is_suspicious_hostname(&arg(host))
 }
 
 /// Whether `text` mixes characters from more than one script.
@@ -590,7 +634,14 @@ fn disarm_grapheme_len(text: char_p::Ref<'_>) -> u64 {
 /// East-Asian width characters as wide).
 #[ffi_export]
 fn disarm_terminal_width(text: char_p::Ref<'_>, ambiguous_wide: bool) -> u64 {
-    api::terminal_width(&arg(text), ambiguous_wide) as u64
+    let width = if ambiguous_wide {
+        api::AmbiguousWidth::Wide
+    } else {
+        api::AmbiguousWidth::Narrow
+    };
+    api::TerminalWidth::new()
+        .ambiguous_width(width)
+        .run(&arg(text)) as u64
 }
 
 // ── Structured reports (JSON transport, #553) ───────────────────────────────────
@@ -625,7 +676,9 @@ fn disarm_analyze_hostname(host: char_p::Ref<'_>) -> char_p::Box {
 /// `disarm_transliterate` / `_opts` and `disarm_normalize_confusables` / `_opts`.
 #[ffi_export]
 fn disarm_analyze_hostname_opts(host: char_p::Ref<'_>, contractions: bool) -> char_p::Box {
-    let a = api::analyze_hostname_with(&arg(host), contractions);
+    let a = api::AnalyzeHostname::new()
+        .contractions(contractions)
+        .run(&arg(host));
     to_c(
         serde_json::json!({
             "suspicious": a.suspicious,
@@ -861,12 +914,17 @@ fn disarm_ml_normalize(
     emoji_style: char_p::Ref<'_>,
     fold_case: bool,
 ) -> DisarmResult {
-    match api::ml_normalize(
-        &arg(text),
-        opt_str(lang).as_deref(),
-        &arg(emoji_style),
-        fold_case,
-    ) {
+    let style: api::EmojiStyle = match arg(emoji_style).parse() {
+        Ok(style) => style,
+        Err(e) => return err(&e),
+    };
+    let mut builder = api::MlNormalize::new()
+        .emoji_style(style)
+        .fold_case(fold_case);
+    if let Some(lang) = opt_str(lang) {
+        builder = builder.lang(lang);
+    }
+    match builder.try_run(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
     }
@@ -895,14 +953,15 @@ fn disarm_sanitize_filename(
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    match api::sanitize_filename(
-        &arg(text),
-        &arg(separator),
-        max_length,
-        platform,
-        opt_str(lang).as_deref(),
-        preserve_extension,
-    ) {
+    let mut builder = api::SanitizeFilename::new()
+        .separator(arg(separator))
+        .max_length(max_length)
+        .platform(platform)
+        .preserve_extension(preserve_extension);
+    if let Some(lang) = opt_str(lang) {
+        builder = builder.lang(lang);
+    }
+    match builder.try_run(&arg(text)) {
         Ok(s) => ok(s),
         Err(e) => err(&e),
     }

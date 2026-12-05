@@ -10,9 +10,9 @@
 //! no code, so none of those five has a section here.
 
 use disarm::api::{
-    catalog_key, catalog_key_with, find_confusables, find_unmapped_confusables, is_confusable,
-    normalize_confusables, normalize_confusables_with, sanitize_filename, search_key,
-    search_key_with, sort_key_with, DigitPolicy, OnUnknown, Platform, TargetScript, Transliterate,
+    find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables,
+    normalize_confusables_with, search_key, CatalogKey, DigitPolicy, OnUnknown, Platform,
+    SanitizeFilename, Scheme, SearchKey, SortKey, TargetScript, Transliterate,
 };
 
 // -- 2. The locators report a character of the input, at its own offset -------------
@@ -170,7 +170,13 @@ fn nothing_reported_means_the_policies_agree() {
 #[test]
 fn a_run_of_empty_extensions_settles_in_one_call() {
     let sf = |s: &str, sep: &str, max: usize, platform: Platform, keep_ext: bool| {
-        sanitize_filename(s, sep, max, platform, None, keep_ext).unwrap()
+        SanitizeFilename::new()
+            .separator(sep)
+            .max_length(max)
+            .platform(platform)
+            .preserve_extension(keep_ext)
+            .try_run(s)
+            .unwrap()
     };
     let nine = format!("a{}", ".*".repeat(9));
     assert_eq!(sf(&nine, "_", 255, Platform::Universal, false), "a");
@@ -205,16 +211,33 @@ fn a_key_is_its_own_key_across_a_stripped_control() {
     type Key = fn(&str, DigitPolicy) -> String;
     let keys: [(&str, Key); 4] = [
         ("catalog_key", |s, p| {
-            catalog_key_with(s, None, false, p).unwrap().into_owned()
+            CatalogKey::new()
+                .digit_policy(p)
+                .try_run(s)
+                .unwrap()
+                .into_owned()
         }),
         ("catalog_key strict_iso9", |s, p| {
-            catalog_key_with(s, None, true, p).unwrap().into_owned()
+            CatalogKey::new()
+                .scheme(Scheme::StrictIso9)
+                .digit_policy(p)
+                .try_run(s)
+                .unwrap()
+                .into_owned()
         }),
         ("search_key", |s, p| {
-            search_key_with(s, None, p).unwrap().into_owned()
+            SearchKey::new()
+                .digit_policy(p)
+                .try_run(s)
+                .unwrap()
+                .into_owned()
         }),
         ("sort_key", |s, p| {
-            sort_key_with(s, None, p).unwrap().into_owned()
+            SortKey::new()
+                .digit_policy(p)
+                .try_run(s)
+                .unwrap()
+                .into_owned()
         }),
     ];
     let crash = "\u{FFFD}\u{FFFD}\u{16D67}\u{16}\u{16D67}";
@@ -243,7 +266,9 @@ fn a_key_is_its_own_key_across_a_stripped_control() {
     }
     // The public defaults are the `Numeric` builders, byte for byte.
     assert_eq!(
-        catalog_key("\u{16D63}\u{1}\u{16D67}", None, false).unwrap(),
+        CatalogKey::new()
+            .try_run("\u{16D63}\u{1}\u{16D67}")
+            .unwrap(),
         "\u{16D69}"
     );
     assert_eq!(
@@ -312,24 +337,46 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
         ] {
             let builders: [(&str, &dyn Fn(&str) -> String); 7] = [
                 ("canonicalize", &|t| {
-                    d::canonicalize_with(t, policy).unwrap().into_owned()
+                    d::Canonicalize::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("canonicalize_strict", &|t| {
-                    d::canonicalize_strict_with(t, policy).unwrap().into_owned()
+                    d::CanonicalizeStrict::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("strip_obfuscation", &|t| {
-                    d::strip_obfuscation_with(t, policy).unwrap().into_owned()
+                    d::StripObfuscation::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("catalog_key", &|t| {
-                    catalog_key_with(t, None, false, policy)
+                    CatalogKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
                         .unwrap()
                         .into_owned()
                 }),
                 ("search_key", &|t| {
-                    search_key_with(t, None, policy).unwrap().into_owned()
+                    SearchKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("sort_key", &|t| {
-                    sort_key_with(t, None, policy).unwrap().into_owned()
+                    SortKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("skeleton_key", &|t| {
                     d::skeleton_key(t, policy).unwrap().into_owned()
@@ -361,16 +408,27 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
 /// fold before the cap as well.
 #[test]
 fn canonicalize_caps_a_mark_the_fold_moved() {
-    use disarm::api::canonicalize_with;
+    use disarm::api::Canonicalize;
     let found = "\u{1E7}\u{327}\u{367}\u{327}\u{327}\u{327}\u{303}";
     for policy in [
         DigitPolicy::Numeric,
         DigitPolicy::Tr39,
         DigitPolicy::Preserve,
     ] {
-        let once = canonicalize_with(found, policy).unwrap().into_owned();
+        let once = Canonicalize::new()
+            .digit_policy(policy)
+            .try_run(found)
+            .unwrap()
+            .into_owned();
         assert_eq!(once, "\u{121}\u{30C}\u{367}", "{policy}");
-        assert_eq!(canonicalize_with(&once, policy).unwrap(), once, "{policy}");
+        assert_eq!(
+            Canonicalize::new()
+                .digit_policy(policy)
+                .try_run(&once)
+                .unwrap(),
+            once,
+            "{policy}"
+        );
     }
 }
 
@@ -396,17 +454,29 @@ fn an_unassigned_consonant_slot_takes_no_vowel_sign() {
         DigitPolicy::Preserve,
     ] {
         for s in [found, "\u{BDF}\u{BC4}\u{BC4}", "\u{9A9}\u{93F}\u{93F}"] {
-            let once = search_key_with(s, None, policy).unwrap().into_owned();
-            assert_eq!(
-                search_key_with(&once, None, policy).unwrap(),
-                once,
-                "{policy} on {s:?}"
-            );
-            let once = catalog_key_with(s, None, false, policy)
+            let once = SearchKey::new()
+                .digit_policy(policy)
+                .try_run(s)
                 .unwrap()
                 .into_owned();
             assert_eq!(
-                catalog_key_with(&once, None, false, policy).unwrap(),
+                SearchKey::new()
+                    .digit_policy(policy)
+                    .try_run(&once)
+                    .unwrap(),
+                once,
+                "{policy} on {s:?}"
+            );
+            let once = CatalogKey::new()
+                .digit_policy(policy)
+                .try_run(s)
+                .unwrap()
+                .into_owned();
+            assert_eq!(
+                CatalogKey::new()
+                    .digit_policy(policy)
+                    .try_run(&once)
+                    .unwrap(),
                 once,
                 "{policy} on {s:?}"
             );

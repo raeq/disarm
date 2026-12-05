@@ -95,9 +95,7 @@ def test_it_agrees_with_the_hostname_field() -> None:
     """The surface that used to be the only route to this answer."""
     for name, char in CONTROLS.items():
         host = f"abc{char}def.com"
-        assert disarm.is_suspicious_hostname(host)[1].bidi_control is disarm.has_bidi_control(
-            host
-        ), name
+        assert disarm.analyze_hostname(host).bidi_control is disarm.has_bidi_control(host), name
 
 
 def test_it_agrees_with_strip_bidi() -> None:

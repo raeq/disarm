@@ -484,7 +484,17 @@ pub fn mlNormalize<'l>(
         let text = read_str(env, &input)?;
         let lang = read_optional(env, &lang)?;
         let emoji_style = read_str(env, &emoji_style)?;
-        match api::ml_normalize(&text, lang.as_deref(), &emoji_style, fold_case) {
+        let style: api::EmojiStyle = match emoji_style.parse() {
+            Ok(style) => style,
+            Err(e) => return Err(throw_core(env, &e)),
+        };
+        let mut builder = api::MlNormalize::new()
+            .emoji_style(style)
+            .fold_case(fold_case);
+        if let Some(lang) = lang {
+            builder = builder.lang(lang);
+        }
+        match builder.try_run(&text) {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -641,7 +651,9 @@ pub fn demojize<'l>(
     strip_modifiers: jboolean,
 ) -> JObject<'l> {
     let strip = strip_modifiers;
-    map_str(env, input, |t| api::demojize(t, strip))
+    map_str(env, input, |t| {
+        api::Demojize::new().strip_modifiers(strip).run(t)
+    })
 }
 
 /// Replace every emoji with `replacement`, verbatim (#972).
@@ -814,7 +826,10 @@ pub fn stripObfuscation<'l>(
     env.with_env(|env| -> JniResult<JObject> {
         let text = read_str(env, &input)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::strip_obfuscation_with(&text, policy) {
+        match api::StripObfuscation::new()
+            .digit_policy(policy)
+            .try_run(&text)
+        {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -847,7 +862,10 @@ pub fn canonicalizeStrict<'l>(
     env.with_env(|env| -> JniResult<JObject> {
         let text = read_str(env, &input)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::canonicalize_strict_with(&text, policy) {
+        match api::CanonicalizeStrict::new()
+            .digit_policy(policy)
+            .try_run(&text)
+        {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -866,7 +884,10 @@ pub fn isCanonical<'l>(
     env.with_env(|env| -> JniResult<jboolean> {
         let text = read_str(env, &input)?;
         let preset = read_str(env, &preset)?;
-        match api::is_canonical(&text, &preset) {
+        let checked = preset
+            .parse::<api::Preset>()
+            .and_then(|preset| api::IsCanonical::new().preset(preset).try_run(&text));
+        match checked {
             Ok(v) => Ok(jboolean::from(v)),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -884,7 +905,7 @@ pub fn canonicalize<'l>(
     env.with_env(|env| -> JniResult<JObject> {
         let text = read_str(env, &input)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::canonicalize_with(&text, policy) {
+        match api::Canonicalize::new().digit_policy(policy).try_run(&text) {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -906,7 +927,11 @@ pub fn searchKey<'l>(
         let text = read_str(env, &input)?;
         let lang = read_optional(env, &lang)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::search_key_with(&text, lang.as_deref(), policy) {
+        let mut key = api::SearchKey::new().digit_policy(policy);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        match key.try_run(&text) {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -926,7 +951,11 @@ pub fn sortKey<'l>(
         let text = read_str(env, &input)?;
         let lang = read_optional(env, &lang)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::sort_key_with(&text, lang.as_deref(), policy) {
+        let mut key = api::SortKey::new().digit_policy(policy);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        match key.try_run(&text) {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -948,7 +977,16 @@ pub fn catalogKey<'l>(
         let text = read_str(env, &input)?;
         let lang = read_optional(env, &lang)?;
         let policy = read_policy(env, &digit_policy)?;
-        match api::catalog_key_with(&text, lang.as_deref(), strict, policy) {
+        let scheme = if strict {
+            api::Scheme::StrictIso9
+        } else {
+            api::Scheme::Default
+        };
+        let mut key = api::CatalogKey::new().scheme(scheme).digit_policy(policy);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        match key.try_run(&text) {
             Ok(s) => Ok(env.new_string(s.as_ref())?.into()),
             Err(e) => Err(throw_core(env, &e)),
         }
@@ -1048,14 +1086,15 @@ pub fn sanitizeFilename<'l>(
         };
         let build = || -> Result<String, disarm_core::Error> {
             let platform: api::Platform = platform.parse()?;
-            api::sanitize_filename(
-                &text,
-                &separator,
-                max_length,
-                platform,
-                lang.as_deref(),
-                preserve,
-            )
+            let mut builder = api::SanitizeFilename::new()
+                .separator(separator.as_str())
+                .max_length(max_length)
+                .platform(platform)
+                .preserve_extension(preserve);
+            if let Some(lang) = lang.as_deref() {
+                builder = builder.lang(lang);
+            }
+            builder.try_run(&text)
         };
         match build() {
             Ok(s) => Ok(env.new_string(s)?.into()),
@@ -1099,8 +1138,8 @@ pub fn graphemeWidth<'l>(
     cluster: JString<'l>,
     ambiguous_wide: jboolean,
 ) -> jlong {
-    let wide = ambiguous_wide;
-    map_long(env, cluster, |t| api::grapheme_width(t, wide) as jlong)
+    let width = api::GraphemeWidth::new().ambiguous_width(ambiguous_width(ambiguous_wide));
+    map_long(env, cluster, |t| width.run(t) as jlong)
 }
 
 #[jni_mangle("dev.disarm.internal.Native")]
@@ -1110,8 +1149,17 @@ pub fn terminalWidth<'l>(
     input: JString<'l>,
     ambiguous_wide: jboolean,
 ) -> jlong {
-    let wide = ambiguous_wide;
-    map_long(env, input, |t| api::terminal_width(t, wide) as jlong)
+    let width = api::TerminalWidth::new().ambiguous_width(ambiguous_width(ambiguous_wide));
+    map_long(env, input, |t| width.run(t) as jlong)
+}
+
+/// The `ambiguousWide` flag this binding takes, as the core's width mode.
+fn ambiguous_width(ambiguous_wide: jboolean) -> api::AmbiguousWidth {
+    if ambiguous_wide {
+        api::AmbiguousWidth::Wide
+    } else {
+        api::AmbiguousWidth::Narrow
+    }
 }
 
 // ── Hostname / script analysis (infallible String → bool) ───────────────────────
@@ -1122,7 +1170,7 @@ pub fn isSuspiciousHostname<'l>(
     _class: JClass<'l>,
     input: JString<'l>,
 ) -> jboolean {
-    map_bool(env, input, |t| api::is_suspicious_hostname(t).suspicious)
+    map_bool(env, input, api::is_suspicious_hostname)
 }
 
 /// Full hostname homoglyph analysis (#549) as a `dev.disarm.HostnameAnalysis`
@@ -1136,7 +1184,9 @@ pub fn analyzeHostname<'l>(
 ) -> JObject<'l> {
     env.with_env(|env| -> JniResult<JObject> {
         let host = read_str(env, &input)?;
-        let analysis = api::analyze_hostname_with(&host, contractions);
+        let analysis = api::AnalyzeHostname::new()
+            .contractions(contractions)
+            .run(&host);
         new_hostname_analysis(env, &analysis)
     })
     .resolve::<Policy>()

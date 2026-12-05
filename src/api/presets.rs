@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use crate::api::{DigitPolicy, Scheme};
 use crate::Error;
 
 // ── Precompiled pipeline presets ──────────────────────────────────────────────
@@ -57,6 +58,53 @@ pub fn canonicalize(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::canonicalize(text).map_err(Error::from)
 }
 
+/// Builder for [`canonicalize`] with its options. `Canonicalize::new().try_run(text)` is
+/// `canonicalize(text)`.
+///
+/// [`digit_policy`](Self::digit_policy) is fixed before any text is read, as on
+/// [`skeleton_key`]. Under [`DigitPolicy::Numeric`], the default, the output is
+/// byte-identical to [`canonicalize`]; under `Tr39` a confusable digit is read as the
+/// letter it resembles, on the raw text and again in the preset's own fold; under
+/// `Preserve` a non-Latin numeral keeps its script.
+///
+/// ```
+/// use disarm::api::{Canonicalize, DigitPolicy};
+///
+/// // U+0966 DEVANAGARI DIGIT ZERO standing in for "o".
+/// let spoof = "g\u{966}\u{966}gle";
+/// assert_eq!(Canonicalize::new().try_run(spoof).unwrap(), "g00gle");
+/// let tr39 = Canonicalize::new().digit_policy(DigitPolicy::Tr39);
+/// assert_eq!(tr39.try_run(spoof).unwrap(), "google");
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Canonicalize {
+    digit_policy: DigitPolicy,
+}
+
+impl Canonicalize {
+    /// A new builder: [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How the confusable fold reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Canonicalize `text`.
+    ///
+    /// # Errors
+    ///
+    /// As [`canonicalize`].
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::canonicalize_with(text, self.digit_policy.into()).map_err(Error::from)
+    }
+}
+
 /// Deprecated alias for [`canonicalize`]. Renamed in 0.11 because the `*_clean`
 /// name overpromised safety (see `THREAT_MODEL.md`); removed in 1.0.
 ///
@@ -90,12 +138,6 @@ pub fn security_clean(text: &str) -> Result<Cow<'_, str>, Error> {
 /// [`normalize_confusables`](crate::api::normalize_confusables) if diacritics must
 /// survive too.
 ///
-/// ```
-/// use disarm::api::ml_normalize;
-/// assert_eq!(ml_normalize("José Martínez", None, "cldr", true).unwrap(), "jose martinez");
-/// assert_eq!(ml_normalize("José Martínez", None, "cldr", false).unwrap(), "Jose Martinez");
-/// ```
-///
 /// # Steps
 ///
 /// 1. Resolve deletions.
@@ -109,6 +151,11 @@ pub fn security_clean(text: &str) -> Result<Cow<'_, str>, Error> {
 /// 9. Strip zero-width characters.
 /// 10. Collapse whitespace.
 /// 11. NFC.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `MlNormalize::new().lang(..).emoji_style(..).fold_case(..).try_run(text)`; \
+            this four-argument form is removed in 1.0"
+)]
 #[inline]
 pub fn ml_normalize<'a>(
     text: &'a str,
@@ -117,6 +164,138 @@ pub fn ml_normalize<'a>(
     fold_case: bool,
 ) -> Result<Cow<'a, str>, Error> {
     crate::presets::ml_normalize(text, lang, emoji_style, fold_case).map_err(Error::from)
+}
+
+/// What [`MlNormalize`] does with an emoji.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum EmojiStyle {
+    /// Expand each emoji to its CLDR short name. The default.
+    #[default]
+    Cldr,
+    /// Leave emoji as they are.
+    None,
+}
+
+impl EmojiStyle {
+    /// The canonical token: `"cldr"` / `"none"`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EmojiStyle::Cldr => "cldr",
+            EmojiStyle::None => "none",
+        }
+    }
+}
+
+impl std::fmt::Display for EmojiStyle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for EmojiStyle {
+    type Err = Error;
+
+    /// Parse `"cldr"` / `"none"`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "cldr" => Ok(Self::Cldr),
+            "none" => Ok(Self::None),
+            _ => Err(Error::from(crate::ErrorRepr::InvalidEmojiStyle {
+                got: s.to_owned(),
+            })),
+        }
+    }
+}
+
+/// Builder for [`ml_normalize`] with its options. `MlNormalize::new().try_run(text)` is
+/// `ml_normalize(text, None, "cldr", true)`.
+///
+/// [`new`](Self::new) holds Python's defaults: no transliteration language,
+/// [`EmojiStyle::Cldr`], and the case fold on.
+///
+/// # Case
+/// [`fold_case`](Self::fold_case) controls the fold step only; every other stage runs
+/// either way. Turn it off when the downstream model is **cased** — case folding is
+/// destructive and cannot be undone downstream, and an uncased evaluation harness cannot
+/// measure what it costs. This is the one preset where folding is a side effect rather
+/// than the purpose: the key builders fold because a key must collide, so they have no
+/// such switch.
+///
+/// Turning it off is not "preserve the input's case" — the accent strip still runs, so
+/// `José` becomes `Jose`, keeping the capital. Reach for
+/// [`normalize_confusables`](crate::api::normalize_confusables) if diacritics must
+/// survive too.
+///
+/// ```
+/// use disarm::api::MlNormalize;
+/// assert_eq!(MlNormalize::new().try_run("José Martínez").unwrap(), "jose martinez");
+/// let cased = MlNormalize::new().fold_case(false);
+/// assert_eq!(cased.try_run("José Martínez").unwrap(), "Jose Martinez");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MlNormalize {
+    lang: Option<String>,
+    emoji_style: EmojiStyle,
+    fold_case: bool,
+}
+
+impl Default for MlNormalize {
+    fn default() -> Self {
+        Self {
+            lang: None,
+            emoji_style: EmojiStyle::Cldr,
+            fold_case: true,
+        }
+    }
+}
+
+impl MlNormalize {
+    /// A new builder with Python's defaults: no language, [`EmojiStyle::Cldr`], case
+    /// folded.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Transliterate with this language's table. Unset, the transliteration step is
+    /// skipped. Checked when the builder runs.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.lang = Some(lang.into());
+        self
+    }
+
+    /// What to do with an emoji.
+    #[must_use]
+    pub fn emoji_style(mut self, emoji_style: EmojiStyle) -> Self {
+        self.emoji_style = emoji_style;
+        self
+    }
+
+    /// Run the case fold (the default) or skip it.
+    #[must_use]
+    pub fn fold_case(mut self, fold_case: bool) -> Self {
+        self.fold_case = fold_case;
+        self
+    }
+
+    /// Normalize `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
+    /// language code.
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::ml_normalize(
+            text,
+            self.lang.as_deref(),
+            self.emoji_style.as_str(),
+            self.fold_case,
+        )
+        .map_err(Error::from)
+    }
 }
 
 /// Build a catalog deduplication key that romanizes, strips accents and folds case and
@@ -144,6 +323,11 @@ pub fn ml_normalize<'a>(
 /// and is a possible reindex event (#644). Read a minor's *Upgrade notes* before
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `CatalogKey::new().lang(..).scheme(Scheme::StrictIso9).try_run(text)`; this \
+            three-argument form is removed in 1.0"
+)]
 #[inline]
 pub fn catalog_key<'a>(
     text: &'a str,
@@ -151,6 +335,95 @@ pub fn catalog_key<'a>(
     strict_iso9: bool,
 ) -> Result<Cow<'a, str>, Error> {
     crate::presets::catalog_key(text, lang, strict_iso9).map_err(Error::from)
+}
+
+/// Builder for [`catalog_key`] with its options. `CatalogKey::new().try_run(text)` is
+/// `catalog_key(text, None, false)`.
+///
+/// [`new`](Self::new) holds Python's defaults: the default tables,
+/// [`Scheme::Default`] and [`DigitPolicy::Numeric`].
+///
+/// [`Scheme::StrictIso9`] selects the ISO 9:1995 Cyrillic scheme. The catalog key has no
+/// GOST 7.034 step, so [`Scheme::GostR7034`] is refused when the builder runs rather than
+/// ignored. Under a [`digit_policy`](Self::digit_policy) other than the default, the fold
+/// on the raw text runs before transliteration consumes the non-Latin digit it exists to
+/// read, and it is the whole confusable table: a Cyrillic spelling of `paypal` keys as
+/// `paypal` rather than `raural`.
+///
+/// # Stability
+/// A patch release never changes this key; a minor release may, and is a possible
+/// reindex event. Read a minor's *Upgrade notes* before deploying it against stored
+/// keys. The contract, and what has moved so far, is in `docs/RUST_API.md` under *Key
+/// stability*.
+///
+/// ```
+/// use disarm::api::{CatalogKey, Scheme};
+/// assert_eq!(CatalogKey::new().try_run("Café").unwrap(), "cafe");
+/// // Ц is "ts" in the default tables and "c" in ISO 9.
+/// assert_eq!(CatalogKey::new().try_run("\u{426}\u{438}\u{440}\u{43A}").unwrap(), "tsirk");
+/// let iso9 = CatalogKey::new().scheme(Scheme::StrictIso9);
+/// assert_eq!(iso9.try_run("\u{426}\u{438}\u{440}\u{43A}").unwrap(), "cirk");
+/// assert!(CatalogKey::new().scheme(Scheme::GostR7034).try_run("x").is_err());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CatalogKey {
+    lang: Option<String>,
+    scheme: Scheme,
+    digit_policy: DigitPolicy,
+}
+
+impl CatalogKey {
+    /// A new builder: default tables, [`Scheme::Default`], [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Transliterate with this language's table. Checked when the builder runs.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.lang = Some(lang.into());
+        self
+    }
+
+    /// The Cyrillic romanization scheme: [`Scheme::Default`] or [`Scheme::StrictIso9`].
+    #[must_use]
+    pub fn scheme(mut self, scheme: Scheme) -> Self {
+        self.scheme = scheme;
+        self
+    }
+
+    /// How the confusable fold reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Build the key for `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
+    /// language code or for [`Scheme::GostR7034`].
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        let strict_iso9 = match self.scheme {
+            Scheme::Default => false,
+            Scheme::StrictIso9 => true,
+            Scheme::GostR7034 => {
+                return Err(Error::from(crate::ErrorRepr::UnsupportedCatalogScheme {
+                    got: self.scheme.as_str().to_owned(),
+                }))
+            }
+        };
+        crate::presets::catalog_key_with(
+            text,
+            self.lang.as_deref(),
+            strict_iso9,
+            self.digit_policy.into(),
+        )
+        .map_err(Error::from)
+    }
 }
 
 /// Build a search index key that romanizes, strips accents and folds case, so a query
@@ -184,6 +457,65 @@ pub fn search_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>,
     crate::presets::search_key(text, lang).map_err(Error::from)
 }
 
+/// Builder for [`search_key`] with its options. `SearchKey::new().try_run(text)` is
+/// `search_key(text, None)`.
+///
+/// This key has no confusable fold of its own, so a
+/// [`digit_policy`](Self::digit_policy)'s whole reach is the fold on the raw text — and
+/// under `Tr39` or `Preserve` that fold is the **whole** confusable table, not only its
+/// digit rows: a Cyrillic spelling of `paypal` keys as `paypal` rather than `raural`,
+/// and `|`, `"` and `` ` `` are rewritten. The case fold and transliteration then make
+/// new sources the fold did not see, so under those policies the key runs to a fixed
+/// point; under `Numeric` it runs once, as [`search_key`] does.
+///
+/// # Stability
+/// A patch release never changes this key; a minor release may, and is a possible
+/// reindex event. The contract is in `docs/RUST_API.md` under *Key stability*.
+///
+/// ```
+/// use disarm::api::SearchKey;
+/// assert_eq!(SearchKey::new().try_run("CAFÉ").unwrap(), "cafe");
+/// assert!(SearchKey::new().lang("zzz").try_run("x").is_err());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchKey {
+    lang: Option<String>,
+    digit_policy: DigitPolicy,
+}
+
+impl SearchKey {
+    /// A new builder: default tables, [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Transliterate with this language's table. Checked when the builder runs.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.lang = Some(lang.into());
+        self
+    }
+
+    /// How the fold on the raw text reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Build the key for `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
+    /// language code.
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::search_key_with(text, self.lang.as_deref(), self.digit_policy.into())
+            .map_err(Error::from)
+    }
+}
+
 /// Build a collation key that romanizes non-Latin scripts and folds case but keeps
 /// accented Latin letters, so sorted text orders correctly.
 ///
@@ -214,6 +546,60 @@ pub fn search_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>,
 #[inline]
 pub fn sort_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>, Error> {
     crate::presets::sort_key(text, lang).map_err(Error::from)
+}
+
+/// Builder for [`sort_key`] with its options. `SortKey::new().try_run(text)` is
+/// `sort_key(text, None)`.
+///
+/// A [`digit_policy`](Self::digit_policy) other than the default applies the same
+/// whole-table fold on the raw text as [`SearchKey::digit_policy`], and the same fixed
+/// point.
+///
+/// # Stability
+/// A patch release never changes this key; a minor release may, and is a possible
+/// reindex event. The contract is in `docs/RUST_API.md` under *Key stability*.
+///
+/// ```
+/// use disarm::api::SortKey;
+/// assert_eq!(SortKey::new().try_run("Москва").unwrap(), "moskva");
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SortKey {
+    lang: Option<String>,
+    digit_policy: DigitPolicy,
+}
+
+impl SortKey {
+    /// A new builder: default tables, [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Transliterate with this language's table. Checked when the builder runs.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.lang = Some(lang.into());
+        self
+    }
+
+    /// How the fold on the raw text reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Build the key for `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
+    /// language code.
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::sort_key_with(text, self.lang.as_deref(), self.digit_policy.into())
+            .map_err(Error::from)
+    }
 }
 
 /// Remove bidi controls and invisible characters from user content before it is displayed,
@@ -297,6 +683,44 @@ pub fn canonicalize_strict(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::canonicalize_strict(text).map_err(Error::from)
 }
 
+/// Builder for [`canonicalize_strict`] with its options.
+/// `CanonicalizeStrict::new().try_run(text)` is `canonicalize_strict(text)`; the
+/// [`digit_policy`](Self::digit_policy) works as on [`Canonicalize`].
+///
+/// ```
+/// use disarm::api::CanonicalizeStrict;
+/// assert_eq!(CanonicalizeStrict::new().try_run("café").unwrap(), "café");
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CanonicalizeStrict {
+    digit_policy: DigitPolicy,
+}
+
+impl CanonicalizeStrict {
+    /// A new builder: [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How the confusable fold reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Canonicalize `text`.
+    ///
+    /// # Errors
+    ///
+    /// As [`canonicalize_strict`].
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::canonicalize_strict_with(text, self.digit_policy.into())
+            .map_err(Error::from)
+    }
+}
+
 /// Deprecated alias for [`canonicalize_strict`]. Renamed in 0.11 (the old name
 /// conceded itself a relic in `THREAT_MODEL.md`); removed in 1.0.
 ///
@@ -344,6 +768,43 @@ pub fn normalize_user_input(text: &str) -> Result<Cow<'_, str>, Error> {
 #[inline]
 pub fn strip_obfuscation(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::strip_obfuscation(text).map_err(Error::from)
+}
+
+/// Builder for [`strip_obfuscation`] with its options.
+/// `StripObfuscation::new().try_run(text)` is `strip_obfuscation(text)`; the
+/// [`digit_policy`](Self::digit_policy) works as on [`Canonicalize`].
+///
+/// ```
+/// use disarm::api::StripObfuscation;
+/// assert_eq!(StripObfuscation::new().try_run("p\u{0430}ypal").unwrap(), "paypal");
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StripObfuscation {
+    digit_policy: DigitPolicy,
+}
+
+impl StripObfuscation {
+    /// A new builder: [`DigitPolicy::Numeric`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How the confusable fold reads a non-Latin digit.
+    #[must_use]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Strip obfuscation from `text`.
+    ///
+    /// # Errors
+    ///
+    /// As [`strip_obfuscation`].
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        crate::presets::strip_obfuscation_with(text, self.digit_policy.into()).map_err(Error::from)
+    }
 }
 
 // ── Named policy profiles ─────────────────────────────────────────────────────
@@ -459,6 +920,10 @@ impl Pipeline {
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `Canonicalize::new().digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn canonicalize_with(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
@@ -471,6 +936,10 @@ pub fn canonicalize_with(
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `CanonicalizeStrict::new().digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn canonicalize_strict_with(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
@@ -483,6 +952,10 @@ pub fn canonicalize_strict_with(
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `StripObfuscation::new().digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn strip_obfuscation_with(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
@@ -501,6 +974,10 @@ pub fn strip_obfuscation_with(
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `SearchKey::new().lang(..).digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn search_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -515,6 +992,10 @@ pub fn search_key_with<'a>(
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `SortKey::new().lang(..).digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn sort_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -532,6 +1013,10 @@ pub fn sort_key_with<'a>(
 /// # Errors
 ///
 /// Propagates the builder's error.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `CatalogKey::new().lang(..).scheme(..).digit_policy(..).try_run(text)`; removed in 1.0"
+)]
 pub fn catalog_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -624,8 +1109,194 @@ pub fn skeleton_key(
 ///
 /// [`Error`] if `preset` names neither a preset nor a profile, or if the underlying
 /// preset itself errors.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `IsCanonical::new().preset(Preset::..).try_run(text)`, which takes the preset \
+            as a `Preset`; this signature is removed in 1.0"
+)]
 pub fn is_canonical(text: &str, preset: &str) -> Result<bool, Error> {
     crate::presets::is_canonical(text, preset).map_err(Error::from)
+}
+
+/// A preset or a named policy profile: every name [`IsCanonical`] accepts.
+///
+/// The presets are the nine functions of that name in this module; the profiles are the
+/// names [`list_profiles`] returns, each the pipeline [`get_pipeline`] builds. `FromStr`
+/// also accepts the three deprecated 0.11 preset names (`security_clean`,
+/// `display_clean`, `normalize_user_input`) as the presets they were renamed to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum Preset {
+    /// [`canonicalize`]. The default.
+    #[default]
+    Canonicalize,
+    /// [`canonicalize_strict`].
+    CanonicalizeStrict,
+    /// [`strip_format`].
+    StripFormat,
+    /// [`strip_obfuscation`].
+    StripObfuscation,
+    /// [`search_key`].
+    SearchKey,
+    /// The catalog key, [`CatalogKey`] with its defaults.
+    CatalogKey,
+    /// [`sort_key`].
+    SortKey,
+    /// ML normalization, [`MlNormalize`] with its defaults.
+    MlNormalize,
+    /// [`skeleton_key`] under [`DigitPolicy::Numeric`].
+    SkeletonKey,
+    /// The `code_context` profile.
+    CodeContext,
+    /// The `library_catalog_key_eu` profile.
+    LibraryCatalogKeyEu,
+    /// The `llm_guardrail` profile.
+    LlmGuardrail,
+    /// The `ml_corpus_normalize` profile.
+    MlCorpusNormalize,
+    /// The `normalize_web_input` profile.
+    NormalizeWebInput,
+    /// The `rag_ingest` profile.
+    RagIngest,
+    /// The `scholarly_cyrillic_iso9` profile.
+    ScholarlyCyrillicIso9,
+    /// The `search_index` profile.
+    SearchIndex,
+}
+
+impl Preset {
+    /// Every variant, in declaration order: the presets, then the profiles in the order
+    /// [`list_profiles`] returns them.
+    pub const ALL: &'static [Preset] = &[
+        Preset::Canonicalize,
+        Preset::CanonicalizeStrict,
+        Preset::StripFormat,
+        Preset::StripObfuscation,
+        Preset::SearchKey,
+        Preset::CatalogKey,
+        Preset::SortKey,
+        Preset::MlNormalize,
+        Preset::SkeletonKey,
+        Preset::CodeContext,
+        Preset::LibraryCatalogKeyEu,
+        Preset::LlmGuardrail,
+        Preset::MlCorpusNormalize,
+        Preset::NormalizeWebInput,
+        Preset::RagIngest,
+        Preset::ScholarlyCyrillicIso9,
+        Preset::SearchIndex,
+    ];
+
+    /// The canonical name: the function's or the profile's.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Preset::Canonicalize => "canonicalize",
+            Preset::CanonicalizeStrict => "canonicalize_strict",
+            Preset::StripFormat => "strip_format",
+            Preset::StripObfuscation => "strip_obfuscation",
+            Preset::SearchKey => "search_key",
+            Preset::CatalogKey => "catalog_key",
+            Preset::SortKey => "sort_key",
+            Preset::MlNormalize => "ml_normalize",
+            Preset::SkeletonKey => "skeleton_key",
+            Preset::CodeContext => "code_context",
+            Preset::LibraryCatalogKeyEu => "library_catalog_key_eu",
+            Preset::LlmGuardrail => "llm_guardrail",
+            Preset::MlCorpusNormalize => "ml_corpus_normalize",
+            Preset::NormalizeWebInput => "normalize_web_input",
+            Preset::RagIngest => "rag_ingest",
+            Preset::ScholarlyCyrillicIso9 => "scholarly_cyrillic_iso9",
+            Preset::SearchIndex => "search_index",
+        }
+    }
+}
+
+impl std::fmt::Display for Preset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for Preset {
+    type Err = Error;
+
+    /// Parse a preset or profile name, or one of the three deprecated 0.11 preset names.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let renamed = match s {
+            "security_clean" => Some(Preset::Canonicalize),
+            "display_clean" => Some(Preset::StripFormat),
+            "normalize_user_input" => Some(Preset::CanonicalizeStrict),
+            _ => None,
+        };
+        renamed
+            .or_else(|| Preset::ALL.iter().copied().find(|p| p.as_str() == s))
+            .ok_or_else(|| {
+                Error::from(crate::ErrorRepr::UnknownPreset {
+                    got: s.to_owned(),
+                    available: Preset::ALL
+                        .iter()
+                        .map(|p| p.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                })
+            })
+    }
+}
+
+/// Builder for asking whether a text is already its own canonical form under a
+/// [`Preset`]: the verification-path counterpart to the presets.
+///
+/// disarm's surfaces are all *generation path*: text in, normalized text out. This is the
+/// question a caller asks about bytes that arrive already bound, where silently
+/// recomputing the canonical form lets the second representation keep circulating and
+/// defends only the comparison, not the stored value.
+///
+/// **[`crate::api::has_anomalies`] is not this predicate.** Measured over every assigned
+/// code point, 142,760 of them (5,292 excluding the Private Use Area) are reported clean
+/// by the detector and are *not* their own canonical form — CJK compatibility
+/// ideographs, Arabic presentation forms, Kangxi radicals, fullwidth and halfwidth forms.
+/// Zero go the other way.
+///
+/// Equivalent to `preset(text) == text` and defined by that, but it does not build the
+/// normalized copy to answer a boolean when the preset can tell the text is inert.
+/// [`new`](Self::new) asks about [`Preset::Canonicalize`], as Python's `is_canonical`
+/// does by default.
+///
+/// ```
+/// use disarm::api::{IsCanonical, Preset};
+/// assert!(IsCanonical::new().try_run("paypal").unwrap());
+/// assert!(!IsCanonical::new().try_run("\u{FF50}aypal").unwrap()); // fullwidth p
+/// assert!(!IsCanonical::new().preset(Preset::SearchKey).try_run("Paypal").unwrap());
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IsCanonical {
+    preset: Preset,
+}
+
+impl IsCanonical {
+    /// A new builder asking about [`Preset::Canonicalize`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The preset or profile whose canonical form is asked about.
+    #[must_use]
+    pub fn preset(mut self, preset: Preset) -> Self {
+        self.preset = preset;
+        self
+    }
+
+    /// Whether `text` is its own canonical form under the preset.
+    ///
+    /// # Errors
+    ///
+    /// The preset's own error, which no input reaches under the defaults the presets
+    /// run with here.
+    pub fn try_run(&self, text: &str) -> Result<bool, Error> {
+        crate::presets::is_canonical(text, self.preset.as_str()).map_err(Error::from)
+    }
 }
 
 /// Build the reusable [`Pipeline`] handle for a named policy profile (#404).

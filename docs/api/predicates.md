@@ -451,9 +451,11 @@ is_zalgo("a" + "\u0300" * 20)  # True
 
 ::: disarm.is_suspicious_hostname
 
+::: disarm.analyze_hostname
+
 ### HostnameAnalysis
 
-The second element of the tuple returned by `is_suspicious_hostname()`:
+The result of `analyze_hostname()`. `is_suspicious_hostname()` returns its `suspicious` field:
 
 | Attribute | Type | Description |
 |---|---|---|
@@ -472,16 +474,16 @@ The second element of the tuple returned by `is_suspicious_hostname()`:
 | `canonical` | `str` | Latin-normalized form of the hostname |
 
 ```python
-from disarm import is_suspicious_hostname
+from disarm import analyze_hostname, is_suspicious_hostname
 
-suspicious, analysis = is_suspicious_hostname("google.com")
-# suspicious = False, analysis.canonical = "google.com"
+is_suspicious_hostname("google.com")  # False
+analyze_hostname("google.com").canonical  # "google.com"
 
-suspicious, analysis = is_suspicious_hostname("gооgle.com")  # Cyrillic о's
-# suspicious = True, analysis.mixed_script = True, analysis.has_confusables = True
+analysis = analyze_hostname("gооgle.com")  # Cyrillic о's
+# analysis.suspicious = True, analysis.mixed_script = True, analysis.has_confusables = True
 
 # Whole-script spoof: an all-Cyrillic label whose skeleton is Latin
-suspicious, analysis = is_suspicious_hostname("аррӏе.com")
+analysis = analyze_hostname("аррӏе.com")
 # analysis.whole_script_confusable = True
 # analysis.label_whole_script_confusable = [True, False]  # spoof label, then the TLD
 # analysis.canonical = "apple.com"

@@ -60,13 +60,13 @@ def test_two_writing_systems_are_mixed(text: str, why: str) -> None:
 @pytest.mark.parametrize(("text", "why"), ONE_SYSTEM)
 def test_the_hostname_path_agrees(text: str, why: str) -> None:
     """The surface #776 is really about: every Japanese domain was a reported spoof."""
-    _, details = disarm.is_suspicious_hostname(f"{text}.example")
+    details = disarm.analyze_hostname(f"{text}.example")
     assert not details.mixed_script, why
 
 
 @pytest.mark.parametrize(("text", "why"), STILL_MIXED)
 def test_the_hostname_path_still_flags_a_real_mix(text: str, why: str) -> None:
-    _, details = disarm.is_suspicious_hostname(f"{text}.example")
+    details = disarm.analyze_hostname(f"{text}.example")
     assert details.mixed_script, why
 
 
@@ -79,7 +79,7 @@ def test_all_three_surfaces_agree_on_one_writing_system(text: str, _why: str) ->
     """
     detector = "mixed_script" in disarm.inspect_anomalies(text).kinds
     predicate = disarm.is_mixed_script(text)
-    _, details = disarm.is_suspicious_hostname(f"{text}.example")
+    details = disarm.analyze_hostname(f"{text}.example")
     assert (detector, predicate, details.mixed_script) == (False, False, False)
 
 
@@ -102,7 +102,7 @@ def test_the_detector_stays_wider_on_purpose() -> None:
 def test_japanese_hostnames_are_no_longer_suspicious_for_being_japanese() -> None:
     """The user-visible consequence, stated as its own test."""
     for host in ("例え.jp", "日本語.jp", "ひらがな.example"):
-        _, details = disarm.is_suspicious_hostname(host)
+        details = disarm.analyze_hostname(host)
         assert not details.mixed_script, host
 
 

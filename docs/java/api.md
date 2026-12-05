@@ -31,8 +31,8 @@ import dev.disarm.kotlin.*              // functions
 
 ## What the JVM surface does not have
 
-Measured against the 105 canonical operations in `generated/parity.yaml`, the JVM
-covers 64. Some of the remainder are deprecated aliases or Python-only
+Measured against the 106 canonical operations in `generated/parity.yaml`, the JVM
+covers 65. Some of the remainder are deprecated aliases or Python-only
 conveniences and are not gaps at all. These are the ones that are:
 
 | absent | what it is | reach it with |
@@ -93,11 +93,10 @@ Kotlin passes the same values as named arguments and does not use the builders.
 ## Name mapping
 
 The other bindings use `snake_case`; the JVM uses `camelCase`. Everything else is
-the same name, with three exceptions worth knowing:
+the same name, with two exceptions worth knowing:
 
 | elsewhere | JVM |
 |---|---|
-| `is_suspicious_hostname` → `(bool, analysis)` in Python | `isSuspiciousHostname` → `boolean`, and `analyzeHostname` → `HostnameAnalysis` |
 | `has_anomalies(text)` | `hasAnomalies(text, words)` — no single-argument form |
 | `Disarm.canonicalize(...)` in Java | `"...".canonicalize()` in Kotlin |
 

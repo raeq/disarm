@@ -41,8 +41,7 @@ assert strip_obfuscation("рroduсt") == "product"
 assert transliterate("Київ", lang="uk") == "Kyiv"
 
 # Hostname / IDN spoof check (a False result is not a safety guarantee)
-suspicious, _analysis = is_suspicious_hostname("аpple.com")
-assert suspicious is True
+assert is_suspicious_hostname("аpple.com")
 ```
 
 ## Errors

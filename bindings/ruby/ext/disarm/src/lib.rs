@@ -284,7 +284,11 @@ fn parse_policy(digit_policy: &str) -> Result<api::DigitPolicy, Error> {
 
 /// `Disarm._is_canonical?(text, preset)` — already its own canonical form (#730).
 fn is_canonical(text: Wtf8Text, preset: String) -> Result<bool, Error> {
-    api::is_canonical(&text, &preset).map_err(|e| map_err(&e))
+    let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
+    api::IsCanonical::new()
+        .preset(preset)
+        .try_run(&text)
+        .map_err(|e| map_err(&e))
 }
 
 /// `Disarm._confusable?(text, "latin" | "cyrillic" | "arabic" | "hebrew")`.
@@ -360,7 +364,9 @@ fn replace_emoji(text: Wtf8Text, replacement: String) -> String {
 /// `Disarm._demojize(text, strip_modifiers)`. An emoji CLDR cannot name becomes `[?]`,
 /// as in every binding.
 fn demojize(text: Wtf8Text, strip_modifiers: bool) -> String {
-    api::demojize(&text, strip_modifiers)
+    api::Demojize::new()
+        .strip_modifiers(strip_modifiers)
+        .run(&text)
 }
 
 // ── Security presets (fallible) ───────────────────────────────────────────────
@@ -378,7 +384,9 @@ fn demojize(text: Wtf8Text, strip_modifiers: bool) -> String {
 /// Unlike `canonicalize` it does NOT fold confusables, so non-Latin text keeps its script
 /// — the point of the preset.
 fn canonicalize_strict(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::canonicalize_strict_with(&text, parse_policy(&digit_policy)?)
+    api::CanonicalizeStrict::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -388,13 +396,17 @@ fn strip_format(text: Wtf8Text) -> String {
 }
 
 fn strip_obfuscation(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::strip_obfuscation_with(&text, parse_policy(&digit_policy)?)
+    api::StripObfuscation::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
 
 fn canonicalize(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::canonicalize_with(&text, parse_policy(&digit_policy)?)
+    api::Canonicalize::new()
+        .digit_policy(parse_policy(&digit_policy)?)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -402,7 +414,11 @@ fn canonicalize(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
 /// `Disarm._search_key(text, lang)` — case/accent/script-insensitive lookup key.
 /// `lang` is `nil` (no profile) or a code like `"ru"`. Fails on an unknown `lang`.
 fn search_key(text: Wtf8Text, lang: Option<String>, digit_policy: String) -> Result<String, Error> {
-    api::search_key_with(&text, lang.as_deref(), parse_policy(&digit_policy)?)
+    let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -410,7 +426,11 @@ fn search_key(text: Wtf8Text, lang: Option<String>, digit_policy: String) -> Res
 /// `Disarm._sort_key(text, lang)` — collation sort key (preserves base accented
 /// characters for correct ordering). Fails on an unknown `lang`.
 fn sort_key(text: Wtf8Text, lang: Option<String>, digit_policy: String) -> Result<String, Error> {
-    api::sort_key_with(&text, lang.as_deref(), parse_policy(&digit_policy)?)
+    let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }
@@ -423,14 +443,20 @@ fn catalog_key(
     strict_iso9: bool,
     digit_policy: String,
 ) -> Result<String, Error> {
-    api::catalog_key_with(
-        &text,
-        lang.as_deref(),
-        strict_iso9,
-        parse_policy(&digit_policy)?,
-    )
-    .map(std::borrow::Cow::into_owned)
-    .map_err(|e| map_err(&e))
+    let scheme = if strict_iso9 {
+        api::Scheme::StrictIso9
+    } else {
+        api::Scheme::Default
+    };
+    let mut key = api::CatalogKey::new()
+        .scheme(scheme)
+        .digit_policy(parse_policy(&digit_policy)?);
+    if let Some(lang) = lang {
+        key = key.lang(lang);
+    }
+    key.try_run(&text)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// `Disarm._skeleton_key(text, digit_policy)` — the TR39 identifier skeleton plus the two
@@ -461,9 +487,7 @@ fn nearest_match(
 /// `Disarm._suspicious_hostname?(host)` — flags mixed-script / confusable IDN
 /// spoofs. A false result asserts nothing was *found*, not that the host is safe.
 fn suspicious_hostname(host: Wtf8Text) -> bool {
-    // #362 made the Rust api return `HostnameAnalysis` (the verdict is its
-    // `suspicious` field) instead of a `(bool, _)` tuple.
-    api::is_suspicious_hostname(&host).suspicious
+    api::is_suspicious_hostname(&host)
 }
 
 /// The full `HostnameAnalysis` (#549) flattened into the tuple shape `lib/disarm.rb`
@@ -499,7 +523,9 @@ type HostnameAnalysisTuple = (
 /// `Disarm._analyze_hostname(host)` — the full analysis behind the
 /// `suspicious_hostname?` predicate, as the tuple the Ruby layer maps to a hash.
 fn analyze_hostname(host: Wtf8Text, contractions: bool) -> HostnameAnalysisTuple {
-    let a = api::analyze_hostname_with(&host, contractions);
+    let a = api::AnalyzeHostname::new()
+        .contractions(contractions)
+        .run(&host);
     (
         a.suspicious,
         a.scripts,
@@ -604,13 +630,26 @@ fn grapheme_truncate(text: Wtf8Text, max_graphemes: usize) -> String {
 /// `Disarm._grapheme_width(cluster, ambiguous_wide)` — display columns of one
 /// cluster (East Asian Width).
 fn grapheme_width(cluster: String, ambiguous_wide: bool) -> usize {
-    api::grapheme_width(&cluster, ambiguous_wide)
+    api::GraphemeWidth::new()
+        .ambiguous_width(ambiguous_width(ambiguous_wide))
+        .run(&cluster)
 }
 
 /// `Disarm._terminal_width(text, ambiguous_wide)` — display columns of the whole
 /// string.
 fn terminal_width(text: Wtf8Text, ambiguous_wide: bool) -> usize {
-    api::terminal_width(&text, ambiguous_wide)
+    api::TerminalWidth::new()
+        .ambiguous_width(ambiguous_width(ambiguous_wide))
+        .run(&text)
+}
+
+/// The `ambiguous_wide` flag this binding takes, as the core's width mode.
+fn ambiguous_width(ambiguous_wide: bool) -> api::AmbiguousWidth {
+    if ambiguous_wide {
+        api::AmbiguousWidth::Wide
+    } else {
+        api::AmbiguousWidth::Narrow
+    }
 }
 
 // ── Filenames (#375) ──────────────────────────────────────────────────────────
@@ -627,15 +666,15 @@ fn sanitize_filename(
     preserve_extension: bool,
 ) -> Result<String, Error> {
     let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
-    api::sanitize_filename(
-        &text,
-        &separator,
-        max_length,
-        platform,
-        lang.as_deref(),
-        preserve_extension,
-    )
-    .map_err(|e| map_err(&e))
+    let mut builder = api::SanitizeFilename::new()
+        .separator(separator)
+        .max_length(max_length)
+        .platform(platform)
+        .preserve_extension(preserve_extension);
+    if let Some(lang) = lang {
+        builder = builder.lang(lang);
+    }
+    builder.try_run(&text).map_err(|e| map_err(&e))
 }
 
 // ── Reverse transliteration & untranslatable scan (#375) ──────────────────────
@@ -670,7 +709,15 @@ fn ml_normalize(
     emoji_style: String,
     fold_case: bool,
 ) -> Result<String, Error> {
-    api::ml_normalize(&text, lang.as_deref(), &emoji_style, fold_case)
+    let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
+    let mut builder = api::MlNormalize::new()
+        .emoji_style(emoji_style)
+        .fold_case(fold_case);
+    if let Some(lang) = lang {
+        builder = builder.lang(lang);
+    }
+    builder
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }

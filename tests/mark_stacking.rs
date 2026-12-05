@@ -266,24 +266,46 @@ fn every_preset_settles_a_stack_of_any_length() {
         for policy in POLICIES {
             let builders: [(&str, &dyn Fn(&str) -> String); 7] = [
                 ("canonicalize", &|t| {
-                    d::canonicalize_with(t, policy).unwrap().into_owned()
+                    d::Canonicalize::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("canonicalize_strict", &|t| {
-                    d::canonicalize_strict_with(t, policy).unwrap().into_owned()
+                    d::CanonicalizeStrict::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("strip_obfuscation", &|t| {
-                    d::strip_obfuscation_with(t, policy).unwrap().into_owned()
+                    d::StripObfuscation::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("catalog_key", &|t| {
-                    d::catalog_key_with(t, None, false, policy)
+                    d::CatalogKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
                         .unwrap()
                         .into_owned()
                 }),
                 ("search_key", &|t| {
-                    d::search_key_with(t, None, policy).unwrap().into_owned()
+                    d::SearchKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("sort_key", &|t| {
-                    d::sort_key_with(t, None, policy).unwrap().into_owned()
+                    d::SortKey::new()
+                        .digit_policy(policy)
+                        .try_run(t)
+                        .unwrap()
+                        .into_owned()
                 }),
                 ("skeleton_key", &|t| {
                     d::skeleton_key(t, policy).unwrap().into_owned()

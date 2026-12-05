@@ -16,7 +16,7 @@ validation, dedup, moderation and logging code is missing.
 One pure-Rust core, with bindings for **Python, Rust, Ruby, Node.js, Java/Kotlin and C**.
 
 ```python
-from disarm import canonicalize, is_suspicious_hostname
+from disarm import analyze_hostname, canonicalize, is_suspicious_hostname
 
 # U+202E is a right-to-left override and U+200B a zero-width space. Neither is
 # visible, and both survive a copy-paste straight into your database.
@@ -26,8 +26,8 @@ assert canonicalize("\u202eexample\u200b.com") == "example.com"
 assert canonicalize("\u0397ello \u13d4orld") == "Hello World"
 
 # Cyrillic small a (U+0430) standing in for Latin a: renders as "apple.com".
-suspicious, analysis = is_suspicious_hostname("\u0430pple.com")
-assert suspicious and analysis.canonical == "apple.com"
+assert is_suspicious_hostname("\u0430pple.com")
+assert analyze_hostname("\u0430pple.com").canonical == "apple.com"
 ```
 
 **[Try it in your browser](https://disarm.dev/tools/)** · **[Documentation](https://docs.disarm.dev/)** · **[API reference](api/index.md)**

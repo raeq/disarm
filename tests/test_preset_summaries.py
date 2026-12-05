@@ -38,13 +38,21 @@ ISSUE_REF = re.compile(r"(?<!UAX )(?<!UTS )(?<!UTR )(?<!TR )#\d+")
 ARROWS = ("→", "->", "=>")
 
 
-def _rust_doc(name: str) -> str:
-    """The `///` block directly above `pub fn <name>`, attributes skipped."""
+def _rust_doc(name: str, item: str = "fn") -> str:
+    """The `///` block directly above `pub <item> <name>`, attributes skipped."""
     lines = PRESETS_RS.read_text(encoding="utf-8").splitlines()
-    (at,) = [i for i, line in enumerate(lines) if re.match(rf"pub fn {name}\b", line)]
+    (at,) = [i for i, line in enumerate(lines) if re.match(rf"pub {item} {name}\b", line)]
     doc: list[str] = []
+    in_attribute = False
     for line in reversed(lines[:at]):
         stripped = line.strip()
+        # A multi-line `#[deprecated(...)]` sits between the doc and the item.
+        if stripped == ")]":
+            in_attribute = True
+            continue
+        if in_attribute:
+            in_attribute = not stripped.startswith("#[")
+            continue
         if stripped.startswith("#["):
             continue
         if not stripped.startswith("///"):
@@ -106,6 +114,26 @@ def test_the_rust_steps_are_one_per_line(name: str) -> None:
     assert all(not any(arrow in step for arrow in ARROWS) for step in steps), steps
 
 
+BUILDERS = (
+    "Canonicalize",
+    "CanonicalizeStrict",
+    "StripObfuscation",
+    "MlNormalize",
+    "CatalogKey",
+    "SearchKey",
+    "SortKey",
+)
+
+
+@pytest.mark.parametrize("name", BUILDERS)
+def test_a_builder_summary_names_its_preset_not_a_pipeline(name: str) -> None:
+    """A builder's summary is a docs.rs list entry too; its steps are on the preset's page."""
+    summary = _summary(_rust_doc(name, item="struct"))
+    assert summary.startswith("Builder for "), summary
+    assert not any(arrow in summary for arrow in ARROWS), f"{name}: an arrow: {summary}"
+    assert not ISSUE_REF.search(summary), f"{name}: an issue reference: {summary}"
+
+
 def test_the_api_module_page_has_the_preset_table() -> None:
     module = (PRESETS_RS.parent / "mod.rs").read_text(encoding="utf-8")
     header = re.search(r"^//! \| Preset \| Purpose \| Keeps \| Removes \|$", module, re.M)
@@ -117,5 +145,9 @@ def test_the_api_module_page_has_the_preset_table() -> None:
 def test_the_reader_finds_a_violation() -> None:
     """The checks above would pass vacuously if the parser returned nothing."""
     assert len(_rust_doc("canonicalize").splitlines()) > 5
+    assert _rust_doc("ml_normalize").startswith("Normalize text"), (
+        "the reader stops at #[deprecated]"
+    )
+    assert _rust_doc("MlNormalize", item="struct").startswith("Builder for")
     assert _summary("One. Two\n\nThree") == "One. Two"
     assert _plain("[`catalog_key`](crate::api::catalog_key) and `x`") == "catalog_key and x"

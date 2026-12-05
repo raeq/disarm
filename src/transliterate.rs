@@ -685,31 +685,80 @@ fn transliterate_dispatch<'a>(
         )
     } else {
         let builtin_lang_map = lang.and_then(tables::resolve_lang_map);
-        let registered_map = lang.and_then(tables::registered_lang_map);
-        transliterate_run(
-            text,
-            |ch| {
-                builtin_lang_map
-                    .and_then(|m| m.get(&ch).copied().map(Cow::Borrowed))
-                    .or_else(|| {
-                        registered_map
-                            .as_deref()
-                            .and_then(|m| m.get(&ch))
-                            .map(|s| Cow::Owned(s.clone()))
-                    })
-                    .or_else(|| default_lookup(ch, tones))
-            },
-            error_mode,
-            replace_with,
-            lang,
-            strict_iso9,
-            gost7034,
-            tones,
-            untranslatable,
-            stop_on_first,
-            detect_compose,
-        )
+        match lang.and_then(tables::registered_lang_map) {
+            // No registered table for this language, the common case: the loop looks
+            // nothing up per character beyond the built-in tables.
+            None => transliterate_run(
+                text,
+                |ch| {
+                    builtin_lang_map
+                        .and_then(|m| m.get(&ch).copied().map(Cow::Borrowed))
+                        .or_else(|| default_lookup(ch, tones))
+                },
+                error_mode,
+                replace_with,
+                lang,
+                strict_iso9,
+                gost7034,
+                tones,
+                untranslatable,
+                stop_on_first,
+                detect_compose,
+            ),
+            Some(registered) => transliterate_run_registered(
+                text,
+                builtin_lang_map,
+                registered,
+                error_mode,
+                replace_with,
+                lang,
+                tones,
+                untranslatable,
+                stop_on_first,
+                detect_compose,
+            ),
+        }
     }
+}
+
+/// [`transliterate_run`] for a language with a registered table, taken once for the
+/// whole text so a registration that lands mid-text cannot give one output two tables.
+/// Out of line, so the common path's frame holds no `Arc` to drop.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn transliterate_run_registered<'a>(
+    text: &'a str,
+    builtin_lang_map: Option<&'static phf::Map<char, &'static str>>,
+    registered: std::sync::Arc<HashMap<char, String>>,
+    error_mode: ErrorMode,
+    replace_with: &str,
+    lang: Option<&str>,
+    tones: bool,
+    untranslatable: Option<&mut Vec<(char, usize)>>,
+    stop_on_first: bool,
+    detect_compose: bool,
+) -> Option<Cow<'a, str>> {
+    let out = transliterate_run(
+        text,
+        |ch| {
+            builtin_lang_map
+                .and_then(|m| m.get(&ch).copied().map(Cow::Borrowed))
+                .or_else(|| registered.get(&ch).map(|s| Cow::Owned(s.clone())))
+                .or_else(|| default_lookup(ch, tones))
+        },
+        error_mode,
+        replace_with,
+        lang,
+        false, // only the default scheme reads the language tables
+        false,
+        tones,
+        untranslatable,
+        stop_on_first,
+        detect_compose,
+    );
+    // The table is released here, after the whole text.
+    drop(registered);
+    out
 }
 
 /// Default-table lookup, honouring the `tones` flag (toned vs toneless pinyin).

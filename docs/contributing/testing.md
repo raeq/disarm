@@ -1,8 +1,8 @@
 # Test architecture
 
-Tests are organized into three tiers. **CI runs Tier 1 only** — it is fast and
-deterministic. Tiers 2 and 3 are heavier and run in a developer worktree or before a
-release. Please run at least Tier 1 locally before opening a PR.
+Tests are organized into three tiers. Every pull request runs Tier 1, and a small
+derandomized pass of Tier 2. The full Tier 2 runs nightly, and Tier 3 runs weekly and
+before every release. Please run at least Tier 1 locally before opening a PR.
 
 ## Tier 1 — CI (fast, deterministic)
 
@@ -32,6 +32,12 @@ Counts were stale in both directions before #658 and are worth stating measured
 rather than approximated, because they are how a reader notices a tier stopped
 running. The three opt-in tiers below are excluded from the default by `addopts`
 and each is one command away.
+
+The Python half also runs on every CPython the package supports, 3.11 to 3.15, on Linux,
+macOS and Windows: one abi3 wheel per OS, built once and tested under each version. A
+few tests read the host's `unicodedata`, whose UCD differs by CPython version (14.0.0 in
+3.11, 17.0.0 in 3.15). Where a test's figure holds only for some of those tables, it says
+which and skips on the others; the `test` job's 3.12 still checks it.
 
 `build.rs` compile-time assertions are always on at zero runtime cost: they assert that
 every transliteration table value is ASCII, that the `tr39` digit-policy override values
@@ -126,6 +132,19 @@ UTC with a freshly generated seed and a 10× oracle budget, which explores more
 input space than one more fixed-seed pass ever did. Run it locally when you touch
 the input-handling boundary; the nightly is the safety net.
 
+Every pull request also runs the whole tier, small, in the `test` job:
+
+```bash
+pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile
+```
+
+The `pr` profile in `tests/conftest.py` is derandomized, so each push replays the same
+examples and a failure reproduces from that command alone. Most tests pin `max_examples`
+in their own `@settings`, which a profile cannot lower, so under this profile the
+conftest caps every test at `PR_MAX_EXAMPLES` (50): 549 tests in about 4s on four local
+workers. It catches a property a change breaks outright; the nightly searches for the
+rare input.
+
 Until the #997 review the nightly was a fixed-seed pass, twice over.
 `--hypothesis-seed=random` is not a request for a random seed: Hypothesis tries
 `int()` on it and, failing, seeds with the string `"random"` — the same every night.
@@ -160,7 +179,8 @@ gated elsewhere:
   interrupted run leaves behind.
 - `test_performance_claims`' ratio floors need the pinned comparators from the
   `bench` extra and skip without them. They also fail against a debug
-  `maturin develop` build, which is a false alarm rather than a regression.
+  `maturin develop` build, which is a false alarm rather than a regression. They read
+  a wall clock, so they are `serial` as well: run them with `pytest -m serial -n 0`.
 
 ## The suite runs in parallel by default
 
@@ -219,6 +239,19 @@ missing. Locally, run `pytest -m serial -n 0`. The guard counts the cores in the
 process's affinity mask (`taskset`, a container's cpuset), not the host's, and still
 skips below two.
 
+The same holds for any test that times itself with a wall clock and asserts on the
+result. On a loaded runner it measures the other workers along with the code, and the
+linearity bound on `normalize` in `test_cve_vectors.py` once failed that way on a matrix
+leg with no change to the code. So every test that reaches `time.perf_counter`,
+`time.monotonic`, `time.time` or `timeit` is `serial` too, and
+`test_every_test_that_reads_a_wall_clock_is_serial` reads the source of `tests/` with
+`ast` to fail one that is not. It follows a test into the helpers of its own module,
+its class's methods and the fixtures it names. The CPU clocks, `time.thread_time` and
+`time.process_time`, count only this thread's or process's time, so other workers do
+not move them: `test_growth_census.py` uses `thread_time` and runs in parallel. The
+Hypothesis runs say `not serial` as well, since a Hypothesis module can hold a timed
+test.
+
 ## Don't let a stray virtualenv into the corpus
 
 Two modules walk the whole tree — `test_code_context_profile` and
@@ -248,7 +281,10 @@ where there is no virtual environment in the checkout to catch.
 Exhaustive enumeration — every Hangul syllable (11,172), the full BMP (63,488 code
 points) both bare and crossed with composing marks, all CJK ideographs, 15 Indic blocks
 — plus the seven formalized invariants (I1–I7). `.github/workflows/tier3.yml` runs the
-same set.
+same set before every release, every Sunday at 04:41 UTC, and on demand
+(`workflow_dispatch`). A scheduled failure opens an issue, *Weekly Tier 3 run failed*,
+that names the failed steps; *Weekly Tier 3 run did not reach a verdict* means a step
+other than the tests failed.
 
 Three of these now run in **PR CI** rather than only here (#658): the
 transliterate, grapheme and width targets cost 0.62s against a profile the `test`
@@ -302,9 +338,9 @@ mkdocs build --strict
 ```
 
 > **Please don't remove** `#[ignore]`, `@pytest.mark.formal`, or
-> `@pytest.mark.hypothesis` from these tests — they are excluded from CI intentionally.
-> If you add new property-based tests, mark them with
-> `pytestmark = pytest.mark.hypothesis`.
+> `@pytest.mark.hypothesis` from these tests. The markers keep them out of the default
+> run and the fast PR jobs; CI runs each tier in a job of its own. If you add new
+> property-based tests, mark them with `pytestmark = pytest.mark.hypothesis`.
 
 ## Fuzzing, coverage and mutation testing (report only)
 

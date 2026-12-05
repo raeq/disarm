@@ -83,13 +83,14 @@ Three tiers (full detail in **`docs/contributing/testing.md`**):
   catch what source-level assertions miss. Detail in `docs/contributing/testing.md` →
   "Drift gates"
 
-### Tier 2: Hypothesis / property-based (developer worktree only)
-- ~440 tests marked `@pytest.mark.hypothesis` — property/fuzz testing across the
+### Tier 2: Hypothesis / property-based (nightly, plus a small pass on every PR)
+- ~550 tests marked `@pytest.mark.hypothesis` — property/fuzz testing across the
   full Unicode input space
-- Run: `pytest -m hypothesis` (plain `pytest` includes them). Excluded from CI:
-  slow (~42s), non-deterministic, costly.
+- Run: `pytest -m hypothesis` (bare `pytest` leaves them out). Every PR runs
+  `pytest -m hypothesis --hypothesis-profile=pr`: derandomized, at most 50 examples
+  per test. `nightly-hypothesis.yml` runs the full budget with a fresh seed.
 
-### Tier 3: Formal / pre-release (gated, opt-in)
+### Tier 3: Formal / pre-release (weekly, and gates every release)
 - **Rust exhaustive domain tests**: 16 tests marked `#[ignore]` (all 11,172
   Hangul syllables, full BMP, all CJK ideographs, 15 Indic blocks) —
   `cargo test --no-default-features --test exhaustive_transliterate -- --ignored`
@@ -110,9 +111,10 @@ Three tiers (full detail in **`docs/contributing/testing.md`**):
 None of the three is in *All checks passed*.
 
 **Rule: do NOT remove `#[ignore]`, `@pytest.mark.formal`, or
-`@pytest.mark.hypothesis` from these tests.** They are excluded from CI
-intentionally. New property-based tests must be marked
-`pytestmark = pytest.mark.hypothesis`.
+`@pytest.mark.hypothesis` from these tests.** The markers keep them out of the
+default run and the fast PR jobs; CI runs each tier in a job of its own
+(`tier3.yml` weekly and at release, the Hypothesis tier nightly and on every PR).
+New property-based tests must be marked `pytestmark = pytest.mark.hypothesis`.
 
 ### Pre-release verification (all tiers)
 ```bash

@@ -8,8 +8,8 @@ byte sequences and asserts the security bar: **no panic + invariant
 preservation**, never detection accuracy (a quality property per
 THREAT_MODEL.md).
 
-Tier 2 (developer worktree only) — excluded from CI like the other Hypothesis
-suites. See CLAUDE.md.
+Tier 2, like the other Hypothesis suites: nightly, and a small pass on every pull
+request. See docs/contributing/testing.md.
 """
 
 from __future__ import annotations

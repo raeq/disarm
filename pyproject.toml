@@ -144,7 +144,7 @@ markers = [
     # `slow` is opt-in since #658 (see docs/contributing/packaging.md#markers).
     "slow: expensive, opt-in - run with 'pytest -m slow' (see #658)",
     "formal: exhaustive formal invariant tests — run before release with 'pytest -m formal'",
-    "hypothesis: property-based / fuzz tests using Hypothesis — expensive, run locally not in CI",
+    "hypothesis: property-based / fuzz tests using Hypothesis — deselected by default; every pull request runs them with 'pytest -m hypothesis --hypothesis-profile=pr' (derandomized, a few examples each), and nightly-hypothesis.yml runs the full budget with a fresh seed",
     "serial: measures wall-clock time or parallelism, so cannot share the box with xdist workers — deselected by default; CI runs it with 'pytest -m serial -n 0'",
 ]
 

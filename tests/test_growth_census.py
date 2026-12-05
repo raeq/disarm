@@ -27,6 +27,7 @@ which `tests/test_tree_invisible_characters.py` forbids.
 from __future__ import annotations
 
 import inspect
+import sys
 import time
 import warnings
 from collections.abc import Callable
@@ -139,6 +140,10 @@ def _probe_for(name: str) -> Callable[[str], object] | None:
 
 
 def _cpu(f: Callable[[str], object], text: str, calls: int) -> float:
+    if sys.platform == "win32":
+        # GetThreadTimes ticks at about 15.6 ms, so a short run reads as zero and a ratio
+        # against it is meaningless. Growth is the same on every OS; Linux and macOS time it.
+        pytest.skip("thread_time is too coarse on Windows to time these runs")
     start = time.thread_time()
     for _ in range(calls):
         try:

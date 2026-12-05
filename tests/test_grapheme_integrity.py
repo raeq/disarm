@@ -112,7 +112,7 @@ class TestGraphemeBoundaryPreservation:
 
 @pytest.mark.hypothesis
 def test_normalization_preserves_grapheme_boundaries_property() -> None:
-    """Property test (excluded from CI by the `hypothesis` marker).
+    """Property test (the `hypothesis` tier: nightly, and a small pass on every PR).
 
     Generates arbitrary text plus deliberately adversarial base+combining
     stacks and asserts the boundary-preservation equality for all four forms.

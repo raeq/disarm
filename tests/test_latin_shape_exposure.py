@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import collections
 import importlib.util
+import re
 import sys
 import unicodedata
 from pathlib import Path
@@ -78,8 +79,29 @@ def _nameable(rows: list[tuple[int, str, str]]) -> list[tuple[int, str, str]]:
     return [r for r in rows if unicodedata.name(chr(r[0]), "")]
 
 
+def _skip_on_a_newer_host() -> None:
+    """A host newer than the fixture's UCD names letters the generator could not see.
+
+    They would read as code points JOINING the file, which is the change this gate asks a
+    reason for, when all that moved is the interpreter. CPython 3.15 ships 17.0.0 and
+    names four more in Latin Extended-D (measured 2026-12-05).
+    """
+    match = re.search(r"UCD (\d+\.\d+\.\d+)", FIXTURE.read_text(encoding="utf-8"))
+    assert match, f"{FIXTURE.name} does not record the UCD it was generated under"
+
+    def version(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in text.split("."))
+
+    if version(unicodedata.unidata_version) > version(match.group(1)):
+        pytest.skip(
+            f"{FIXTURE.name} was generated under UCD {match.group(1)}; this Python ships "
+            f"{unicodedata.unidata_version} and names code points the generator could not"
+        )
+
+
 def test_the_fixture_matches_the_library(live_census: list[tuple[int, str, str]]) -> None:
     """The gate #815 item 5 asks for. Regenerate with the script, never by hand."""
+    _skip_on_a_newer_host()
     assert _nameable(_fixture_rows()) == live_census, (
         "latin_shape_exposure.tsv is stale — run scripts/gen_latin_shape_exposure.py. "
         "A code point LEAVING the file is a fix; one JOINING it needs a reason."
@@ -94,6 +116,7 @@ def test_each_block_holds_its_count(
     block: str, count: int, live_census: list[tuple[int, str, str]]
 ) -> None:
     """Per block, so a refresh cannot trade rows between blocks and stay green."""
+    _skip_on_a_newer_host()
     live = collections.Counter(b for _, b, _ in live_census)
     expected = collections.Counter(b for _, b, _ in _nameable(_fixture_rows()))[block]
     assert live[block] == expected, f"{block}: {live[block]} now, {expected} in the fixture"

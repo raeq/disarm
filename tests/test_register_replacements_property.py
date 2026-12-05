@@ -1,7 +1,7 @@
 """Property-based coverage for register_replacements() (#51).
 
-Marked `hypothesis` so it is excluded from CI (slow/non-deterministic) per the
-project's test tiering, but run locally via `pytest`.
+Marked `hypothesis`, so it runs in that tier (nightly, and a small pass on every pull
+request) and with `pytest -m hypothesis`, not in the default run.
 """
 
 from __future__ import annotations

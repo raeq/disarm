@@ -1,8 +1,8 @@
 # Test architecture
 
-Tests are organized into three tiers. **CI runs Tier 1 only** — it is fast and
-deterministic. Tiers 2 and 3 are heavier and run in a developer worktree or before a
-release. Please run at least Tier 1 locally before opening a PR.
+Tests are organized into three tiers. Every pull request runs Tier 1, and a small
+derandomized pass of Tier 2. The full Tier 2 runs nightly, and Tier 3 runs weekly and
+before every release. Please run at least Tier 1 locally before opening a PR.
 
 ## Tier 1 — CI (fast, deterministic)
 
@@ -32,6 +32,12 @@ Counts were stale in both directions before #658 and are worth stating measured
 rather than approximated, because they are how a reader notices a tier stopped
 running. The three opt-in tiers below are excluded from the default by `addopts`
 and each is one command away.
+
+The Python half also runs on every CPython the package supports, 3.11 to 3.15, on Linux,
+macOS and Windows: one abi3 wheel per OS, built once and tested under each version. A
+few tests read the host's `unicodedata`, whose UCD differs by CPython version (14.0.0 in
+3.11, 17.0.0 in 3.15). Where a test's figure holds only for some of those tables, it says
+which and skips on the others; the `test` job's 3.12 still checks it.
 
 `build.rs` compile-time assertions are always on at zero runtime cost: they assert that
 every transliteration table value is ASCII, that the `tr39` digit-policy override values
@@ -125,6 +131,19 @@ every local run while no CI job ran it. `nightly-hypothesis.yml` runs it at 03:1
 UTC with a freshly generated seed and a 10× oracle budget, which explores more
 input space than one more fixed-seed pass ever did. Run it locally when you touch
 the input-handling boundary; the nightly is the safety net.
+
+Every pull request also runs the whole tier, small, in the `test` job:
+
+```bash
+pytest -m hypothesis --hypothesis-profile=pr -n auto --dist loadfile
+```
+
+The `pr` profile in `tests/conftest.py` is derandomized, so each push replays the same
+examples and a failure reproduces from that command alone. Most tests pin `max_examples`
+in their own `@settings`, which a profile cannot lower, so under this profile the
+conftest caps every test at `PR_MAX_EXAMPLES` (50): 554 tests in 4.1s on four local
+workers. It catches a property a change breaks outright; the nightly searches for the
+rare input.
 
 Until the #997 review the nightly was a fixed-seed pass, twice over.
 `--hypothesis-seed=random` is not a request for a random seed: Hypothesis tries
@@ -248,7 +267,10 @@ where there is no virtual environment in the checkout to catch.
 Exhaustive enumeration — every Hangul syllable (11,172), the full BMP (63,488 code
 points) both bare and crossed with composing marks, all CJK ideographs, 15 Indic blocks
 — plus the seven formalized invariants (I1–I7). `.github/workflows/tier3.yml` runs the
-same set.
+same set before every release, every Sunday at 04:41 UTC, and on demand
+(`workflow_dispatch`). A scheduled failure opens an issue, *Weekly Tier 3 run failed*,
+that names the failed steps; *Weekly Tier 3 run did not reach a verdict* means a step
+other than the tests failed.
 
 Three of these now run in **PR CI** rather than only here (#658): the
 transliterate, grapheme and width targets cost 0.62s against a profile the `test`
@@ -302,9 +324,9 @@ mkdocs build --strict
 ```
 
 > **Please don't remove** `#[ignore]`, `@pytest.mark.formal`, or
-> `@pytest.mark.hypothesis` from these tests — they are excluded from CI intentionally.
-> If you add new property-based tests, mark them with
-> `pytestmark = pytest.mark.hypothesis`.
+> `@pytest.mark.hypothesis` from these tests. The markers keep them out of the default
+> run and the fast PR jobs; CI runs each tier in a job of its own. If you add new
+> property-based tests, mark them with `pytestmark = pytest.mark.hypothesis`.
 
 ## Fuzzing, coverage and mutation testing (report only)
 

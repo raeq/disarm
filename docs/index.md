@@ -104,7 +104,8 @@ Node, builders in Java — over one shared core, so every language returns the s
 
 Wheels, gems and addons are precompiled — no local Rust toolchain needed. The core crate is
 `unsafe_code = "forbid"` and stays pure Rust; [BINDINGS.md](BINDINGS.md) is the bar a new
-binding has to meet.
+binding has to meet. The Rust core, Python and Java are fully supported, and Node, Ruby and
+the C ABI are best effort: [support tiers](BINDINGS.md#support-tiers) says what each promises.
 
 ## Limitations: read this before deploying disarm
 

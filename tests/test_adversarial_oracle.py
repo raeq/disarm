@@ -44,7 +44,8 @@ from hypothesis import strategies as st
 
 import disarm
 
-# Dev-tier property suite: excluded from CI's fast lane, run with `pytest -m hypothesis`.
+# Hypothesis tier: out of the default run; nightly at full budget and on every PR
+# under the `pr` profile. Run it with `pytest -m hypothesis`.
 #
 # The deprecation filter is the second half of the mark (#658). This module runs
 # every transform over every generated input, and three of them —

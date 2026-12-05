@@ -136,6 +136,45 @@ settings.register_profile(
     suppress_health_check=[HealthCheck.too_slow],
 )
 
+#: The example budget of the Hypothesis run on every pull request (`ci.yml`, `test` job).
+#: The whole tier, a few examples per property, inside a minute of a CI runner's time.
+PR_MAX_EXAMPLES = 50
+
+#: What a pull request runs under: derandomized, so every push replays the same examples
+#: and a failure reproduces from the command alone, with the budget above. The nightly
+#: is the search; this is the smoke test. `tests/test_hypothesis_pr_smoke.py` holds the
+#: profile, the cap below and the workflow step together.
+settings.register_profile(
+    "pr",
+    derandomize=True,
+    deadline=None,
+    database=None,
+    print_blob=True,
+    max_examples=PR_MAX_EXAMPLES,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Hold every Hypothesis test to `PR_MAX_EXAMPLES` under the `pr` profile.
+
+    A profile sets defaults, and most tests pin `max_examples` in their own `@settings`,
+    which wins over any default. `@given` reads its settings from the wrapped test's
+    `_hypothesis_internal_use_settings` when the test is called, so lowering that here
+    lowers the budget the test runs with. Under any other profile nothing changes.
+    """
+    if config.getoption("hypothesis_profile", None) != "pr":
+        return
+    for item in items:
+        test = getattr(item, "obj", None)
+        test = getattr(test, "__func__", test)
+        pinned = getattr(test, "_hypothesis_internal_use_settings", None)
+        if isinstance(pinned, settings) and pinned.max_examples > PR_MAX_EXAMPLES:
+            test._hypothesis_internal_use_settings = settings(  # type: ignore[union-attr]
+                pinned, max_examples=PR_MAX_EXAMPLES
+            )
+
+
 # ---------------------------------------------------------------------------
 # Hypothesis strategies
 # ---------------------------------------------------------------------------

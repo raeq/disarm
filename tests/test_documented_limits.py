@@ -242,10 +242,16 @@ def test_a_partly_folded_word_is_what_the_seam_check_sees() -> None:
 
 def _changelog_section(version: str) -> str:
     """One release's section, flat. The 0.18.0 sentence below is in two of them, so a check of
-    the whole file passes with no edit to the note (#1139)."""
-    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    start = text.index(f"\n## [{version}]")
-    return " ".join(text[start : text.index("\n## [", start + 1)].split())
+    the whole file passes with no edit to the note (#1139). An older series has moved, verbatim,
+    to its page under `docs/changelog/`."""
+    series = ".".join(version.split(".")[:2])
+    for path in (ROOT / "CHANGELOG.md", ROOT / "docs" / "changelog" / f"{series}.md"):
+        text = path.read_text(encoding="utf-8")
+        start = text.find(f"\n## [{version}]")
+        if start != -1:
+            end = text.find("\n## [", start + 1)
+            return " ".join(text[start : end if end != -1 else len(text)].split())
+    raise AssertionError(f"no `## [{version}]` section in CHANGELOG.md or its archive")
 
 
 PROFILES_MOVED_IN_0_18_0 = (

@@ -3,9 +3,11 @@ version: 2
 # Policy (see DEPENDENCY_UPGRADES.md for the full methodology):
 #
 #  * Soak window via `cooldown` — a release is not even proposed until it has aged
-#    (patch 2d / minor 7d / major 14d; a flat 7d for GitHub Actions, which Dependabot
+#    (patch and minor 7d / major 14d; a flat 7d for GitHub Actions, which Dependabot
 #    allows no per-semver window), so upstream point-fixes land and others surface
-#    regressions first. We are never the beta tester.
+#    regressions first. We are never the beta tester. Patch was 2d until #1276:
+#    zizmor 1.33's `dependabot-cooldown` audit fails any window under 7d, and the
+#    workflow lint in ci.yml runs it on this file.
 #  * Grouping — each group is restricted to `minor` + `patch`, so routine low-risk bumps
 #    arrive batched (low noise) while every *major* is left ungrouped and opens its own
 #    PR. Majors carry breaking changes that need a deliberate migration and must not be
@@ -58,7 +60,7 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 2
+      semver-patch-days: 7
     # No `ignore` for phf: the hold on 0.14 (edition 2024, rust-version 1.85) was set
     # while the MSRV was 1.81 (#509), and the MSRV is 1.88 since #718. The migration
     # was done by hand and pinned by `src/phf_integrity.rs`, which fails if a phf
@@ -91,7 +93,7 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 2
+      semver-patch-days: 7
     groups:
       uv:
         patterns: ["*"]
@@ -108,7 +110,7 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 2
+      semver-patch-days: 7
     groups:
       npm:
         patterns: ["*"]
@@ -125,7 +127,7 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 2
+      semver-patch-days: 7
     groups:
       bundler:
         patterns: ["*"]
@@ -144,7 +146,7 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 2
+      semver-patch-days: 7
     groups:
       gradle:
         patterns: ["*"]

@@ -35,9 +35,13 @@ release is old enough:
 
 | Bump | Cooldown |
 |------|----------|
-| patch | **2 days** |
+| patch | **7 days** |
 | minor | **7 days** |
 | major | **14 days** |
+
+Patch waited 2 days until #1276. zizmor 1.33 fails any Dependabot cooldown under 7 days,
+and the workflow lint runs zizmor on `.github/dependabot.yml`, so patch now waits as long
+as minor. Security advisories do not wait for it: see the manual lane below.
 
 **Keep pace.** Staying current *is the default*. Take each release once it has soaked;
 don't skip versions and don't let updates pile up. The anti-drift rule:

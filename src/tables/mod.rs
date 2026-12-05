@@ -465,7 +465,7 @@ pub fn resolve_lang_map(lang: &str) -> Option<&'static phf::Map<char, &'static s
 /// Look up `ch` in the user-registered table for `lang`, if any.
 ///
 /// When no language has been registered (the common case) this is a single atomic
-/// load ([`registered_lang_map`]). The string is cloned (not leaked), so memory stays
+/// load (`registered_lang_map`). The string is cloned (not leaked), so memory stays
 /// bounded regardless of how many distinct characters are looked up. The engine takes
 /// the table once per text instead of calling this per character.
 #[inline]

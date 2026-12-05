@@ -48,10 +48,10 @@ class Text:
         """Full Unicode case folding (1,557 mappings from CaseFolding.txt)."""
         ...
     def collapse_whitespace(self) -> Text:
-        """Fold whitespace runs to single ASCII spaces (fold-only, #433)."""
+        """Fold whitespace runs to single ASCII spaces (fold-only)."""
         ...
     def strip_control_chars(self) -> Text:
-        """Remove control characters that are not whitespace (#433)."""
+        """Remove control characters that are not whitespace."""
         ...
     def strip_zero_width_chars(self) -> Text:
         """Remove zero-width characters (ZWSP, ZWNJ, ZWJ, word joiner, BOM, ...)."""
@@ -84,7 +84,7 @@ class Text:
         """Apply the canonicalize pipeline (see `disarm.PRESETS["canonicalize"]`)."""
         ...
     def security_clean(self) -> Text:
-        """Deprecated alias for :meth:`canonicalize` (#430); removed in 1.0."""
+        """Deprecated alias for :meth:`canonicalize`; removed in 1.0."""
         ...
     def ml_normalize(
         self,
@@ -99,13 +99,13 @@ class Text:
         """Strip bidi/format and invisibles from rendered content."""
         ...
     def display_clean(self) -> Text:
-        """Deprecated alias for :meth:`strip_format` (#430); removed in 1.0."""
+        """Deprecated alias for :meth:`strip_format`; removed in 1.0."""
         ...
     def canonicalize_strict(self) -> Text:
         """Apply the strict canonicalization pipeline (Unicode hygiene + zalgo, no transliteration)."""
         ...
     def normalize_user_input(self) -> Text:
-        """Deprecated alias for :meth:`canonicalize_strict` (#430); removed in 1.0."""
+        """Deprecated alias for :meth:`canonicalize_strict`; removed in 1.0."""
         ...
     def strip_obfuscation(self) -> Text:
         """Apply the maximum-strength deobfuscation pipeline (marks, homoglyphs, emoji; preserves case)."""

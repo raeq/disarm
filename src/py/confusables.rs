@@ -92,9 +92,9 @@ pub fn _find_unmapped_confusables(
     )
 }
 
-/// One decoded smuggled run (#701).
+/// One decoded smuggled run.
 ///
-/// A return-only result object, the shape [`crate::py::collisions::KeyCollision`] uses.
+/// A return-only result object, the shape `KeyCollision` uses.
 #[pyclass]
 #[pyo3(name = "SmuggledPayload")]
 #[derive(Clone)]
@@ -102,7 +102,7 @@ pub struct SmuggledPayload {
     /// `"tag_ascii"`, `"variation_bytes"`, `"zero_width_binary"`, `"percent_escape"` or
     /// `"sneaky_bits"`.
     ///
-    /// The fourth is reported here and deliberately not by `inspect_anomalies` (#727): a
+    /// The fourth is reported here and deliberately not by `inspect_anomalies`: a
     /// percent run spelling readable text is ordinary in any URL.
     #[pyo3(get)]
     pub scheme: String,
@@ -115,10 +115,12 @@ pub struct SmuggledPayload {
     /// **Byte** offset one past the last carrier character.
     #[pyo3(get)]
     pub end: usize,
+    /// The span's length in characters.
+    ///
     /// Characters the run consumed — **not** bytes decoded, which differ per scheme, and
     /// not strictly carriers either: the zero-width scheme counts its `ZWJ`/`WJ`/`BOM`
     /// separators and the tag scheme counts a trailing `CANCEL TAG`, neither of which
-    /// carries a byte. It is the span's length in characters.
+    /// carries a byte.
     #[pyo3(get)]
     pub units: usize,
     /// The decoded bytes.

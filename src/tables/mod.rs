@@ -722,6 +722,7 @@ pub fn apply_replacements(text: &str, max_len: usize) -> Result<Cow<'_, str>, cr
 }
 
 /// [`apply_replacements`] with the crate's internal error, for the engine.
+#[inline]
 pub(crate) fn apply_registered_replacements(
     text: &str,
     max_len: usize,
@@ -729,10 +730,21 @@ pub(crate) fn apply_registered_replacements(
     // Fast path: no replacements registered (single Acquire atomic load, pairing with
     // the Release stores in the mutators). It neither reads nor first builds the lock.
     // A writer sets the flag before its swap and clears it only after a completed
-    // one, so a lock a panic poisoned is never skipped here.
+    // one, so a lock a panic poisoned is never skipped here. Inlined into the caller,
+    // with the locked path out of line.
     if !HAS_REPLACEMENTS.load(Ordering::Acquire) {
         return Ok(Cow::Borrowed(text));
     }
+    apply_registered_replacements_locked(text, max_len)
+}
+
+/// The locked path of [`apply_registered_replacements`], for a process that has
+/// registered replacements.
+#[inline(never)]
+fn apply_registered_replacements_locked(
+    text: &str,
+    max_len: usize,
+) -> Result<Cow<'_, str>, crate::ErrorRepr> {
     // #242 item 1: O(n) longest-match via the prebuilt automaton instead of the
     // former per-position length scan. The automaton is built with the table.
     let guard = crate::lock::read(&REPLACEMENTS, REPLACEMENTS_NAME)?;

@@ -15,6 +15,7 @@ use crate::limits::{MAX_CAPACITY_HINT, MAX_REPLACEMENT_OUTPUT_BYTES};
 ///
 /// Single source for the cap shared by every transliterate entrypoint (#251). On the
 /// PyO3 paths the call-site `?` converts the `ErrorRepr` to a `PyErr` (#181).
+#[inline]
 pub(crate) fn apply_replacements_bounded(text: &str) -> Result<Cow<'_, str>, crate::ErrorRepr> {
     tables::apply_registered_replacements(text, MAX_REPLACEMENT_OUTPUT_BYTES)
 }

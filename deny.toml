@@ -2,8 +2,8 @@
 #
 # Runs in CI as part of the "Rust checks passed" merge gate. Complements the
 # dedicated `cargo audit` job (RustSec advisories) by also policing licenses,
-# crate bans, and dependency sources. Cargo.lock is generated in CI (it is
-# gitignored for this library), so this checks the latest compatible graph.
+# crate bans, and dependency sources. It reads the committed Cargo.lock
+# (`--locked` in ci.yml), the graph a release builds.
 
 [graph]
 # Check the dependency graph with all features enabled so the extension-module

@@ -1,15 +1,13 @@
 //! #642: the documented normalization UCD version cannot drift away from the
 //! crate that actually implements it.
 //!
-//! `Cargo.toml` declares `unicode-normalization = "0.1.26"`, a floating requirement,
-//! so a `cargo update` can move the bundled Unicode data with no disarm code
-//! change at all. Three places state that version in prose — `docs/provenance.md`,
-//! the `api::normalize` rustdoc, and the Python `normalize` docstring — and every
-//! one of them would keep claiming the old number.
+//! `Cargo.toml` pins `unicode-normalization` exactly, so its Unicode data moves only
+//! when a pull request moves the pin. Three places state that version in prose —
+//! `docs/provenance.md`, the `api::normalize` rustdoc, and the Python `normalize`
+//! docstring — and every one of them would keep claiming the old number.
 //!
 //! The crate exports the answer as a `pub const`, so the claim can simply be
-//! checked. A `cargo update` that moves the data now fails here rather than
-//! shipping three stale sentences.
+//! checked. A bump that moves the data fails here until the three sentences follow.
 
 use unicode_normalization::UNICODE_VERSION;
 

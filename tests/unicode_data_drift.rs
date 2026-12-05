@@ -1,8 +1,9 @@
 //! #717: the other two floating dependencies that carry Unicode data into a verdict.
 //!
-//! `tests/normalization_ucd_drift.rs` exists because `unicode-normalization = "0.1"` is a
-//! floating requirement, so a `cargo update` can move Unicode data with no disarm code
-//! change. Two more dependencies have that property and had no gate:
+//! `tests/normalization_ucd_drift.rs` exists because `unicode-normalization = "0.1"` was a
+//! floating requirement (it is pinned exactly now), so a `cargo update` could move Unicode
+//! data with no disarm code change. Two more dependencies have that property and had no
+//! gate:
 //!
 //! | dependency | declared | carries |
 //! |---|---|---|

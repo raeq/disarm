@@ -275,6 +275,31 @@ def test_what_a_language_leaves_alone() -> None:
     assert disarm.sort_key(chr(0x660) + FE0F + KEYCAP, lang="ru") == "0"
 
 
+def test_the_language_sweep_reads_the_scalars_once_per_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1285 review: the scan of every scalar and its default romanization are the same for
+    every language. Recomputed per language, `--check` repeated them 83 times; a worker now
+    computes them once for all the languages it sweeps."""
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import gen_keycap_later_steps as gen
+
+    calls = []
+
+    def seen() -> list[tuple[str, str]]:
+        calls.append(1)
+        return [(chr(0x30FC), chr(0x30FC)), (chr(0x44A), chr(0x44A))]
+
+    monkeypatch.setattr(gen, "_seen", seen)
+    gen._language_base.cache_clear()
+    try:
+        for lang in ("ja", "ru", "bg"):
+            assert gen.lang_failures(lang) == {name: [] for name in gen.LANG_CHECKS}
+    finally:
+        gen._language_base.cache_clear()
+    assert len(calls) == 1
+
+
 @pytest.mark.formal
 def test_every_language_keeps_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     """The language sweep the generator's `--check` runs in CI: every scalar each language in

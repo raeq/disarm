@@ -54,7 +54,9 @@ Run: ``python scripts/gen_keycap_later_steps.py`` (writes the TSV in place).
 from __future__ import annotations
 
 import argparse
+import functools
 import sys
+from collections.abc import Callable
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -132,7 +134,7 @@ LANG_CHECKS = ("fold", "over", "remove", "keep")
 SEP = "\n"
 
 
-def _batched(f, items: list[str], size: int = 2048) -> list[str]:
+def _batched(f: Callable[[str], str], items: list[str], size: int = 2048) -> list[str]:
     """`f` on each item, called once per batch joined by a newline. A newline is ASCII, which
     every step here keeps and no romanization crosses, so each item is its own run. A batch
     whose output does not split back into as many items is redone one item at a time."""
@@ -155,13 +157,24 @@ def _seen() -> list[tuple[str, str]]:
     return list(zip(kept, _batched(disarm.fold_case, kept), strict=True))
 
 
-def lang_failures(lang: str) -> dict[str, list[int]]:
-    """The `LANG_CHECKS` that fail under `lang`, by code point."""
+@functools.cache
+def _language_base() -> tuple[list[tuple[str, str]], list[str], list[str]]:
+    """[`_seen`], its folds and their romanization with no language. The same for every
+    language, so a worker of [`lang_report`]'s pool computes them once for all the languages
+    it sweeps rather than once per language."""
     import disarm
 
     seen = _seen()
     folded = [f for _, f in seen]
     default = _batched(lambda t: disarm.transliterate(t, errors="preserve"), folded)
+    return seen, folded, default
+
+
+def lang_failures(lang: str) -> dict[str, list[int]]:
+    """The `LANG_CHECKS` that fail under `lang`, by code point."""
+    import disarm
+
+    seen, folded, default = _language_base()
     moved = _batched(lambda t: disarm.transliterate(t, lang=lang, errors="preserve"), folded)
     out: dict[str, set[int]] = {name: set() for name in LANG_CHECKS}
 
@@ -225,7 +238,10 @@ def main() -> int:
     text = render(rows)
     if args.check:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-        strip = lambda s: [line for line in s.splitlines() if not line.startswith("#")]  # noqa: E731
+
+        def strip(s: str) -> list[str]:
+            return [line for line in s.splitlines() if not line.startswith("#")]
+
         if strip(current) != strip(text):
             print(f"{OUT} is out of date: regenerate it", file=sys.stderr)
             return 1

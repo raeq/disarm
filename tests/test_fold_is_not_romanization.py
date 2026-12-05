@@ -166,7 +166,9 @@ def test_normalize_confusables_states_the_fold_toward_semantics() -> None:
     """#907 ask 1. The one configurable surface carried no warning at all before."""
     doc = disarm.normalize_confusables.__doc__ or ""
     assert "does not protect" in doc
-    assert "#900" in doc, "the allowed_scripts alternative must stay linked"
+    assert "`find_confusables` takes it as ``allowed_scripts``" in doc, (
+        "the allowed_scripts alternative must stay named"
+    )
 
 
 def test_canonicalize_strict_does_not_claim_to_preserve_the_script() -> None:

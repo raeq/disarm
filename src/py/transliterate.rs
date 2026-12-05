@@ -128,7 +128,7 @@ pub fn _set_transliterate_fallback(f: Bound<'_, PyAny>) -> PyResult<()> {
     Ok(())
 }
 
-/// Single-crossing public `transliterate()` entry point (#277 Phase B).
+/// Transliterate Unicode text to ASCII.
 ///
 /// Bound directly to `disarm.transliterate` at runtime: the common shape —
 /// an exact `str` with no reverse/context dispatch — runs entirely in Rust
@@ -138,8 +138,7 @@ pub fn _set_transliterate_fallback(f: Bound<'_, PyAny>) -> PyResult<()> {
 /// `context=True`, wrong types) delegate to the registered Python dispatcher,
 /// which implements them exactly as before.
 ///
-/// Unicode → ASCII transliteration. See the package documentation for the
-/// full argument reference; semantics are identical to the Python dispatcher
+/// See the package documentation for the full argument reference; semantics are identical to the Python dispatcher
 /// (`disarm._api._transliterate_dispatch`), which type checkers see as the
 /// signature source of truth.
 #[pyfunction]

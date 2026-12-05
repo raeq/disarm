@@ -65,7 +65,7 @@ class EmojiProvider(Protocol):
                       e.g. [0x1F468, 0x200D, 0x1F469] for a ZWJ sequence.
                       At most **9 codepoints** are ever offered — the longest
                       built-in CLDR sequence; sequences longer than 9 codepoints
-                      cannot be matched by a custom provider (#199). See
+                      cannot be matched by a custom provider. See
                       `set_emoji_provider`.
 
         Returns:
@@ -76,10 +76,10 @@ class EmojiProvider(Protocol):
             next — it does **not** fall through to `demojize`'s *errors* mode. A
             provider can therefore add names and override them, but cannot withhold
             one: returning ``None`` for a known emoji still yields the CLDR name. To
-            remove emoji instead of naming them, use `replace_emoji` (#990).
+            remove emoji instead of naming them, use `replace_emoji`.
 
         Warning:
-            **A match consumes the window it was shown** (#972). Returning a string —
+            **A match consumes the window it was shown**. Returning a string —
             including ``""`` — tells the scanner that every code point in *sequence* was
             the emoji, and all of them are replaced by that string. A provider that
             answers for a window it did not match therefore deletes the characters

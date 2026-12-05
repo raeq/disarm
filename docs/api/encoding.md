@@ -87,4 +87,4 @@ and each lone surrogate code unit becomes exactly one `U+FFFD`. No call raises, 
 result equals the call on the scrubbed string. This is a **silently lossy** neutralization
 (the `U+FFFD` is terminal — the original code unit is not recovered). The full contract,
 uniform across the Python, Node, and Ruby bindings, is in the
-[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary-469).
+[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary).

@@ -10,7 +10,7 @@ abstract: >-
   Unicode canonicalization and TR39 visual confusable analysis: building blocks
   for text-security pipelines (homoglyph, bidi, zalgo, and invisible-character
   handling) plus standards-based phonetic transliteration to roman script. Implemented
-  in Rust with Python, Ruby, and Node.js bindings.
+  in Rust, with bindings for Python, Node.js, Ruby, Java and Kotlin, and a C ABI.
 authors:
   - family-names: "Quinn"
     given-names: "Richard"

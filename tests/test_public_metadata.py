@@ -12,6 +12,7 @@ exported ``escape_html`` and ``percent_encode``; a module doc called the shipped
 from __future__ import annotations
 
 import ast
+import itertools
 import pathlib
 import re
 import tomllib
@@ -107,3 +108,138 @@ def test_the_readme_names_the_encoders_it_ships() -> None:
         assert "It performs no escaping" not in bullet, path
         missing = [name for name in ENCODERS if f"`{name}`" not in bullet]
         assert not missing, f"{path} does not name {missing}"
+
+
+# ── How the project presents itself ────────────────────────────────────────────────
+
+#: The heading of the table in SECURITY.md that lists the runtime dependencies.
+DEPENDENCY_TABLE = "| Crate | Used for |"
+
+#: What each directory under ``bindings/`` is called in prose. A new binding directory
+#: fails ``test_citation_names_every_binding`` until it has a name here.
+BINDING_NAMES = {"cabi": "C ABI", "java": "Java", "node": "Node.js", "ruby": "Ruby"}
+
+#: Phrases that describe a team. disarm has one maintainer.
+TEAM_PHRASES = re.compile(r"small\s+team|many\s+of\s+us|maintainers\s+configure")
+
+#: An issue or pull request number, but not a standard's name such as ``UTS#39``.
+ISSUE_NUMBER = re.compile(r"(?<![A-Za-z])#\d+")
+
+
+def _runtime_dependencies() -> set[str]:
+    deps = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["dependencies"]
+    return {
+        name for name, spec in deps.items() if not (isinstance(spec, dict) and spec.get("optional"))
+    }
+
+
+def _dependency_table(text: str) -> set[str]:
+    lines = text[text.index(DEPENDENCY_TABLE) :].splitlines()[2:]
+    rows = []
+    for line in lines:
+        if not line.startswith("|"):
+            break
+        rows.append(line.split("|")[1].strip().strip("`"))
+    return set(rows)
+
+
+def _published_prose() -> list[pathlib.Path]:
+    """The Markdown a reader meets as the project's own voice: the root files and the
+    docs site, without the changelog, which is history."""
+    pages = [ROOT / name for name in ("README.md", "SECURITY.md", "CONTRIBUTING.md")]
+    pages += [ROOT / "THREAT_MODEL.md", ROOT / "RELEASING.md", ROOT / "AGENTS.md"]
+    for path in sorted((ROOT / "docs").rglob("*.md")):
+        rel = path.relative_to(ROOT / "docs")
+        if rel.parts[0] == "changelog" or path.is_symlink():
+            continue
+        pages.append(path)
+    return pages
+
+
+def test_security_md_lists_every_runtime_dependency() -> None:
+    expected = _runtime_dependencies()
+    assert len(expected) >= 9, f"Cargo.toml [dependencies] parsed to {sorted(expected)}"
+    listed = _dependency_table((ROOT / "SECURITY.md").read_text(encoding="utf-8"))
+    # Both halves: every runtime dependency is named, and nothing else is.
+    assert listed == expected, (
+        f"SECURITY.md misses {sorted(expected - listed)} and names {sorted(listed - expected)}"
+    )
+
+
+def test_no_page_describes_a_team() -> None:
+    hits = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in _published_prose()
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if TEAM_PHRASES.search(line)
+    ]
+    # A phrase can wrap across a line break, so check each page joined as well.
+    hits += [
+        str(path.relative_to(ROOT))
+        for path in _published_prose()
+        if TEAM_PHRASES.search(" ".join(path.read_text(encoding="utf-8").split()))
+    ]
+    assert not hits, f"disarm has one maintainer, but these pages say otherwise: {hits}"
+
+
+def test_no_page_says_disarm_has_no_runtime_dependencies() -> None:
+    pattern = re.compile(r"no\s+runtime\s+dependencies")
+    hits = [
+        str(path.relative_to(ROOT))
+        for path in _published_prose()
+        if pattern.search(path.read_text(encoding="utf-8"))
+    ]
+    assert not hits, f"Cargo.toml has {len(_runtime_dependencies())}, but: {hits}"
+
+
+def test_citation_names_every_binding() -> None:
+    dirs = {p.name for p in (ROOT / "bindings").iterdir() if p.is_dir()}
+    assert dirs == set(BINDING_NAMES), f"bindings/ holds {sorted(dirs)}; name each one"
+    abstract = " ".join(_citation_abstract().split())
+    missing = [name for name in [*BINDING_NAMES.values(), "Python"] if name not in abstract]
+    assert not missing, f"CITATION.cff's abstract does not name {missing}: {abstract!r}"
+
+
+def _citation_abstract() -> str:
+    """The folded ``abstract: >-`` block: its indented lines, up to the next key."""
+    text = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    block = text[text.index("abstract:") :].splitlines()[1:]
+    return "\n".join(itertools.takewhile(lambda line: line.startswith("  "), block))
+
+
+def test_no_doc_calls_a_shipped_binding_future() -> None:
+    pattern = re.compile(
+        r"more language bindings will be added|Python is the first binding|as bindings land",
+        re.IGNORECASE,
+    )
+    hits = [
+        name
+        for name in ("AGENTS.md", "RELEASING.md")
+        if pattern.search(" ".join((ROOT / name).read_text(encoding="utf-8").split()))
+    ]
+    assert not hits, f"these describe a binding that already ships as future: {hits}"
+
+
+def test_threat_model_carries_no_issue_numbers() -> None:
+    text = (ROOT / "THREAT_MODEL.md").read_text(encoding="utf-8")
+    hits = [
+        f"THREAT_MODEL.md:{n}: {m.group()}"
+        for n, line in enumerate(text.splitlines(), 1)
+        for m in ISSUE_NUMBER.finditer(line)
+    ]
+    assert not hits, f"the threat model states each fact in words, not by number: {hits}"
+
+
+def test_the_readme_shows_ci_status() -> None:
+    badge = "https://github.com/raeq/disarm/actions/workflows/ci.yml/badge.svg?branch=main"
+    for path in SINK_DOCS:
+        head = (ROOT / path).read_text(encoding="utf-8").split("\n## ", 1)[0]
+        assert badge in head, f"{path} shows no CI status badge above its first section"
+
+
+def test_the_code_of_conduct_is_the_covenant_and_contributing_links_it() -> None:
+    conduct = (ROOT / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")
+    assert "Contributor Covenant" in conduct and "version 2.1" in conduct
+    assert "[INSERT CONTACT METHOD]" not in conduct, "the enforcement contact is unset"
+    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "CODE_OF_CONDUCT.md" in contributing, "CONTRIBUTING.md does not link the code"

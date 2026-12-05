@@ -27,10 +27,10 @@ release. For what a version number means and how releases are cut, see
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
 Report privately via GitHub
-[Security Advisories](https://github.com/raeq/disarm/security/advisories/new). We aim to
-acknowledge within **5 business days** and to publish a fix within **30 days** for
-confirmed issues. disarm is maintained by a small team — if a deadline is at risk we
-will say so on the advisory thread rather than go silent.
+[Security Advisories](https://github.com/raeq/disarm/security/advisories/new). disarm has
+one maintainer, who aims to acknowledge a report within **5 business days** and to publish
+a fix for a confirmed issue within **30 days**. One person's absence can delay either, so
+when a deadline is at risk the advisory thread says so rather than going quiet.
 
 Please include:
 - A description of the issue
@@ -39,8 +39,8 @@ Please include:
 
 ### What makes a report actionable
 
-disarm is maintained by a small team, so a report we can **reproduce in minutes** is
-the difference between a same-week fix and a thread that goes nowhere. A strong report
+disarm has one maintainer, so a report that can be **reproduced in minutes** is the
+difference between a same-week fix and a thread that goes nowhere. A strong report
 has a runnable reproduction (the exact input, the actual output, and the expected
 output) and points at the **specific** documented invariant or mechanism in the
 [Threat Model](THREAT_MODEL.md) that it violates.
@@ -76,8 +76,8 @@ coverage/enhancement requests**. Expanding the bundled data is how this layer im
 ## Mechanisms (what is security-relevant)
 
 disarm is a pure, in-process text-transformation library: no network access, no
-filesystem writes, no code execution, no runtime dependencies. Security-relevant
-mechanisms — described as mechanisms, not guarantees:
+filesystem writes, no code execution. Security-relevant mechanisms — described as
+mechanisms, not guarantees:
 
 - **TR39 confusable mapping** — `normalize_confusables` / `is_confusable` map characters in
   the bundled Unicode TR39 table to a target script (coverage = that table).
@@ -90,8 +90,28 @@ mechanisms — described as mechanisms, not guarantees:
 - **Encoding detection** — `chardetng` / `encoding_rs` (Mozilla); no arbitrary code paths.
 - **`disarm check`** — the command line reads one text from stdin and reports its anomalies.
   It starts no subprocess and reads no file but a `--baseline` the caller names; choosing
-  which files to check is the caller's (#1253). `disarm scan`, which it replaced, ran `git`
+  which files to check is the caller's. `disarm scan`, which it replaced, ran `git`
   inside the tree it was given, and 0.16.0 to 0.19.0 are affected: see `THREAT_MODEL.md`.
+
+## Runtime dependencies
+
+The core links nine crates from crates.io at run time. Each is held to the policy under
+*Supply-chain assurance* below.
+
+| Crate | Used for |
+|---|---|
+| `aho-corasick` | multi-pattern matching for registered replacements and the contraction step |
+| `bitflags` | the step set of a text pipeline |
+| `chardetng` | guessing the charset of a byte buffer (`detect_encoding`) |
+| `encoding_rs` | decoding bytes in a named charset (`decode_to_utf8`) |
+| `idna` | UTS#46 and Punycode decoding for `is_suspicious_hostname` |
+| `phf` | the perfect-hash lookup tables that `build.rs` generates from the bundled data |
+| `thiserror` | the error type |
+| `unicode-normalization` | NFC, NFD, NFKC and NFKD |
+| `unicode-segmentation` | grapheme cluster and word boundaries |
+
+Two more are optional and off by default: `pyo3`, which only the Python extension
+(`extension-module`) builds, and `log`, behind the `log` feature.
 
 ## Supply-chain assurance
 
@@ -121,4 +141,4 @@ What is attested for consumers of the published artifacts, and how to verify it:
 
 - **The pipeline that produces these artifacts.** Which job can publish to which
   registry, what runs beside each credential, and the registry and repository settings
-  the maintainers configure are in `docs/security/supply-chain.md`.
+  the maintainer configures are in `docs/security/supply-chain.md`.

@@ -246,7 +246,7 @@ python3 scripts/difftest.py                       # needs an importable `disarm`
 | invisibles | `strip_tags`, `strip_format`, `canonicalize` | every word of length <= 6 over 8 tokens (299,593) + 300,000 random words mixing valid, broken and smuggling flag sequences | **599,593 / 599,593** each |
 | punctuation | `fold_punctuation` | every token alone (138) + 100,000 random words | **100,138 / 100,138** |
 | utils | `edit_distance` | every pair of words of length <= 5 over `a b` (3,969) + 100,000 random pairs including non-ASCII | **103,969 / 103,969** |
-| utils | `is_suspicious_hostname(w + ".com", contractions=True).canonical` | every non-empty word of length <= 6 over `r n v c l m x` (137,256) | **137,256 / 137,256** |
+| utils | `analyze_hostname(w + ".com", contractions=True).canonical` | every non-empty word of length <= 6 over `r n v c l m x` (137,256) | **137,256 / 137,256** |
 
 **Result: 16,417,680 of 16,417,680 comparisons agree.** The fixed zalgo model agrees with
 the library on every input that has neither a class-0 mark nor a negation overlay

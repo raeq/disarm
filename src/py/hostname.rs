@@ -1,6 +1,6 @@
 //! PyO3 shims for `crate::hostname` (Layer-1) / [`crate::api`] (Layer-2).
 //!
-//! `_is_suspicious_hostname` is infallible (the analysis runs against the fixed
+//! `_analyze_hostname` is infallible (the analysis runs against the fixed
 //! `"latin"` target). [`HostnameAnalysis`] is the `#[pyclass]` result object: it
 //! wraps the Layer-2 [`crate::api::HostnameAnalysis`] data and re-exposes its
 //! fields as Python getters.
@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 ///
 /// Reports factual findings; it claims nothing about absolute safety. A
 /// `suspicious == false` result is not a safety certificate (see
-/// `_is_suspicious_hostname`).
+/// `_analyze_hostname`).
 #[pyclass]
 #[pyo3(name = "HostnameAnalysis")]
 #[derive(Clone)]
@@ -64,12 +64,13 @@ impl From<crate::api::HostnameAnalysis> for HostnameAnalysis {
     }
 }
 
-/// `is_suspicious_hostname(hostname) -> (bool, HostnameAnalysis)`
+/// `analyze_hostname(hostname, *, contractions=False) -> HostnameAnalysis`. The Python
+/// `is_suspicious_hostname` reads its verdict from the `suspicious` field.
 #[pyfunction]
 #[pyo3(signature = (hostname, *, contractions=false))]
-pub fn _is_suspicious_hostname(hostname: &str, contractions: bool) -> (bool, HostnameAnalysis) {
-    // The Python surface keeps its (bool, analysis) tuple shape; the Rust api now
-    // returns the analysis alone, with the verdict on its `suspicious` field.
-    let analysis = crate::api::analyze_hostname_with(hostname, contractions);
-    (analysis.suspicious, analysis.into())
+pub fn _analyze_hostname(hostname: &str, contractions: bool) -> HostnameAnalysis {
+    crate::api::AnalyzeHostname::new()
+        .contractions(contractions)
+        .run(hostname)
+        .into()
 }

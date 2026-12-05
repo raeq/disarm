@@ -130,7 +130,8 @@ for t, kw in [
 
 
 def _screen(h: str) -> tuple:
-    sus, an = disarm.is_suspicious_hostname(h)
+    an = disarm.analyze_hostname(h)
+    sus = an.suspicious
     return sus, an.has_invisible, an.compat_fold, an.canonical, disarm.has_anomalies(h)
 
 

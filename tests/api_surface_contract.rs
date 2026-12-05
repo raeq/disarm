@@ -26,21 +26,39 @@ fn detect_encoding_returns_named_struct() {
 
 #[test]
 fn decode_to_utf8_returns_named_struct() {
-    let d: api::DecodedText = api::decode_to_utf8(b"hello", None, 0.0, false).unwrap();
+    let d: api::DecodedText = api::DecodeToUtf8::new()
+        .min_confidence(0.0)
+        .try_run(b"hello")
+        .unwrap();
     // Field access pins the named-struct shape (`text: String`, `had_errors: bool`).
     assert_eq!(d.text, "hello");
     assert!(!d.had_errors);
 }
 
 #[test]
-fn is_suspicious_hostname_returns_analysis_struct() {
-    // Returns the analysis directly; the verdict is the `suspicious` field (the
-    // former tuple's redundant bool is gone).
-    let a: api::HostnameAnalysis = api::is_suspicious_hostname("p\u{0430}ypal.com");
+fn analyze_hostname_returns_analysis_struct() {
+    // The analysis is a named struct; the verdict is its `suspicious` field.
+    let a: api::HostnameAnalysis = api::analyze_hostname("p\u{0430}ypal.com");
     assert!(a.suspicious);
     assert!(!a.scripts.is_empty());
-    let safe = api::is_suspicious_hostname("example.com");
+    let safe = api::analyze_hostname("example.com");
     assert!(!safe.suspicious);
+}
+
+#[test]
+fn is_suspicious_hostname_is_a_predicate() {
+    // The `is_` prefix promises a `bool`: the verdict, the analysis's own field.
+    for host in [
+        "p\u{0430}ypal.com",
+        "example.com",
+        "arnazon.com",
+        "\u{FF47}oogle.com",
+    ] {
+        let verdict: bool = api::is_suspicious_hostname(host);
+        assert_eq!(verdict, api::analyze_hostname(host).suspicious, "{host}");
+    }
+    assert!(api::is_suspicious_hostname("p\u{0430}ypal.com"));
+    assert!(!api::is_suspicious_hostname("example.com"));
 }
 
 #[test]
@@ -123,7 +141,10 @@ macro_rules! assert_token_enum {
 
 #[test]
 fn all_token_enums_roundtrip_as_str_display_fromstr() {
-    use api::{NormalizationForm, Platform, ReverseLang, Scheme, TargetScript, UrlComponent};
+    use api::{
+        AmbiguousWidth, EmojiStyle, NormalizationForm, OnMalformed, Platform, Preset, ReverseLang,
+        Scheme, TargetScript, UrlComponent,
+    };
     assert_token_enum!(TargetScript, [TargetScript::Latin, TargetScript::Cyrillic]);
     assert_token_enum!(
         Scheme,
@@ -158,5 +179,242 @@ fn all_token_enums_roundtrip_as_str_display_fromstr() {
             ReverseLang::Russian,
             ReverseLang::Ukrainian
         ]
+    );
+    assert_token_enum!(
+        AmbiguousWidth,
+        [AmbiguousWidth::Narrow, AmbiguousWidth::Wide]
+    );
+    assert_token_enum!(EmojiStyle, [EmojiStyle::Cldr, EmojiStyle::None]);
+    assert_token_enum!(OnMalformed, [OnMalformed::Replace, OnMalformed::Fail]);
+    for preset in Preset::ALL {
+        assert_token_enum!(Preset, [*preset]);
+    }
+}
+
+// ── 3. Wide functions get builders (#1300) ───────────────────────────────────
+
+/// Public functions that break the wide-function rule in `docs/RUST_API.md` and are not
+/// yet deprecated. **The list may only shrink.** A function leaves it when it gets its
+/// builder and its `#[deprecated]`; the test fails on an entry that no longer breaks the
+/// rule as well as on an offender that is not listed, so a new wide function cannot land
+/// and a fixed one cannot linger here.
+const WIDE_FUNCTION_ALLOWLIST: &[&str] = &[
+    "find_confusables_with",
+    "find_key_collisions",
+    "nearest_match",
+    "normalize_confusables_with",
+];
+
+/// `&str` parameter names that select a behaviour rather than carry a value. Syntax
+/// cannot tell `preset: &str` from `separator: &str`, so the rule's `&str` half is read
+/// from the names a mode has been given.
+fn is_mode_name(name: &str) -> bool {
+    matches!(
+        name,
+        "preset" | "mode" | "style" | "policy" | "scheme" | "form" | "kind"
+    ) || name.ends_with("_style")
+        || name.ends_with("_mode")
+        || name.ends_with("_policy")
+}
+
+/// Split `src` at commas that are not nested in `()`, `<>` or `[]`.
+fn split_top_level(src: &str) -> Vec<String> {
+    // `->` would read as a closing angle bracket.
+    let src = src.replace("->", "\u{2192}");
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for c in src.chars() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' | '>' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(std::mem::take(&mut cur));
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    parts.push(cur);
+    parts
+        .into_iter()
+        .map(|p| p.trim().to_owned())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// The reasons a signature breaks the rule, empty when it does not.
+fn wide_reasons(name: &str, params: &[(String, String)], ret: &str) -> Vec<String> {
+    let mut reasons = Vec::new();
+    if name.ends_with("_with") {
+        reasons.push("a `_with` variant".to_owned());
+    }
+    if params.len() > 2 {
+        reasons.push(format!("{} parameters", params.len()));
+    }
+    for (pname, ty) in params {
+        let ty = ty.replace(' ', "");
+        if ty == "bool" {
+            reasons.push(format!("`{pname}: bool` selects a mode"));
+        }
+        let is_str = ty == "&str" || (ty.starts_with("&'") && ty.ends_with("str"));
+        if is_str && is_mode_name(pname) {
+            reasons.push(format!("`{pname}: &str` selects a mode"));
+        }
+    }
+    let ret = ret.replace(' ', "");
+    if name.starts_with("is_") && ret != "bool" && ret != "Result<bool,Error>" {
+        reasons.push(format!("a predicate returning `{ret}`"));
+    }
+    reasons
+}
+
+/// Every top-level `pub fn` in `src/api/*.rs` that is not `#[deprecated]` and breaks the
+/// rule, by name, with where it is and why.
+fn wide_function_offenders() -> std::collections::BTreeMap<String, String> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
+    let mut found = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(dir).expect("read src/api") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let src = std::fs::read_to_string(&path).expect("read api file");
+        let lines: Vec<&str> = src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            // Column 0 only: a method in an `impl` or a trait is indented.
+            let Some(rest) = line.strip_prefix("pub fn ") else {
+                continue;
+            };
+            // The attributes and doc comment above the item, up to the blank line or
+            // closing brace that ends the previous one.
+            let deprecated = lines[..i]
+                .iter()
+                .rev()
+                .take_while(|l| !l.trim().is_empty() && **l != "}")
+                .any(|l| l.contains("#[deprecated"));
+            if deprecated {
+                continue;
+            }
+            // The signature, up to the body's opening brace.
+            let mut sig = (*rest).to_owned();
+            for more in &lines[i + 1..] {
+                if sig.trim_end().ends_with('{') {
+                    break;
+                }
+                sig.push(' ');
+                sig.push_str(more.trim());
+            }
+            // `->` would read as a closing angle bracket.
+            let sig = sig.replace("->", "\u{2192}");
+            let name: String = sig
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let after_name = &sig[name.len()..];
+            // Skip the generic parameter list, if any, to the opening parenthesis.
+            let mut depth = 0i32;
+            let mut open = None;
+            for (j, c) in after_name.char_indices() {
+                match c {
+                    '<' => depth += 1,
+                    '>' => depth -= 1,
+                    '(' if depth == 0 => {
+                        open = Some(j);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            let open = open.expect("a parameter list");
+            let mut depth = 0i32;
+            let mut close = None;
+            for (j, c) in after_name[open..].char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(open + j);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let close = close.expect("a closing parenthesis");
+            let params: Vec<(String, String)> = split_top_level(&after_name[open + 1..close])
+                .into_iter()
+                .map(|p| {
+                    let (n, t) = p.split_once(':').expect("`name: type`");
+                    (n.trim().to_owned(), t.trim().to_owned())
+                })
+                .collect();
+            let tail = &after_name[close + 1..];
+            let ret = tail
+                .split_once('\u{2192}')
+                .map(|(_, r)| {
+                    r.split(" where ")
+                        .next()
+                        .unwrap_or(r)
+                        .trim_end()
+                        .trim_end_matches('{')
+                        .trim()
+                        .to_owned()
+                })
+                .unwrap_or_default();
+            let reasons = wide_reasons(&name, &params, &ret);
+            if !reasons.is_empty() {
+                let file = path.file_name().and_then(|f| f.to_str()).unwrap_or("?");
+                found.insert(
+                    name,
+                    format!("src/api/{file}:{}: {}", i + 1, reasons.join("; ")),
+                );
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn wide_functions_have_builders() {
+    let found = wide_function_offenders();
+    let unlisted: Vec<String> = found
+        .iter()
+        .filter(|(name, _)| !WIDE_FUNCTION_ALLOWLIST.contains(&name.as_str()))
+        .map(|(name, why)| format!("{name} ({why})"))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "a public function breaks the wide-function rule in docs/RUST_API.md; give it a \
+         builder instead of a wider signature:\n{}",
+        unlisted.join("\n")
+    );
+    let stale: Vec<&&str> = WIDE_FUNCTION_ALLOWLIST
+        .iter()
+        .filter(|name| !found.contains_key(**name))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "these no longer break the rule (or are deprecated); remove them from \
+         WIDE_FUNCTION_ALLOWLIST, which may only shrink: {stale:?}"
+    );
+}
+
+/// The scan itself: a rule test that finds nothing proves nothing.
+#[test]
+fn wide_function_scan_reads_each_kind_of_offence() {
+    let p = |n: &str, t: &str| (n.to_owned(), t.to_owned());
+    assert!(!wide_reasons("x_with", &[p("text", "&str")], "String").is_empty());
+    assert!(!wide_reasons("x", &[p("a", "&str"), p("b", "u8"), p("c", "u8")], "u8").is_empty());
+    assert!(!wide_reasons("x", &[p("text", "&str"), p("flag", "bool")], "u8").is_empty());
+    assert!(!wide_reasons("x", &[p("text", "&str"), p("preset", "&str")], "u8").is_empty());
+    assert!(!wide_reasons("is_x", &[p("text", "&str")], "Analysis").is_empty());
+    assert!(wide_reasons("x", &[p("text", "&str"), p("separator", "&str")], "u8").is_empty());
+    assert!(wide_reasons("is_x", &[p("text", "&str")], "Result<bool, Error>").is_empty());
+    assert_eq!(
+        split_top_level("text: &'a str, f: impl Fn(char, u8) -> bool, v: Vec<(u8, u8)>").len(),
+        3
     );
 }

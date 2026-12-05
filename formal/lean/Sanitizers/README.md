@@ -357,9 +357,9 @@ left open included (`now_filename_settles`, `now_filename_idem`). The pipeline i
 nothing is flagged.
 
 ```python
->>> [disarm.is_suspicious_hostname(h)[0] for h in ["e\u00advil.com", "e\u115fvil.com", "e\u034fvil.com", "e\u180bvil.com", "e\U0001bca0vil.com"]]
+>>> [disarm.is_suspicious_hostname(h) for h in ["e\u00advil.com", "e\u115fvil.com", "e\u034fvil.com", "e\u180bvil.com", "e\U0001bca0vil.com"]]
 [False, False, False, False, False]
->>> [disarm.is_suspicious_hostname(h)[1].canonical for h in ["e\u00advil.com", "e\u115fvil.com"]]
+>>> [disarm.analyze_hostname(h).canonical for h in ["e\u00advil.com", "e\u115fvil.com"]]
 ['evil.com', 'evil.com']
 >>> [disarm.has_anomalies(h) for h in ["e\u115fvil.com", "e\u180bvil.com", "e\U0001bca0vil.com"]]
 [True, True, True]

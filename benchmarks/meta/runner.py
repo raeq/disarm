@@ -107,8 +107,9 @@ def provision(
 ) -> Provisioning:
     """Pull every artifact the selection needs, before any suite runs.
 
-    Anything already on disk is left exactly as it is, so an operator who placed
-    a particular revision keeps it. A failed fetch is recorded and the run
+    A copy already on disk is left exactly as it is, so an operator who placed a
+    particular revision keeps it; a path holding no file bytes is not a copy, and
+    is fetched again. A failed fetch is recorded and the run
     continues: the suite then reports SKIPPED, the same answer it gave before
     provisioning existed.
 

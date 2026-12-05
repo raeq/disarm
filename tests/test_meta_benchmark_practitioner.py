@@ -531,6 +531,7 @@ def test_a_tree_that_moved_is_refused_before_anything_runs(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("major", [None, 24])
 def test_an_old_or_absent_node_skips_and_says_why(tmp_path, monkeypatch, major):
+    (tmp_path / "t.js").write_text("export default 1;", encoding="utf-8")
     suite = P4rs3lt0ngv3Transforms()
     suite.locate = lambda: tmp_path
     monkeypatch.setattr(practitioner.shutil, "which", lambda _name: "/usr/bin/node")
@@ -823,10 +824,11 @@ def cache(tmp_path, monkeypatch):
 
 
 def _place(cache: Path, sources) -> None:
+    """One line in each, since a 0-byte file is not a cached copy (#1338)."""
     for source in sources:
         path = cache / source.filename
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("", encoding="utf-8")
+        path.write_text("\n", encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -1197,6 +1199,7 @@ def test_the_selection_bias_is_named_where_a_reader_finds_it():
 
 
 def test_a_tree_that_is_not_the_pinned_one_is_refused(tmp_path):
+    (tmp_path / "unpinned.txt").write_text("another revision", encoding="utf-8")
     suite = GhostcharsLabels()
     suite.locate = lambda: tmp_path
     ready, reason = suite.available()
@@ -1445,6 +1448,7 @@ def test_the_st3gg_suite_skips_when_the_tree_is_absent(monkeypatch):
 
 
 def test_a_st3gg_tree_that_is_not_the_pinned_one_is_refused(tmp_path):
+    (tmp_path / "unpinned.txt").write_text("another revision", encoding="utf-8")
     suite = St3ggTextExamples()
     suite.locate = lambda: tmp_path
     ready, reason = suite.available()

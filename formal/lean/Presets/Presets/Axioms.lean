@@ -1,4 +1,5 @@
 import Presets.Bounded
+import Presets.BoundedNow
 import Presets.Findings
 
 /-!
@@ -29,3 +30,5 @@ list a `..._native.native_decide.ax_...` axiom: they trust the compiler `native_
 #print axioms Presets.Bounded.canonicalize_failures
 #print axioms Presets.Bounded.guard_sound_S4
 #print axioms Presets.Bounded.fixes_idem_S4
+#print axioms Presets.BoundedNow.now_idem_S4
+#print axioms Presets.BoundedNow.now_guard_sound_S4

@@ -173,8 +173,8 @@ def actsOnNonascii (c : Nat) (m : Mask) : Bool :=
   || (m.bidi && isBidiOrFormat c)
   || (m.zeroWidth && isZeroWidth c)
   || (m.invisible && (isTag c || isVS c || isNonchar c || isPUA c || isDIF c || c == 0x34F))
-  || (m.foldCase && (foldT c).isSome)
-  || (m.confusables && (conf_numeric c).isSome)
+  || (m.foldCase && (foldT595 c).isSome)
+  || (m.confusables && (conf595_numeric c).isSome)
   || (m.nfkc && (isConjoiningJamo c || nfkcChanges c))
   || (m.stripAccents && decomposesToMark c)
   || (match m.zalgoCap with

@@ -1,4 +1,5 @@
 import Presets.Tables
+import Presets.Tables595
 import Presets.Unicode
 import Presets.Steps
 import Presets.Pipelines
@@ -6,5 +7,7 @@ import Presets.Surfaces
 import Presets.Words
 import Presets.General
 import Presets.Fixes
+import Presets.Now
 import Presets.Findings
 import Presets.Bounded
+import Presets.BoundedNow

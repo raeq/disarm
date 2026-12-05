@@ -11,15 +11,19 @@ Words are drawn from the model's input alphabet (`inputAlphabet` in Presets/Tabl
 * every word of length <= --small over SMALL, the sub-alphabet that carries the findings;
 * --random words of length <= 12 over the whole alphabet.
 
-Each word goes through every surface the driver names (`Presets/Surfaces.lean`): the seven
-builders under each of the three digit policies, `strip_format`, `ml_normalize` both ways,
-the eight profiles (three of them also under `tr39`), and 17 single steps that have a public
-function of their own. Code points are compared exactly. Exit status 0 only when every
-comparison agrees.
+Each word goes through every surface the driver names (`surfacesNow`, the model of the
+current code in `Presets/Now.lean`): the seven builders under each of the three digit
+policies, `strip_format`, `ml_normalize` both ways, the eight profiles (three of them also
+under `tr39`), and 17 single steps that have a public function of their own. Code points are
+compared exactly. Exit status 0 only when every comparison agrees.
 
-The driver also prints each proposed fix (`Presets/Fixes.lean`, named `fixed:<surface>`).
-Those are not expected to agree: the report counts, per fix, the words whose output it
-moves, and how many of those are words on which the library is not a fixed point today.
+The driver also prints each fix proposed against `595fbda` (`Presets/Fixes.lean`, named
+`fixed:<surface>`). Those are not compared. Against a `595fbda` build the report below
+counted the words each fix moves; against any later build it counts the words on which the
+fix as proposed and the library disagree, and of those, the words whose library output is
+not a fixed point. The model of the code at `595fbda` (`Presets/Surfaces.lean`) is not run:
+`Findings.lean` and `Bounded.lean` are about it, and the README says how far the library has
+moved from it.
 """
 
 from __future__ import annotations
@@ -189,7 +193,8 @@ def main() -> int:
         for text, real, want in v[:5]:
             print(f"    {ascii(text)}  library={ascii(real)}  model={ascii(want)}")
     print(
-        "proposed fixes: words whose output moves (of which the library is not a fixed point today)"
+        "fixes proposed against 595fbda (Presets/Fixes.lean): words where the fix and the library"
+        " disagree (of which the library's output is not a fixed point)"
     )
     for n, (m, nonidem) in moved.items():
         print(f"    {n:<40} {m:>8} ({nonidem})")

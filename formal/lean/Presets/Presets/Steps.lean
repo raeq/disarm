@@ -1,4 +1,5 @@
 import Presets.Unicode
+import Presets.Tables595
 
 /-!
 # The steps
@@ -7,7 +8,9 @@ One function per `Step` arm of `presets::apply_into` (src/presets.rs L311-L517) 
 `PipelineSteps` arm of `Pipeline::apply_step_into` (src/pipeline.rs L480-L640), on the
 model's domain. Each cites the Rust it transcribes.
 
-Per-character maps read the generated tables. The context-sensitive steps (normalization,
+Per-character maps read the library's maps at `595fbda`, frozen in `Tables595.lean`; the
+functions that take a map as an argument (`...With`) are shared with `Now.lean`, which
+passes the current ones. The context-sensitive steps (normalization,
 the deletion resolver, the whitespace fold, the mark cap, the repeated-mark drop, the accent
 strip and the fixed-point loops) are transcribed branch by branch.
 -/
@@ -23,9 +26,9 @@ inductive Pol
 
 /-- The raw single-pass confusable row (`lookup_with_policy`, confusables.rs L129). -/
 def confT : Pol -> Nat -> Option (List Nat)
-  | .numeric => conf_numeric
-  | .tr39 => conf_tr39
-  | .preserve => conf_preserve
+  | .numeric => conf595_numeric
+  | .tr39 => conf595_tr39
+  | .preserve => conf595_preserve
 
 /-! ## Filters -/
 
@@ -110,7 +113,7 @@ def composed (s : Str) : Str := composedLocal (s.length + 1) s
 
 /-! ## Per-character maps -/
 
-def foldCase (s : Str) : Str := s.flatMap (lk foldT)
+def foldCase (s : Str) : Str := s.flatMap (lk foldT595)
 /-- `normalize_confusables_into` (confusables.rs L309): one pass, per code point. -/
 def confPass (p : Pol) (s : Str) : Str := s.flatMap (lk (confT p))
 /-! ## Transliteration (`transliterate_run`, transliterate.rs L640-L830)
@@ -133,30 +136,34 @@ def isAsciiAlnum (c : Nat) : Bool :=
 
 def alnumAny (c : Nat) : Bool := isAsciiAlnum c || isAlnum c
 
-/-- No table entry and no NFKC recovery: `ignore` drops it and `preserve` keeps it. -/
-def unmapped (c : Nat) : Bool := c >= 0x80 && (translitP c).isNone && translitI c == some []
+/-- No table entry and no NFKC recovery: `ignore` drops it and `preserve` keeps it. `tp`
+and `ti` are the `preserve` and `ignore` maps. -/
+def unmappedWith (tp ti : Nat -> Option (List Nat)) (c : Nat) : Bool :=
+  c >= 0x80 && (tp c).isNone && ti c == some []
 
 structure TSt where
   out : Str := []   -- reversed
   prev : TClass := .none
   last : Option Nat := none
 
-def tStep (preserve : Bool) (s : TSt) (ch : Nat) : TSt :=
+def tStepWith (tp ti : Nat -> Option (List Nat)) (preserve : Bool) (s : TSt) (ch : Nat) : TSt :=
   if ch < 0x80 then
     let sp := (s.prev == .hangul && isAsciiAlnum ch && (s.last.map alnumAny).getD false)
     { out := ch :: (if sp then 0x20 :: s.out else s.out), prev := .latin, last := some ch }
-  else if unmapped ch then
+  else if unmappedWith tp ti ch then
     if preserve then { out := ch :: s.out, prev := .other, last := some ch }
     else { s with prev := .other }
   else
-    let m := lk (if preserve then translitP else translitI) ch
+    let m := lk (if preserve then tp else ti) ch
     let cls := if isHangulSyllable ch then TClass.hangul else TClass.other
     let sp := cls == .hangul && s.prev != .none && (s.last.map alnumAny).getD false
     let out := m.reverse ++ (if sp then 0x20 :: s.out else s.out)
     { out := out, prev := cls, last := if m.isEmpty then (if sp then some 0x20 else s.last) else m.getLast? }
 
-def translitWith (preserve : Bool) (s : Str) : Str :=
-  ((composed s).foldl (tStep preserve) {}).out.reverse
+def translitWithT (tp ti : Nat -> Option (List Nat)) (preserve : Bool) (s : Str) : Str :=
+  ((composed s).foldl (tStepWith tp ti preserve) {}).out.reverse
+
+def translitWith (preserve : Bool) (s : Str) : Str := translitWithT translitP595 translitI595 preserve s
 
 def translitPreserve (s : Str) : Str := translitWith true s
 def translitIgnore (s : Str) : Str := translitWith false s
@@ -170,14 +177,15 @@ def prototypeFold (p : Pol) (s : Str) : Str :=
     else c)
 
 /-- `transliterate_preserving_latin_into` (presets.rs L1547): transliterate maximal runs of
-non-Latin, non-Common, non-Inherited characters and keep everything else. `run` is reversed. -/
-def translitPreservingLatinAux : Str -> Str -> Str
-  | run, [] => translitPreserve run.reverse
+non-Latin, non-Common, non-Inherited characters and keep everything else. `run` is reversed,
+and `tr` is the transliteration. -/
+def translitPreservingLatinAux (tr : Str -> Str) : Str -> Str -> Str
+  | run, [] => tr run.reverse
   | run, c :: cs =>
-    if keepsScript c then translitPreserve run.reverse ++ c :: translitPreservingLatinAux [] cs
-    else translitPreservingLatinAux (c :: run) cs
+    if keepsScript c then tr run.reverse ++ c :: translitPreservingLatinAux tr [] cs
+    else translitPreservingLatinAux tr (c :: run) cs
 
-def translitPreservingLatin (s : Str) : Str := translitPreservingLatinAux [] s
+def translitPreservingLatin (s : Str) : Str := translitPreservingLatinAux translitPreserve [] s
 
 /-! ## Whitespace -/
 
@@ -318,34 +326,42 @@ def resolveDeletions (s : Str) : Str :=
 def iters : Nat := 8
 
 /-- The loop of `confusables_nfc_fixed_point_into` (presets.rs L206) and of the pipeline's
-confusables arm (pipeline.rs L553), against the normalizer `norm`. -/
-def confNormLoop (norm : Str -> Str) (p : Pol) : Nat -> Str -> Bool -> Str
+confusables arm (pipeline.rs L553), against the normalizer `norm`, with the confusable pass
+`pass`. -/
+def confNormLoopWith (pass norm : Str -> Str) : Nat -> Str -> Bool -> Str
   | 0, cur, _ => cur
   | n + 1, cur, curIsNorm =>
-    let conf := confPass p cur
+    let conf := pass cur
     if conf == cur && curIsNorm then cur
     else
       let nxt := norm conf
-      if nxt == cur then cur else confNormLoop norm p n nxt true
+      if nxt == cur then cur else confNormLoopWith pass norm n nxt true
+
+def confNormLoop (norm : Str -> Str) (p : Pol) : Nat -> Str -> Bool -> Str :=
+  confNormLoopWith (confPass p) norm
 
 def confNfcFP (p : Pol) (s : Str) : Str := confNormLoop nfc p iters s false
 
 /-- `normalize_confusables_cow` (confusables.rs L203): composes at lookup when the text
-carries a mark. -/
-def confPublicPass (p : Pol) (s : Str) : Str :=
-  if !isAscii s && s.any (fun c => isMark c || (0x1100 <= c && c <= 0x1112)) then confPass p (composed s)
-  else confPass p s
+carries a mark. `pass` is the single-pass fold. -/
+def confPublicPassWith (pass : Str -> Str) (s : Str) : Str :=
+  if !isAscii s && s.any (fun c => isMark c || (0x1100 <= c && c <= 0x1112)) then pass (composed s)
+  else pass s
+
+def confPublicPass (p : Pol) (s : Str) : Str := confPublicPassWith (confPass p) s
 
 /-- `normalize_confusables_fixed_cow` (confusables.rs L281). -/
-def confPublicLoop (p : Pol) : Nat -> Str -> Str
+def confPublicLoopWith (pass : Str -> Str) : Nat -> Str -> Str
   | 0, cur => cur
   | n + 1, cur =>
-    let nxt := confPublicPass p cur
-    if nxt == cur then cur else confPublicLoop p n nxt
+    let nxt := confPublicPassWith pass cur
+    if nxt == cur then cur else confPublicLoopWith pass n nxt
 
-def confPublic (p : Pol) (s : Str) : Str :=
-  let first := confPublicPass p s
-  if first == s then s else confPublicLoop p iters first
+def confPublicWith (pass : Str -> Str) (s : Str) : Str :=
+  let first := confPublicPassWith pass s
+  if first == s then s else confPublicLoopWith pass iters first
+
+def confPublic (p : Pol) (s : Str) : Str := confPublicWith (confPass p) s
 
 /-- `Step::PolicyPreFold` (presets.rs L413): nothing under `numeric`. -/
 def policyPreFold (p : Pol) (s : Str) : Str :=

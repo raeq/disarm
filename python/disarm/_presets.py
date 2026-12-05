@@ -109,7 +109,7 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
     For **cleaning untrusted input before comparison**, this is the entry point.
     It does not make text safe to emit; encode at the sink.
 
-    **It is half of a spoof-resistance answer, not all of it (#882).** This reports what
+    **It is half of a spoof-resistance answer, not all of it.** This reports what
     two strings *collapse to*; `find_confusables` reports what *looks like* something
     else. Measured over ``confusable-bench.v1``, the six key reducers together catch 72
     of 120 malicious identifiers and `find_confusables` catches 66 — but **either one
@@ -118,7 +118,7 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
     cannot see, and the detector takes the composability class (31/31) the reducers
     cannot. A registry needs both questions asked.
 
-    **Two steps introduce ASCII, not one** (#719). The leading NFKC is the obvious
+    **Two steps introduce ASCII, not one**. The leading NFKC is the obvious
     one; the confusable fold is the second and reaches characters NFKC leaves
     alone. ``U+2236 RATIO`` has no decomposition at all and becomes ``:``,
     ``U+2044 FRACTION SLASH`` becomes ``/``, ``U+2216 SET MINUS`` becomes ``\``.
@@ -127,21 +127,21 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
     one — encode at the sink.
 
     `inspect_anomalies` reports it as ``confusable`` **when the word also carries an
-    ASCII letter**, which is #633's gate and what keeps ``Привет`` from firing. A
+    ASCII letter**, the gate that keeps ``Привет`` from firing. A
     delimiter-only string such as ``∶∶∶`` folds to ``:::`` and is not reported.
 
     Pipeline: resolve deletions → [digit-policy pre-fold] → NFKC → strip bidi/format →
-    strip invisible classes (#413) → strip_control → strip_zero_width →
-    collapse_whitespace → drop repeated marks → cap combining marks at 3 (anti-zalgo,
-    #429) → NFC → confusables and NFC to a fixed point → drop repeated marks → cap
+    strip invisible classes → strip_control → strip_zero_width →
+    collapse_whitespace → drop repeated marks → cap combining marks at 3 (anti-zalgo)
+    → NFC → confusables and NFC to a fixed point → drop repeated marks → cap
     combining marks again (the confusable fold is iterated with NFC so TR39 skeletoning is normalization-stable
-    and the preset is idempotent — #416/#434). `PRESETS` lists the steps exactly.
+    and the preset is idempotent). `PRESETS` lists the steps exactly.
 
     Collapses fullwidth bypasses, neutralizes homoglyph spoofing, strips
     dangerous bidi overrides and soft hyphens, then normalizes whitespace
     (collapsing runs, stripping control chars and zero-width injections).
 
-    **Scoped to identifiers, not body text** (#624). The confusable fold runs toward
+    **Scoped to identifiers, not body text**. The confusable fold runs toward
     Latin, so it rewrites non-Latin text that has a Latin lookalike — Arabic alef
     becomes ``l``, Hebrew yod becomes ``'``, and ``Ελληνικά`` comes back as
     ``Eλλnvikά``. It also removes ``U+200C``, which Persian orthography requires.
@@ -149,7 +149,7 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
     usernames, hostnames, filenames and log lines; see `Limitations` (docs/limitations.md)
     before pointing it at a sentence.
 
-    **The fold is not a romanization** (#907). It runs without transliterating first, so a
+    **The fold is not a romanization**. It runs without transliterating first, so a
     Cyrillic word reaches the Latin table as shapes rather than as sounds: ``Москва`` comes
     back ``Mockba``, where ``search_key`` and ``catalog_key`` give the romanization
     ``moskva``. ``Mockba`` is not a spelling of anything. It is what the confusable table
@@ -176,7 +176,7 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644, #733). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         values. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -194,7 +194,7 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
         'Hello World'
 
     Note:
-        **`digit_policy`, and why the default cannot move (#885).** ``"tr39"`` folds digit
+        **`digit_policy`, and why the default cannot move.** ``"tr39"`` folds digit
         variants onto the letters they imitate, and over `confusable-bench.v1` the six key
         builders reach **92 of 120** malicious rows under it against **72** by default.
 
@@ -210,12 +210,10 @@ def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
         ``"tr39"`` when your inputs are Latin identifiers and the extra reach is worth it.
         Do not pass it to text that may carry Arabic, Persian, Indic or Thai numerals.
 
-        ``"preserve"`` (#648) keeps a non-Latin numeral in its own script, and since #896
-        that holds here: the fold on the raw text and the preset's own fold both run under
-        the policy, where the earlier pre-pass left the preset's fold at the default and
-        the setting did nothing (#949).
+        ``"preserve"`` keeps a non-Latin numeral in its own script: the fold on the raw
+        text and the preset's own fold both run under the policy.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **137,955** single
     characters reduce to ``""`` here (487 excluding the Private Use
@@ -312,7 +310,7 @@ def ml_normalize(
         >>> ml_normalize("José Martínez", fold_case=False)
         'Jose Martinez'
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **2,735** single
     characters reduce to ``""`` here (2,735 excluding the Private Use
@@ -350,8 +348,8 @@ def catalog_key(
         lookalike is consumed before the fold can act: Cherokee ``Ꮃ`` *looks*
         like ``W`` and romanizes to ``la``, so ``Ꮃorld`` keys as ``laorld``.
 
-        **Cyrillic and Greek are not the exception this warning used to claim**
-        (#735). They romanize like every other non-Latin script, and a
+        **Cyrillic and Greek are not the exception this warning used to claim.** They
+        romanize like every other non-Latin script, and a
         romanization is a *sound*, not a shape — so a letter that looks like one
         Latin letter routinely keys as a different one::
 
@@ -367,14 +365,14 @@ def catalog_key(
         shape happen to agree, which is a coincidence of those letters rather
         than a property of the pipeline.
 
-        Private-use characters are stripped, with the other invisible classes (#805).
+        Private-use characters are stripped, with the other invisible classes.
         This builds a key; screen adversarial input separately, and use
         ``normalize_confusables`` or ``is_confusable`` if what you need is the *visual*
         question.
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         keys. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -400,14 +398,14 @@ def catalog_key(
         **`digit_policy`** is more than a digit setting on this builder. ``"numeric"`` is
         the default and a genuine no-op. Under ``"tr39"`` or ``"preserve"`` the **whole
         confusable table** runs on the raw text, before the key is built and before
-        transliteration consumes what it reads (#896) — not only its digit rows. So a
+        transliteration consumes what it reads — not only its digit rows. So a
         homoglyph the default romanizes is folded first: a Cyrillic spelling of
         ``paypal`` keys as ``paypal`` rather than ``raural``. ``"tr39"`` also destroys the numeric reading of Arabic, Persian, Indic and Thai
         digits. ``"preserve"`` keeps a numeral through the fold, and this builder's
         transliteration then romanizes it anyway — a key that maps every script to Latin
-        cannot keep one. See `canonicalize` for the measurements and the trade (#885).
+        cannot keep one. See `canonicalize` for the measurements and the trade.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **139,867** single
     characters reduce to ``""`` here (2,399 excluding the Private Use
@@ -415,7 +413,7 @@ def catalog_key(
     on this has all of them, plus "no value", competing for one slot.
 
     ``on_empty`` reserves a sentinel for that case — the fix
-    `sanitize_filename` already made with ``_`` (#485). It applies only when
+    `sanitize_filename` already made with ``_``. It applies only when
     the *input* was non-empty, so absence keeps its own key.
     """
     return _on_empty(
@@ -429,7 +427,7 @@ def strip_format(text: str) -> str:
     """Remove bidi controls and invisible characters from user content before it is displayed,
     keeping its letters, accents and case.
 
-    Pipeline: strip bidi/format → strip invisibles (#413, rendering policy) →
+    Pipeline: strip bidi/format → strip invisibles (rendering policy) →
               strip control → strip zero-width → collapse_whitespace
 
     Lightweight cleanup for user-submitted content destined for rendering.
@@ -501,12 +499,12 @@ def search_key(
         lookalike that romanizes to something else does not. Cherokee ``Ꮃ``
         *looks* like ``W`` and romanizes to ``la``, so ``Ꮃorld`` keys as
         ``laorld`` and never meets ``world``. Private-use characters are stripped,
-        with the other invisible classes (#805). This builds a key; screen adversarial
+        with the other invisible classes. This builds a key; screen adversarial
         input separately with `is_confusable` or `has_anomalies`.
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         keys. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -530,7 +528,7 @@ def search_key(
         **`digit_policy`** is more than a digit setting on this builder. ``"numeric"`` is
         the default and a genuine no-op. Under ``"tr39"`` or ``"preserve"`` the **whole
         confusable table** runs on the raw text, before the key is built and before
-        transliteration consumes what it reads (#896) — not only its digit rows. So a
+        transliteration consumes what it reads — not only its digit rows. So a
         homoglyph the default romanizes is folded first: a Cyrillic spelling of
         ``paypal`` keys as ``paypal`` rather than ``raural``. The fold also rewrites
         ``|``, ``"`` and the backtick, which this builder leaves alone by default. The case
@@ -539,9 +537,9 @@ def search_key(
         ``formal/lean/Presets``); under the default it runs once. ``"tr39"`` also destroys the numeric reading of Arabic, Persian, Indic and Thai
         digits. ``"preserve"`` keeps a numeral through the fold, and this builder's
         transliteration then romanizes it anyway — a key that maps every script to Latin
-        cannot keep one. See `canonicalize` for the measurements and the trade (#885).
+        cannot keep one. See `canonicalize` for the measurements and the trade.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **139,870** single
     characters reduce to ``""`` here (2,402 excluding the Private Use
@@ -549,7 +547,7 @@ def search_key(
     on this has all of them, plus "no value", competing for one slot.
 
     ``on_empty`` reserves a sentinel for that case — the fix
-    `sanitize_filename` already made with ``_`` (#485). It applies only when
+    `sanitize_filename` already made with ``_``. It applies only when
     the *input* was non-empty, so absence keeps its own key.
     """
     return _on_empty(text, _search_key(text, lang=lang, digit_policy=digit_policy), on_empty)
@@ -593,7 +591,7 @@ def skeleton_key(text: str, *, digit_policy: str = "numeric", on_empty: str | No
     case fold, ``I ≡ l`` is ``i ≡ l``, and the same class costs 264 groups of
     ordinary vocabulary — ``boiling``/``bolling``, ``doit``/``dolt``, ``ail``/``all``.
     A factor of 44. No existing key builder runs a confusable fold before folding
-    case, and `catalog_key` cannot be reordered to (#419).
+    case, and `catalog_key` cannot be reordered to.
 
     **Not for display.** The output is a key, and it is more destructive than any
     preset that forwards text — the same split `canonicalize` and
@@ -627,7 +625,7 @@ def skeleton_key(text: str, *, digit_policy: str = "numeric", on_empty: str | No
     for a deduplication key over anything carrying a part number, a version or an
     ISBN it destroys the field.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **137,955** single
     characters reduce to ``""`` here (487 excluding the Private Use
@@ -635,7 +633,7 @@ def skeleton_key(text: str, *, digit_policy: str = "numeric", on_empty: str | No
     on this has all of them, plus "no value", competing for one slot.
 
     ``on_empty`` reserves a sentinel for that case — the fix
-    `sanitize_filename` already made with ``_`` (#485). It applies only when
+    `sanitize_filename` already made with ``_``. It applies only when
     the *input* was non-empty, so absence keeps its own key.
     """
     return _on_empty(text, _skeleton_key(text, digit_policy=digit_policy), on_empty)
@@ -681,11 +679,11 @@ def sort_key(
         `search_key`, any homoglyph collision is a side effect of transliteration:
         Cherokee U+13B3 romanizes to ``la`` rather than folding onto the ``W`` it
         resembles. Private-use characters are stripped, with the other invisible
-        classes (#805). This produces a collation key, not a screen.
+        classes. This produces a collation key, not a screen.
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         keys. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -710,7 +708,7 @@ def sort_key(
         **`digit_policy`** is more than a digit setting on this builder. ``"numeric"`` is
         the default and a genuine no-op. Under ``"tr39"`` or ``"preserve"`` the **whole
         confusable table** runs on the raw text, before the key is built and before
-        transliteration consumes what it reads (#896) — not only its digit rows. So a
+        transliteration consumes what it reads — not only its digit rows. So a
         homoglyph the default romanizes is folded first: a Cyrillic spelling of
         ``paypal`` keys as ``paypal`` rather than ``raural``. The fold also rewrites
         ``|``, ``"`` and the backtick, which this builder leaves alone by default. The case
@@ -719,9 +717,9 @@ def sort_key(
         ``formal/lean/Presets``); under the default it runs once. ``"tr39"`` also destroys the numeric reading of Arabic, Persian, Indic and Thai
         digits. ``"preserve"`` keeps a numeral through the fold, and this builder's
         transliteration then romanizes it anyway — a key that maps every script to Latin
-        cannot keep one. See `canonicalize` for the measurements and the trade (#885).
+        cannot keep one. See `canonicalize` for the measurements and the trade.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **138,404** single
     characters reduce to ``""`` here (936 excluding the Private Use
@@ -729,7 +727,7 @@ def sort_key(
     on this has all of them, plus "no value", competing for one slot.
 
     ``on_empty`` reserves a sentinel for that case — the fix
-    `sanitize_filename` already made with ``_`` (#485). It applies only when
+    `sanitize_filename` already made with ``_``. It applies only when
     the *input* was non-empty, so absence keeps its own key.
     """
     return _on_empty(text, _sort_key(text, lang=lang, digit_policy=digit_policy), on_empty)
@@ -753,7 +751,7 @@ def strip_bidi(text: str) -> str:
     (CVE-2021-42574). It is the wrong answer for a search index, an NLP model or
     content moderation, which want what was displayed. disarm has no surface
     that returns display order; see "Stripping preserves logical order, not
-    display order" in the limitations page (#740).
+    display order" in the limitations page.
 
     Args:
         text: Input string.
@@ -787,7 +785,7 @@ def strip_tags(text: str) -> str:
 
 
 def fold_punctuation(text: str) -> str:
-    """Fold typographic punctuation to its ASCII spelling (#703).
+    """Fold typographic punctuation to its ASCII spelling.
 
     The dash family and the minus sign become ``-``; the curly, low-9 and reversed-9
     quotes and the primes (``U+2032`` to ``U+2037``) become ``'`` / ``"``, a triple prime
@@ -872,7 +870,7 @@ def canonicalize_strict(text: str, *, digit_policy: str = "numeric") -> str:
         auto-escaping, DOMPurify, parameterized queries). Run this *before* that
         encoder, never instead of it. The name predates this clarification.
 
-    **Scoped to identifiers, not body text** (#624). The confusable fold runs toward
+    **Scoped to identifiers, not body text**. The confusable fold runs toward
     Latin, so it rewrites non-Latin text that has a Latin lookalike — Arabic alef
     becomes ``l``, Hebrew yod becomes ``'``, and ``Ελληνικά`` comes back as
     ``Eλλnvikά``. It also removes ``U+200C``, which Persian orthography requires.
@@ -880,7 +878,7 @@ def canonicalize_strict(text: str, *, digit_policy: str = "numeric") -> str:
     usernames, hostnames, filenames and log lines; see `Limitations` (docs/limitations.md)
     before pointing it at a sentence.
 
-    **The fold is not a romanization** (#907). ``Москва`` comes back ``Mockba``, where the
+    **The fold is not a romanization**. ``Москва`` comes back ``Mockba``, where the
     key builders give ``moskva``; the confusable table runs without transliterating first,
     so a non-Latin word reaches it as shapes rather than as sounds. See `canonicalize` for
     why that order is deliberate and what to use instead.
@@ -889,20 +887,20 @@ def canonicalize_strict(text: str, *, digit_policy: str = "numeric") -> str:
     zalgo stacking, homoglyph spoofing, bidi overrides, zero-width injections, and
     control characters. It used to say it "preserves the original script", which the
     paragraph above disproves: the confusable fold rewrites individual letters, and
-    only the *romanization* step is absent (#907).
+    only the *romanization* step is absent.
 
     Pipeline: ``resolve deletions → [digit-policy pre-fold] → NFKC → strip_bidi →
-    strip_zero_width → strip_control → strip invisible classes (#413) → (confusables
+    strip_zero_width → strip_control → strip invisible classes → (confusables
     and NFC, then the cross-script mark strip, to a fixed point) → drop repeated marks
     → strip_zalgo → collapse_whitespace → NFC`` (invisibles are stripped before
     zalgo-capping so they cannot split combining-mark runs, the cap follows the
-    cross-script mark strip for the same reason (#862), and the terminal NFC
+    cross-script mark strip for the same reason, and the terminal NFC
     recomposes any base+mark left adjacent by a stripped invisible — keeping the
-    output idempotent, #416/#413)
+    output idempotent)
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644, #733). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         values. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -924,13 +922,12 @@ def canonicalize_strict(text: str, *, digit_policy: str = "numeric") -> str:
 
     Note:
         **`digit_policy`** folds digit variants before the key is built, and the builder's
-        own confusable fold runs under the same policy (#896). ``"numeric"`` is the default
+        own confusable fold runs under the same policy. ``"numeric"`` is the default
         and a genuine no-op; ``"tr39"`` reaches more spoofs but destroys the numeric reading
         of Arabic, Persian, Indic and Thai digits; ``"preserve"`` keeps a non-Latin numeral
-        in its own script (#949). See `canonicalize` for the measurements and the trade
-        (#885).
+        in its own script. See `canonicalize` for the measurements and the trade.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **137,955** single
     characters reduce to ``""`` here (487 excluding the Private Use
@@ -983,7 +980,7 @@ def strip_obfuscation(text: str, *, digit_policy: str = "numeric") -> str:
     in it. This preset also strips combining marks, which takes Indic vowel signs
     along with Latin accents — ``বাংলা`` becomes ``বল``, which is not a word.
 
-    **Scoped to identifiers, not body text** (#624). The confusable fold runs toward
+    **Scoped to identifiers, not body text**. The confusable fold runs toward
     Latin, so it rewrites non-Latin text that has a Latin lookalike — Arabic alef
     becomes ``l``, Hebrew yod becomes ``'``, and ``Ελληνικά`` comes back as
     ``Eλλnvikά``. It also removes ``U+200C``, which Persian orthography requires.
@@ -991,7 +988,7 @@ def strip_obfuscation(text: str, *, digit_policy: str = "numeric") -> str:
     usernames, hostnames, filenames and log lines; see `Limitations` (docs/limitations.md)
     before pointing it at a sentence.
 
-    **The fold is not a romanization** (#907). ``Москва`` comes back ``Mockba``, where the
+    **The fold is not a romanization**. ``Москва`` comes back ``Mockba``, where the
     key builders give ``moskva``; the confusable table runs without transliterating first,
     so a non-Latin word reaches it as shapes rather than as sounds. See `canonicalize` for
     why that order is deliberate and what to use instead.
@@ -1003,14 +1000,14 @@ def strip_obfuscation(text: str, *, digit_policy: str = "numeric") -> str:
     Pipeline: ``resolve deletions → [digit-policy pre-fold] → NFKC →
     strip_zalgo(max_marks=0) → strip_bidi → strip_zero_width → strip invisibles →
     confusables → strip_accents → strip_control → collapse_whitespace → NFC``. There
-    is no ``demojize`` step (#910): an emoji is left where it stands, because a
+    is no ``demojize`` step: an emoji is left where it stands, because a
     comparison surface must not write attacker-chosen words into the value being
     compared. The terminal NFC recomposes two characters a stripped control had kept
     apart, keeping the output idempotent.
 
     Note:
         **Stability.** A patch upgrade never changes this function's output; a
-        minor upgrade may, and is a possible reindex event (#644, #733). Read the
+        minor upgrade may, and is a possible reindex event. Read the
         *Upgrade notes* of any minor release before deploying it against stored
         values. The contract, and what has moved so far, is in ``docs/RUST_API.md``
         under *Key stability*.
@@ -1032,13 +1029,12 @@ def strip_obfuscation(text: str, *, digit_policy: str = "numeric") -> str:
 
     Note:
         **`digit_policy`** folds digit variants before the key is built, and the builder's
-        own confusable fold runs under the same policy (#896). ``"numeric"`` is the default
+        own confusable fold runs under the same policy. ``"numeric"`` is the default
         and a genuine no-op; ``"tr39"`` reaches more spoofs but destroys the numeric reading
         of Arabic, Persian, Indic and Thai digits; ``"preserve"`` keeps a non-Latin numeral
-        in its own script (#949). See `canonicalize` for the measurements and the trade
-        (#885).
+        in its own script. See `canonicalize` for the measurements and the trade.
 
-    **The output can be the empty string (#728).**
+    **The output can be the empty string.**
 
     Measured at Unicode 15.0.0, **140,200** single
     characters reduce to ``""`` here (2,732 excluding the Private Use
@@ -1057,14 +1053,14 @@ def is_zalgo(text: str, *, threshold: int = _DEFAULT_ZALGO_THRESHOLD) -> bool:
     Returns ``True`` if any base character carries more than *threshold* marks of one
     canonical combining class, counted in NFD over everything up to the next non-mark.
 
-    The count is per combining class (#842), because zalgo is many marks at *one
+    The count is per combining class, because zalgo is many marks at *one
     position*: a base may carry *threshold* marks of each class, so
     ``"a" + "\\u0301" * 3 + "\\u0316" * 3`` is not zalgo. Class-0 marks, which a renderer
     positions rather than stacks (Indic matras, Thai and Burmese vowel signs), are not
     counted unless *threshold* is ``0``, and they do not split the count of the marks
     around them: ``"a" + "\\u0301" * 3 + "\\u034f" + "\\u0301" * 3`` is six acutes on one
     base. The first negation overlay (``U+0338``, ``U+20D2``) on a symbol is part of the
-    symbol, as in `strip_zalgo` (#749), and is not counted either, so the output of
+    symbol, as in `strip_zalgo`, and is not counted either, so the output of
     ``strip_zalgo(text, max_marks=k)`` is never zalgo at ``threshold=k``.
 
     Args:
@@ -1092,10 +1088,10 @@ def strip_zalgo(text: str, *, max_marks: int = _DEFAULT_ZALGO_MAX_MARKS) -> str:
 
     Caps the marks of each canonical combining class on one base character at
     *max_marks*, counted as `is_zalgo` counts them: class-0 marks are kept and do not
-    reset the count, and the first negation overlay on a symbol is kept beyond the cap
-    (#749). Operates in NFD space and recomposes to NFC.
+    reset the count, and the first negation overlay on a symbol is kept beyond the cap.
+    Operates in NFD space and recomposes to NFC.
 
-    The default equals `is_zalgo`'s threshold on purpose (#788). It was ``2`` while the
+    The default equals `is_zalgo`'s threshold on purpose. It was ``2`` while the
     threshold was ``3``, so this stripped from text the library had just declined to call
     suspicious: pointed and cantillated Hebrew routinely carries a vowel, a dot and an
     accent on one consonant, `is_zalgo` correctly returns ``False`` for it, and this
@@ -1106,7 +1102,7 @@ def strip_zalgo(text: str, *, max_marks: int = _DEFAULT_ZALGO_MAX_MARKS) -> str:
         text: Input string (may contain zalgo abuse).
         max_marks: Maximum marks of one combining class to keep on one base
             character (default: ``3``).  Set to ``0`` to strip every combining mark
-            except one negation overlay on a symbol (#749), as `strip_accents` does and
+            except one negation overlay on a symbol, as `strip_accents` does and
             as `ml_normalize` uses it.
 
     Returns:
@@ -1405,7 +1401,7 @@ def get_pipeline(profile: str, *, digit_policy: str = "numeric") -> TextPipeline
     built from the same flags runs its steps once: the two agree wherever one pass is
     already a fixed point, which includes every single code point.
 
-    ``digit_policy`` is fixed here, at construction (#646). A profile is a resolved
+    ``digit_policy`` is fixed here, at construction. A profile is a resolved
     pipeline and calling it takes text and nothing else, so the policy is chosen before
     any text arrives — the position it holds on the key builders. The default reproduces
     every profile byte for byte, and the setting shows in ``steps`` only when it is not
@@ -1461,7 +1457,7 @@ def list_profiles() -> list[str]:
     truth.
 
     Each profile also says what it is *for*, in one sentence, so the list and the reasons
-    to pick between them are one line apart (#860)::
+    to pick between them are one line apart::
 
         {p: get_pipeline(p).purpose for p in list_profiles()}
 

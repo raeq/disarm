@@ -18,7 +18,7 @@ import translit
 import disarm
 ```
 
-`translit-rs 0.8.2` is a thin compatibility shim: installing it pulls in `disarm`
+`translit-rs 0.8.3` is a thin compatibility shim: installing it pulls in `disarm`
 and re-exports its API, so existing `import translit` code keeps working — but it
 raises a `DeprecationWarning` and will not receive further updates. Switch to
 `import disarm`.

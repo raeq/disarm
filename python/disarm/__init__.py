@@ -1,4 +1,4 @@
-"""disarm: Fast Unicode transliteration and text normalization."""
+"""disarm: Unicode canonicalization and TR39 visual confusable analysis for text security."""
 
 from __future__ import annotations
 

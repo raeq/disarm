@@ -196,9 +196,12 @@ def main(argv: list[str] | None = None) -> int:
         print("Provisioning artifacts ...", file=sys.stderr, flush=True)
     got = provision(suites, offline=args.offline, refresh=args.refresh)
     if not args.quiet:
-        then = "not re-fetched (--offline)" if args.offline else "re-fetching"
-        for source, why in got.stale:
-            print(f"  stale    {source.filename}: {why}, {then}", file=sys.stderr)
+        # Offline, an empty copy is skipped with the missing ones, and its `offline`
+        # line says which it is; online, it is re-fetched and says so here.
+        empty = dict(got.stale)
+        if not args.offline:
+            for source, why in got.stale:
+                print(f"  stale    {source.filename}: {why}, re-fetching", file=sys.stderr)
         for item in got.downloaded:
             print(
                 f"  fetched  {item.source.filename} ({item.bytes:,} bytes, {item.source.licence})",
@@ -209,7 +212,14 @@ def main(argv: list[str] | None = None) -> int:
         for source, why in got.failed:
             print(f"  FAILED   {source.filename}: {why}", file=sys.stderr)
         for source in got.skipped_offline:
-            print(f"  offline  {source.filename}: not cached", file=sys.stderr)
+            if source in empty:
+                print(
+                    f"  offline  {source.filename}: the cached copy is empty ({empty[source]}); "
+                    "run without --offline, or with --refresh, to fetch it again",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"  offline  {source.filename}: not cached", file=sys.stderr)
 
     report = run(
         suites,

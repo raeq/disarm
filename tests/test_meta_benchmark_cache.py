@@ -197,20 +197,30 @@ def cache(tmp_path, monkeypatch) -> Path:
     return root
 
 
-@pytest.mark.parametrize(
-    ("flags", "then"),
-    [(["--offline"], "not re-fetched (--offline)"), ([], "re-fetching")],
-    ids=["offline", "online"],
-)
-def test_the_run_says_why_a_present_path_was_not_reused(cache, monkeypatch, capsys, flags, then):
+def test_the_run_says_why_a_present_path_was_not_reused(cache, monkeypatch, capsys):
     _unreachable(monkeypatch)
-    assert cli.main(["--run", "--no-baseline", *flags]) == 0
+    assert cli.main(["--run", "--no-baseline"]) == 0
     err = capsys.readouterr().err
-    assert f"  stale    trojan-source: 0 files under the cached tree, {then}" in err
+    assert "  stale    trojan-source: 0 files under the cached tree, re-fetching" in err
+    assert "  FAILED   trojan-source: URLError" in err
     assert "left intact" not in err
 
 
-# --- the 0-units check ------------------------------------------------------
+def test_an_offline_run_tells_an_empty_cached_copy_from_a_missing_one(cache, monkeypatch, capsys):
+    """Both are skipped offline, and "not cached" is wrong for the one that is there."""
+
+    class _Two(_Provisioned):
+        SOURCES = (SRC, FILE_SRC)
+
+    monkeypatch.setattr(cli, "select", lambda **_k: [_Two()])
+    _unreachable(monkeypatch)
+    assert cli.main(["--run", "--no-baseline", "--offline"]) == 0
+    err = capsys.readouterr().err
+    assert "  offline  x.json: not cached" in err
+    assert "trojan-source: not cached" not in err
+    [said] = [line for line in err.splitlines() if line.startswith("  offline  trojan-source: ")]
+    assert "empty" in said
+    assert "--refresh" in said
 
 
 class _Located(SuiteBase):

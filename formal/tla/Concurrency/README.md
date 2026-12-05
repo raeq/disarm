@@ -151,7 +151,7 @@ The other branch is the same with `sp_lock` in place of `dj_read`.
 ```rust
 pub fn set_provider(provider: Option<Py<PyAny>>) {
     let old = {
-        let mut guard = crate::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
+        let mut guard = crate::lock::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
         std::mem::replace(&mut *guard, provider)
     }; // guard released here
     drop(old); // __del__ (if any) runs with no lock held

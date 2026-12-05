@@ -1,4 +1,4 @@
-"""The compiled extension `disarm._core` against a checked-in list of what it exports.
+"""Checks the compiled extension `disarm._core` against a checked-in list of what it exports.
 
 The `#[pymodule]` registers every shim by hand, one `add_function` / `add_class` / `add`
 line per name, and the Python wrapper reaches each one as `_core._name`. A registration

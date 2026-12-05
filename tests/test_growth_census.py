@@ -74,6 +74,8 @@ SHAPES: list[tuple[str, str, str]] = [
     # `strip_invisible_marks` only the first selector stays, and each later one reads back past
     # every control written since it (#1279).
     ("keycap selectors split by controls", "1", chr(0) + chr(0xFE0F)),
+    # `demojize` reads each keycap past the controls a later strip removes (#1286).
+    ("keycaps split by controls", "", "1" + chr(0) + chr(0xFE0F) + chr(0) + chr(0x20E3)),
 ]
 
 #: How to call each public function that does not take a text alone.
@@ -209,13 +211,21 @@ def test_profile_is_linear(profile: str) -> None:
     _assert_linear(profile, disarm.get_pipeline(profile))
 
 
-#: Hand-built pipelines, for a step no profile runs. `strip_invisible_marks` reads a selector's
-#: base past what the strips after it remove, so it is probed with all five of them (#1279).
+#: Hand-built pipelines, for a step no profile runs, or a rule that reads past what a later
+#: strip removes. `strip_invisible_marks` reads a selector's base past what the strips after it
+#: remove, so it is probed with all five of them (#1279), and `demojize` with the three after it.
 PIPELINES: dict[str, Callable[[str], object]] = {
     "strip_invisible_marks and the strips after it": disarm.TextPipeline(
         strip_invisible_marks=True,
         strip_bidi=True,
         strip_plane14=True,
+        strip_control=True,
+        strip_zero_width=True,
+        strip_pua=True,
+    ),
+    # `demojize` reads a keycap past what the strips after it remove (#1286).
+    "demojize and the strips after it": disarm.TextPipeline(
+        demojize=True,
         strip_control=True,
         strip_zero_width=True,
         strip_pua=True,

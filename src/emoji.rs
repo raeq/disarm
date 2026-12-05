@@ -780,6 +780,64 @@ pub fn demojize_rust_replace_into(text: &str, replacement: &str, result: &mut St
     }
 }
 
+/// Write `text` into `out` without the characters `removed` takes from inside a keycap, and
+/// say whether it did. Returns `false`, with `out` untouched, when no keycap holds one.
+///
+/// A keycap here is a [keycap base](is_keycap_base) and `U+20E3` with a run between them of
+/// characters `removed` takes and of the selectors and joiners the scanner skips. Only the
+/// first go, so the scanner sees the run it would see if they were never written, and decides
+/// as it does there: one selector or none names the keycap, and more drop it. The pipeline
+/// passes what its strips that run after `demojize` remove, so the scanner reads the keycap
+/// the pipeline will output. Read as written, a NUL between `1` and `U+FE0F` hid the
+/// keycap: the scanner dropped the selector, `strip_control` dropped the NUL, and the output
+/// was `1` and a bare `U+20E3`, which reports `enclosing_mark`. In replace mode the selector
+/// stayed too, and the output held the whole keycap emoji the step was asked to remove (#1286).
+///
+/// Linear: the run read after one base holds no other base, so the scan ahead from one base
+/// never covers another's. Each character is read at most three times: by the outer loop, by a
+/// scan ahead, and by the copy that filters a keycap's run.
+pub(crate) fn close_keycaps_into(
+    text: &str,
+    removed: impl Fn(char) -> bool,
+    out: &mut String,
+) -> bool {
+    if !text.contains(KEYCAP) {
+        return false;
+    }
+    let mut copied = 0;
+    let mut chars = text.char_indices();
+    while let Some((at, base)) = chars.next() {
+        if !is_keycap_base(base) {
+            continue;
+        }
+        let mut ahead = chars.clone();
+        let mut hidden = false;
+        let end = loop {
+            match ahead.next() {
+                Some((i, KEYCAP)) => break Some(i + KEYCAP.len_utf8()),
+                Some((_, c)) if removed(c) => hidden = true,
+                Some((_, VS15 | VS16 | ZWJ)) => {}
+                _ => break None,
+            }
+        };
+        if let (Some(end), true) = (end, hidden) {
+            if copied == 0 {
+                out.clear();
+                out.reserve(text.len());
+            }
+            out.push_str(&text[copied..at]);
+            out.extend(text[at..end].chars().filter(|&c| !removed(c)));
+            copied = end;
+            chars = ahead;
+        }
+    }
+    if copied == 0 {
+        return false;
+    }
+    out.push_str(&text[copied..]);
+    true
+}
+
 /// After a match is replaced, drop a selector or keycap that would bind to what now
 /// precedes it — the replacement's last character, or with `""` the text before the emoji.
 ///

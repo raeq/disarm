@@ -1,4 +1,5 @@
-//! Fast Unicode transliteration and text normalization.
+//! Unicode canonicalization and TR39 visual confusable analysis: building blocks for
+//! text-security pipelines, plus standards-based transliteration.
 //!
 //! `disarm` is a pure-Rust core (no Python, no pyo3 in the default build) for
 //! Unicode text-security and canonicalization: TR39 confusable folding, bidi /

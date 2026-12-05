@@ -179,7 +179,9 @@ def _add_transliterate_parser(sub: argparse._SubParsersAction) -> None:  # type:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="disarm",
-        description="Fast Unicode transliteration and text normalization.",
+        description=(
+            "Unicode canonicalization and TR39 visual confusable analysis for text security."
+        ),
         epilog=(
             "commands:\n"
             "  transliterate (t)  Transliterate Unicode text to ASCII\n"

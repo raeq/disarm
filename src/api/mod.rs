@@ -283,9 +283,15 @@ mod tests {
         // An unknown label surfaces the opaque Error (InvalidArgument).
         let err = decode_to_utf8(b"hi", Some("FAKE-999"), 0.0, false).unwrap_err();
         assert_eq!(err.kind(), crate::ErrorKind::InvalidArgument);
-        // detect_encoding is infallible.
+        // detect_encoding is infallible. ASCII is valid UTF-8, and the detector reports
+        // the one confidence it ever gives.
         let det = detect_encoding(b"hello world");
-        assert!(!det.label.is_empty() && det.confidence > 0.0);
+        assert_eq!(det.label, "UTF-8");
+        assert!(
+            (det.confidence - 0.95).abs() < 1e-9,
+            "got {}",
+            det.confidence
+        );
     }
 
     #[test]
@@ -309,21 +315,33 @@ mod tests {
     fn transliterate_surface() {
         // ASCII passes through unchanged (Cow::Borrowed fast path).
         assert_eq!(transliterate("hello"), "hello");
-        // Cyrillic auto-transliterates to ASCII via the builder.
+        // Cyrillic transliterates through the builder. Every character has a mapping, so
+        // the replacement never appears.
         let out = Transliterate::new()
             .on_unknown(OnUnknown::Replace("?".into()))
             .try_run("Москва")
             .unwrap();
-        assert!(out.is_ascii() && !out.is_empty(), "got {out:?}");
+        assert_eq!(out, "Moskva");
         // strip_accents / is_ascii / list_langs.
         assert_eq!(strip_accents("café"), "cafe");
         assert!(is_ascii("hi") && !is_ascii("café"));
         assert!(list_langs().iter().any(|l| l == "ru"));
-        // ASCII has nothing untranslatable.
+        // ASCII has nothing untranslatable; a private-use character has no mapping, and
+        // is reported with its byte offset.
         assert!(Transliterate::new()
             .try_find_untranslatable("hello")
             .unwrap()
             .is_empty());
+        let found = Transliterate::new()
+            .try_find_untranslatable("a\u{E000}b")
+            .unwrap();
+        assert_eq!(
+            found,
+            [Untranslatable {
+                ch: '\u{E000}',
+                offset: 1
+            }]
+        );
     }
 
     #[test]
@@ -341,7 +359,7 @@ mod tests {
         assert_eq!(strip_bidi("pass\u{00AD}word"), "password");
         // canonicalize_strict preserves script/accents; strip_obfuscation runs.
         assert_eq!(canonicalize_strict("café").unwrap(), "café");
-        assert!(!strip_obfuscation("p\u{0430}ypal").unwrap().is_empty());
+        assert_eq!(strip_obfuscation("p\u{0430}ypal").unwrap(), "paypal");
         // Bad lang / emoji_style surface InvalidArgument.
         assert_eq!(
             search_key("x", Some("zzz")).unwrap_err().kind(),

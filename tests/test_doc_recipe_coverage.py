@@ -92,7 +92,7 @@ def _pages_with_python_blocks() -> set[str]:
         if path.is_symlink() or EXCLUDED_DIRS.intersection(path.relative_to(DOCS).parts):
             continue
         if _has_python_block(path.read_text(encoding="utf-8")):
-            found.add(str(path.relative_to(DOCS)))
+            found.add(path.relative_to(DOCS).as_posix())
     return found
 
 

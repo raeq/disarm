@@ -514,6 +514,19 @@ jobs:
         # here touches `coverage.xml`, so the upload below still gets that step's.
         run: pytest tests/ --ignore=tests/test_typing.py -m serial -n 0 -q --tb=short -rs
 
+      - name: Run the Hypothesis tier, derandomized (#1311)
+        # Every property test, a few examples each, so a pull request that breaks a
+        # property fails on that pull request and not in the next nightly's issue. The
+        # `pr` profile (tests/conftest.py) is derandomized, so every push replays the
+        # same inputs, and it caps each test's pinned budget at PR_MAX_EXAMPLES: 549
+        # tests in about 4s on four local workers. The nightly is the search, with the
+        # full budget and a fresh seed. tests/test_hypothesis_pr_smoke.py holds this.
+        #
+        # `not serial`: this `-m` replaces the one in `addopts` too, and a Hypothesis
+        # module can hold a wall-clock test. The serial step above runs it, on a box with
+        # no other workers on it (tests/test_serial_tier.py).
+        run: pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile -q --tb=short
+
       - name: The keycap table is current (#1280, #1281)
         # `src/tables/data/keycap_later_steps.tsv` is measured from the presets. A confusables,
         # transliteration or UCD change can add a character to it with no commit here (a
@@ -535,6 +548,118 @@ jobs:
         with:
           name: coverage-report
           path: coverage.xml
+
+
+  # ── Python on every version and OS it ships for (#1316) ─────────
+  # Python is a fully supported surface (BINDINGS.md, "Support tiers"): the package claims
+  # CPython 3.11 to 3.15 and ships wheels for Linux, macOS and Windows, and until #1316
+  # CI ran one of those fifteen combinations. The wheel is abi3 (pyo3 `abi3-py311`), so
+  # it is built once per OS and each Python tests that same build, as a user would install
+  # it. The `test` job covers Linux 3.12 with coverage, so the matrix leaves that one out.
+  # tests/test_binding_support_tiers.py holds the matrix to pyproject's classifiers.
+  python-wheel:
+    name: Wheel (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+
+      - name: Build the abi3 wheel
+        # --release for the reason the `test` job gives: the suite runs ~7x slower on a
+        # debug build. patchelf is a Linux tool, and its wheel exists only there.
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            pip install "maturin[patchelf]>=1.14.0,<2"
+          else
+            pip install "maturin>=1.14.0,<2"
+          fi
+          maturin build --release --out dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  python:
+    name: Python ${{ matrix.python }} (${{ matrix.os }})
+    needs: [changes, python-wheel]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        exclude:
+          - os: ubuntu-latest
+            python: "3.12"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist
+
+      - name: Install the wheel with the test extra
+        # The wheel, not `.[test]`: that would build the package again from source.
+        run: |
+          wheel="$(ls dist/*.whl)"
+          python -m pip install "${wheel}[test]"
+
+      - name: Run tests
+        # The `test` job's selection. A test whose figure reads the host's `unicodedata`
+        # says which UCD it holds for and skips on the others (docs/contributing/testing.md).
+        run: python -m pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short
+
+  # The Rust core is fully supported too, and a crate builds wherever its consumer does.
+  # The `test` job runs `cargo test` on Linux; this runs it on the other two.
+  rust-os:
+    name: Rust tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+
+      - name: Rust tests
+        run: cargo test --no-default-features
 
 
   # ── The practitioner sandbox (#1144) ────────────────────────────
@@ -755,7 +880,7 @@ jobs:
         # Not on every PR push, though. A PR runs the FLOOR (3.3), because a
         # magnus/rb-sys incompatibility shows up at the oldest supported version
         # rather than the newest, so one version catches the realistic break for a
-        # fraction of the minutes. Pushes to main run the full range, and
+        # fraction of the minutes. The weekly run on main runs the full range, and
         # publish-ruby.yml re-runs it before the gem is built.
         #
         # The range is exactly the Rubies upstream still maintains: 3.1 and 3.2 are
@@ -899,13 +1024,17 @@ jobs:
 
 
   java:
-    name: Java binding (JDK ${{ matrix.java }})
+    name: Java binding (JDK ${{ matrix.java }}, ${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.java == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        # Java is fully supported (BINDINGS.md, "Support tiers"), and the JAR carries
+        # natives for Linux, macOS and Windows (publish-java.yml), so each runs the
+        # suites here, against the native lib Gradle builds on that host (#1316).
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # The supported floor and every newer LTS: the suites run on each, and both
         # modules still compile for 21. 25 is the newest LTS (Adoptium, checked
         # 2026-11-29). The first entry is the Gradle toolchain floor, which
@@ -914,6 +1043,8 @@ jobs:
     defaults:
       run:
         working-directory: bindings/java
+        # Windows runs PowerShell by default, where `printf` and `"$VAR"` mean other things.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -935,6 +1066,8 @@ jobs:
       - name: Allocation lint gate (JNI glue)
         # Same ALLOC lints as the core, on the binding's Rust glue. The redirect
         # above is in place so it builds vs the in-repo core. Run from the repo root.
+        # A lint, so once: the glue has no platform-specific code.
+        if: runner.os == 'Linux'
         working-directory: ${{ github.workspace }}
         run: BINDING=bindings/java/rust bash scripts/perf_lint.sh
 
@@ -965,14 +1098,15 @@ jobs:
         # `javadoc` too: it is not part of `check`, and the Maven publish is the only
         # other place it runs. v0.16.0's Java publisher failed there on a `{@link}` to a
         # method the binding does not have, after every PR gate had passed (#980).
-        # setup-java exports `JAVA_HOME_<major>_X64` for each JDK, which is how Gradle
-        # finds the test JVM that `testJdk` asks for.
+        # setup-java exports `JAVA_HOME_<major>_<arch>` for each JDK, which is how Gradle
+        # finds the test JVM that `testJdk` asks for. The arch is the runner's: X64, or
+        # ARM64 on macos-latest.
         env:
           TEST_JDK: ${{ matrix.java }}
         run: >-
           ./gradlew --no-daemon check :disarm-java:javadoc
           -PtestJdk="$TEST_JDK"
-          -Porg.gradle.java.installations.fromEnv="JAVA_HOME_${TEST_JDK}_X64"
+          -Porg.gradle.java.installations.fromEnv="JAVA_HOME_${TEST_JDK}_${RUNNER_ARCH}"
 
 
   cabi:
@@ -1165,6 +1299,79 @@ jobs:
         run: zizmor --offline --min-severity=medium --format=github .
 
 
+  # ── A best-effort binding failed on main (#1316) ────────────────
+  # Node, Ruby and the C ABI are best effort (BINDINGS.md, "Support tiers"): a failure does
+  # not block a pull request, so it has to be reported somewhere a maintainer will see it.
+  # The weekly `schedule` run is the run on main, and every binding job runs in it. This
+  # files one rolling issue that names the failed jobs. `issues: write` is on this job
+  # alone, and naming it drops every other permission, which the script does not need.
+  best-effort-report:
+    name: Report a best-effort binding failure
+    needs: [ruby, node, cabi]
+    if: >-
+      always() && github.event_name == 'schedule'
+      && (needs.ruby.result == 'failure' || needs.node.result == 'failure'
+      || needs.cabi.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the rolling issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          RUBY_RESULT: ${{ needs.ruby.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+          CABI_RESULT: ${{ needs.cabi.result }}
+        with:
+          script: |
+            const jobs = [
+              ['Ruby binding', process.env.RUBY_RESULT],
+              ['Node binding', process.env.NODE_RESULT],
+              ['C ABI (safer-ffi)', process.env.CABI_RESULT],
+            ];
+            const failed = jobs.filter(([, result]) => result === 'failure').map(([name]) => name);
+            const title = 'Best-effort binding failed on main';
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}` +
+                        `/actions/runs/${context.runId}`;
+            const body = [
+              `The weekly CI run on \`${context.sha.slice(0, 7)}\` failed in these best-effort jobs:`,
+              '',
+              ...failed.map((name) => `- ${name}`),
+              '',
+              'A best-effort binding does not block a pull request (BINDINGS.md, "Support',
+              'tiers"), so this issue is where its failure is seen. It may lag a release;',
+              'fix it before the next one that ships that binding.',
+              '',
+              `[Full run](${url})`,
+            ].join('\n');
+
+            // One rolling issue rather than one a week.
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'ci',
+              per_page: 100,
+            });
+            const rolling = open.find((issue) => issue.title === title);
+            if (rolling) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: rolling.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                labels: ['bug', 'ci'],
+                body,
+              });
+            }
+
+
   # ── Status gate (always runs, for branch protection) ────────────
   # ONE job, not one per language. GitHub bills every job rounded UP to the
   # nearest minute, so six aggregators that each finish in ~3 seconds were billed
@@ -1186,7 +1393,7 @@ jobs:
   all-ok:
     name: All checks passed
     if: always()
-    needs: [changes, lint, test, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
+    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate every language gate
@@ -1202,6 +1409,9 @@ jobs:
           DENY="${{ needs['cargo-deny'].result }}"
           WFLINT="${{ needs['workflow-lint'].result }}"
           CHANGELOG="${{ needs.changelog.result }}"
+          WHEEL="${{ needs['python-wheel'].result }}"
+          PYTHON="${{ needs.python.result }}"
+          RUST_OS="${{ needs['rust-os'].result }}"
 
           failed=0
           fail() { echo "::error title=$1::$2"; failed=1; }
@@ -1221,6 +1431,10 @@ jobs:
           if [[ "$CODE" == "true" ]]; then
             [[ "$LINT" == "success" ]] || fail "lint" "lint/format failed ($LINT)"
             [[ "$TEST" == "success" ]] || fail "test" "tests failed ($TEST)"
+            # Every supported CPython on every OS, and the Rust tests off Linux (#1316).
+            [[ "$WHEEL" == "success" ]] || fail "python-wheel" "a wheel did not build ($WHEEL)"
+            [[ "$PYTHON" == "success" ]] || fail "python" "a CPython/OS leg failed ($PYTHON)"
+            [[ "$RUST_OS" == "success" ]] || fail "rust-os" "Rust tests failed on macOS or Windows ($RUST_OS)"
           else
             echo "No code changes — lint/test not required"
           fi
@@ -1238,22 +1452,27 @@ jobs:
           fi
 
           # ── Bindings ───────────────────────────────────────────────────────
-          # Each is required only when the binding or the core it wraps changed
-          # (#374 drift gate); otherwise the job is skipped and the gate passes.
+          # Each runs when the binding or the core it wraps changed (#374 drift gate);
+          # otherwise the job is skipped. What a failure does depends on the binding's
+          # support tier (BINDINGS.md, "Support tiers", #1316): a fully supported one
+          # fails this gate, a best-effort one is reported here and does not. The weekly
+          # run on main files an issue for a best-effort failure (`best-effort-report`).
           check_binding() {
-            local label="$1" changed="$2" result="$3"
+            local tier="$1" label="$2" changed="$3" result="$4"
             if [[ "$changed" != "true" ]]; then
               echo "$label: no binding/core changes — not required"
-            elif [[ "$result" != "success" ]]; then
+            elif [[ "$result" == "success" ]]; then
+              echo "$label: OK against the local core"
+            elif [[ "$tier" == "full" ]]; then
               fail "$label" "failed to build/test against the local core ($result)"
             else
-              echo "$label: OK against the local core"
+              echo "::warning title=$label (best effort)::failed against the local core ($result); does not block the merge"
             fi
           }
-          check_binding Ruby "${{ needs.changes.outputs.ruby }}" "${{ needs.ruby.result }}"
-          check_binding Node "${{ needs.changes.outputs.node }}" "${{ needs.node.result }}"
-          check_binding Java "${{ needs.changes.outputs.java }}" "${{ needs.java.result }}"
-          check_binding "C ABI" "${{ needs.changes.outputs.cabi }}" "${{ needs.cabi.result }}"
+          check_binding full Java "${{ needs.changes.outputs.java }}" "${{ needs.java.result }}"
+          check_binding best-effort Ruby "${{ needs.changes.outputs.ruby }}" "${{ needs.ruby.result }}"
+          check_binding best-effort Node "${{ needs.changes.outputs.node }}" "${{ needs.node.result }}"
+          check_binding best-effort "C ABI" "${{ needs.changes.outputs.cabi }}" "${{ needs.cabi.result }}"
 
           # ── The practitioner sandbox (#1144) ───────────────────────────────
           if [[ "${{ needs.changes.outputs.sandbox }}" == "true" ]]; then

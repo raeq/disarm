@@ -1,22 +1,28 @@
 name: Tier 3 (exhaustive + formal)
 
-# Reusable pre-publish gate (#159, epic #326) — the exhaustive + formal regimen.
+# The exhaustive + formal regimen (#159, epic #326): a pre-publish gate, and a weekly run.
 #
 # The exhaustive Rust domain tests (#[ignore]) and the Python formal invariants
-# (@pytest.mark.formal) are intentionally excluded from the fast PR CI (ci.yml):
-# they are slow and run the full Unicode space. On a release they become a HARD
-# gate that EVERY publish path depends on — the PyPI wheel and the crates.io core
-# (publish.yml), the RubyGems gem (publish-ruby.yml), and the npm addon
-# (publish-node.yml). A Tier-3 failure therefore blocks the upload of every
-# artifact at once: the core and all of its bindings ship only if the same
-# exhaustive net is green. Exposed via `workflow_call` so all three publish
-# workflows share one definition instead of drifting copies.
+# (@pytest.mark.formal) are excluded from the fast PR CI (ci.yml): they are slow and run
+# the full Unicode space. On a release they are a HARD gate: publish.yml calls this
+# workflow, and every build and upload there needs it, so a Tier-3 failure blocks the
+# wheel and the crates.io core, and through `wait-for-core` every binding as well.
 #
-# The #[ignore] / @pytest.mark.formal markers stay intact — they are re-enabled
-# here explicitly via `-- --ignored` / `-m formal`. Cargo.lock is gitignored for
-# this library, so it is generated in CI.
+# Between releases it runs once a week and on demand (#1312). Before that its only
+# trigger was `workflow_call`, so a change that broke a sweep surfaced when a tag was
+# pushed, and the release stopped there. A scheduled failure opens an issue that names
+# the job and its failed steps (`report`, below). tests/test_tier3_schedule.py holds the
+# triggers, the permissions and the issue step together.
+#
+# The #[ignore] / @pytest.mark.formal markers stay intact: they are re-enabled here
+# explicitly via `-- --ignored` / `-m formal`.
 on:
   workflow_call:
+  schedule:
+    # Sundays 04:41 UTC: off the hour, away from GitHub's cron stampede, and clear of the
+    # nightly Hypothesis run at 03:17.
+    - cron: "41 4 * * 0"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +34,9 @@ jobs:
   tier3:
     name: Tier 3 (exhaustive + formal)
     runs-on: ubuntu-latest
+    # The ids of the test steps that failed, for the issue a scheduled failure opens.
+    outputs:
+      failed: ${{ steps.verdict.outputs.failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -41,9 +50,11 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
 
       - name: Rust exhaustive transliterate domain tests (Tier 3)
+        id: exhaustive-transliterate
         run: cargo test --no-default-features --test exhaustive_transliterate -- --ignored
 
       - name: Rust exhaustive grapheme-integrity tests (Tier 3, #174)
+        id: exhaustive-grapheme
         # The grapheme-boundary suite is documented as "run before release" but
         # was never in the gate — wire it in alongside the transliterate sweep so
         # the normalize-respects-grapheme-boundaries invariant is exhaustively
@@ -51,6 +62,7 @@ jobs:
         run: cargo test --no-default-features --test exhaustive_grapheme -- --ignored
 
       - name: Rust exhaustive confusables fixed-point tests (Tier 3, #586)
+        id: exhaustive-confusables
         # The lib-level sweep below covers the Layer-1 fold. This one covers the
         # *public* Layer-2 API, which is the surface every non-Python binding calls —
         # and which #523 left on a single pass while fixing Layer 1. Sweeps the BMP
@@ -59,6 +71,7 @@ jobs:
         run: cargo test --no-default-features --release --test exhaustive_confusables -- --ignored
 
       - name: Rust exhaustive anomaly canonical-equivalence sweep (Tier 3)
+        id: exhaustive-anomalies
         # Every Unicode scalar, alone and in seven contexts, in NFC and in NFD: the
         # detector must report the same kinds for both. Finding 3 of the Lean model in
         # formal/lean/Detection found 2,328,179 split verdicts before the fix. PR CI runs
@@ -67,6 +80,7 @@ jobs:
         run: cargo test --no-default-features --release --test exhaustive_anomalies -- --ignored
 
       - name: Rust exhaustive lib-level domain tests (Tier 3)
+        id: exhaustive-lib
         # Ignored *lib* unit tests need internal (`pub(crate)`) table access, so they
         # can't move to a `tests/exhaustive_*.rs` integration file. --release keeps the
         # ~9M-pair sweeps to a few seconds. Covers the confusables fold∘compose
@@ -91,4 +105,98 @@ jobs:
           pip install --force-reinstall --no-deps dist/*.whl
 
       - name: Python formal invariant tests (Tier 3)
+        id: formal
         run: pytest -m formal
+
+      - name: Name the failed test steps
+        id: verdict
+        if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        # Only steps with an id appear in `steps`, and every test step above has one, so an
+        # empty list means a step other than the tests failed (a toolchain download, say).
+        run: |
+          failed="$(jq -r '[to_entries[] | select(.value.outcome == "failure") | .key | select(. != "verdict")] | join(" ")' <<<"$STEPS")"
+          echo "Failed test steps: ${failed:-none}"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+  # A scheduled failure is reported, as nightly-hypothesis.yml reports its own: a run
+  # nobody is waiting for fails silently otherwise. Only on `schedule`: on the release
+  # path the publish run itself goes red, and on a dispatch someone is watching.
+  #
+  # `issues: write` is on this job alone. publish.yml grants it to its call of this
+  # workflow as a ceiling, because GitHub refuses to start a run whose called workflow asks
+  # for more than the caller grants, even for a job that would be skipped. On the release
+  # path this job never runs.
+  report:
+    name: Open an issue on a scheduled failure
+    needs: tier3
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the rolling issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          FAILED: ${{ needs.tier3.outputs.failed }}
+          RESULT: ${{ needs.tier3.result }}
+        with:
+          script: |
+            const job = 'Tier 3 (exhaustive + formal)';
+            const failed = (process.env.FAILED || '').split(' ').filter(Boolean);
+            const sha = context.sha.slice(0, 7);
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}` +
+                        `/actions/runs/${context.runId}`;
+            // A failed test step is a regression a release would stop on. A failure in any
+            // other step has nothing to reproduce, so it is filed apart.
+            const ranTheTests = failed.length > 0;
+            const title = ranTheTests
+              ? 'Weekly Tier 3 run failed'
+              : 'Weekly Tier 3 run did not reach a verdict';
+            const body = ranTheTests ? [
+              `The weekly run of the job **${job}** failed on \`${sha}\`, in these steps:`,
+              '',
+              ...failed.map((id) => `- \`${id}\``),
+              '',
+              'They are the exhaustive and formal tests that publish.yml runs before it',
+              'publishes anything, so a release tagged now would stop at the same step.',
+              'Each step\'s command is in .github/workflows/tier3.yml, and',
+              'docs/contributing/testing.md lists them under Tier 3.',
+              '',
+              `[Full run](${url})`,
+            ].join('\n') : [
+              `The weekly run of the job **${job}** on \`${sha}\` failed in a step other`,
+              `than the tests (the job's result is \`${process.env.RESULT}\`).`,
+              '',
+              'No test failed, so there is nothing to reproduce. Find the failed step in the',
+              'run, and treat it as a bug in the workflow if it repeats.',
+              '',
+              `[Full run](${url})`,
+            ].join('\n');
+
+            // One rolling issue of each kind, kept apart by title, rather than one a week.
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'ci',
+              per_page: 100,
+            });
+            const rolling = open.find((issue) => issue.title === title);
+            if (rolling) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: rolling.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                labels: ranTheTests ? ['bug', 'ci'] : ['ci'],
+                body,
+              });
+            }

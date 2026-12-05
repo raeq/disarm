@@ -42,7 +42,10 @@ pub fn _skeleton_key(text: &str, digit_policy: &str) -> PyResult<String> {
 #[pyfunction]
 #[pyo3(signature = (text, *, preset="canonicalize"))]
 pub fn _is_canonical(text: &str, preset: &str) -> PyResult<bool> {
-    Ok(crate::presets::is_canonical(text, preset)?)
+    let preset: crate::api::Preset = preset.parse()?;
+    Ok(crate::api::IsCanonical::new()
+        .preset(preset)
+        .try_run(text)?)
 }
 
 /// ML/NLP text normalization pipeline.
@@ -58,7 +61,11 @@ pub fn _ml_normalize(
     emoji_style: &str,
     fold_case: bool,
 ) -> PyResult<String> {
-    Ok(crate::presets::ml_normalize(text, lang, emoji_style, fold_case)?.into_owned())
+    // Layer 1 reads `lang` before the emoji style, so an input with both wrong reports
+    // the language; then the style parses through the enum, with the same message.
+    crate::transliterate::validate_lang(lang)?;
+    let style: crate::api::EmojiStyle = emoji_style.parse()?;
+    Ok(crate::presets::ml_normalize(text, lang, style.as_str(), fold_case)?.into_owned())
 }
 
 /// Library catalog key generation pipeline.

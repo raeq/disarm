@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from disarm import inspect_anomalies, is_suspicious_hostname
+from disarm import analyze_hostname, inspect_anomalies
 
 # ── #709 ─────────────────────────────────────────────────────────────────────
 
@@ -44,7 +44,8 @@ LEGITIMATE = [
 
 @pytest.mark.parametrize(("host", "canonical"), COMPAT_ROWS, ids=[r[0] for r in COMPAT_ROWS])
 def test_a_compatibility_form_is_flagged(host: str, canonical: str) -> None:
-    suspicious, d = is_suspicious_hostname(host)
+    d = analyze_hostname(host)
+    suspicious = d.suspicious
     assert suspicious
     assert d.compat_fold
     assert d.canonical == canonical
@@ -52,7 +53,7 @@ def test_a_compatibility_form_is_flagged(host: str, canonical: str) -> None:
 
 @pytest.mark.parametrize("host", LEGITIMATE)
 def test_legitimate_hostnames_do_not_trip_it(host: str) -> None:
-    assert not is_suspicious_hostname(host)[1].compat_fold
+    assert not analyze_hostname(host).compat_fold
 
 
 def test_the_predicate_is_per_character_not_per_label() -> None:
@@ -66,14 +67,14 @@ def test_the_predicate_is_per_character_not_per_label() -> None:
     jamo = "간극.kr"
     assert unicodedata.normalize("NFKC", jamo) != jamo  # label-level: would fire
     assert all(unicodedata.normalize("NFKC", c) == c for c in jamo)  # per-character: clean
-    assert not is_suspicious_hostname(jamo)[1].compat_fold
+    assert not analyze_hostname(jamo).compat_fold
 
 
 def test_it_agrees_with_inspect_anomalies() -> None:
     """The two functions returned opposite verdicts on the same string (#709)."""
     for host, _ in COMPAT_ROWS:
         if "compat_fold" in inspect_anomalies(host).kinds:
-            assert is_suspicious_hostname(host)[1].compat_fold, host
+            assert analyze_hostname(host).compat_fold, host
 
 
 def test_the_ascii_alphabetic_gate_is_not_reused() -> None:
@@ -84,12 +85,12 @@ def test_the_ascii_alphabetic_gate_is_not_reused() -> None:
     the ASCII, so the gate is void there anyway — and RFC 5892 needs no heuristic.
     """
     assert inspect_anomalies("ＮＨＫ.jp").kinds == ["compat_fold"]
-    assert is_suspicious_hostname("ＮＨＫ.jp")[1].compat_fold
+    assert analyze_hostname("ＮＨＫ.jp").compat_fold
 
 
 def test_has_confusables_is_correctly_false_on_a_compat_form() -> None:
     """The field cannot see a compatibility form by construction (#709 §6)."""
-    _, d = is_suspicious_hostname("ｇoogle.com")
+    d = analyze_hostname("ｇoogle.com")
     assert d.compat_fold
     assert not d.has_confusables
     assert d.canonical != "ｇoogle.com"
@@ -108,8 +109,8 @@ SPELLING_PAIRS = [
 
 @pytest.mark.parametrize(("literal", "ace"), SPELLING_PAIRS)
 def test_both_spellings_reach_one_analysis(literal: str, ace: str) -> None:
-    _, a = is_suspicious_hostname(literal)
-    _, b = is_suspicious_hostname(ace)
+    a = analyze_hostname(literal)
+    b = analyze_hostname(ace)
     assert a.canonical == b.canonical
     assert a.scripts == b.scripts
     assert a.mixed_script == b.mixed_script
@@ -124,7 +125,8 @@ def test_the_cherokee_row_is_flagged_in_both_spellings() -> None:
     spelling is exactly what a CVE-2026-17084-affected pipeline emits (#713).
     """
     for host in ("ꭰꭰ.com", "xn--58da.com"):
-        suspicious, d = is_suspicious_hostname(host)
+        d = analyze_hostname(host)
+        suspicious = d.suspicious
         assert suspicious, host
         assert d.canonical == "DD.com", host
 
@@ -139,21 +141,18 @@ def test_nfkc_is_not_a_substitute_for_the_uts46_mapping() -> None:
     import unicodedata
 
     assert unicodedata.normalize("NFKC", "ϲ") == "ς"
-    assert (
-        is_suspicious_hostname("ϲ.com")[1].canonical
-        == is_suspicious_hostname("xn--4xa.com")[1].canonical
-    )
+    assert analyze_hostname("ϲ.com").canonical == analyze_hostname("xn--4xa.com").canonical
 
 
 def test_an_unmappable_label_fails_closed() -> None:
     """The pre-existing ACE behaviour, now reached by every label."""
-    assert is_suspicious_hostname("xn--.com")[0]
+    assert analyze_hostname("xn--.com").suspicious
 
 
 def test_ordinary_hostnames_still_pass() -> None:
     """UTS #46's WHATWG-mode settings, not the strict ones — `_dmarc` is a real name."""
     for host in ("_dmarc.example.com", "a-b.example.com", "example.com", "1.2.3.4"):
-        assert not is_suspicious_hostname(host)[0], host
+        assert not analyze_hostname(host).suspicious, host
 
 
 def test_label_separators_are_the_uts46_set() -> None:
@@ -163,7 +162,8 @@ def test_label_separators_are_the_uts46_set() -> None:
     exactly what pre-empted the mapping. The separators are now handled directly.
     """
     for sep in (".", "．", "。", "｡"):
-        suspicious, d = is_suspicious_hostname(f"example{sep}com")
+        d = analyze_hostname(f"example{sep}com")
+        suspicious = d.suspicious
         assert d.label_scripts == [["Latin"], ["Latin"]], sep
         assert d.canonical == "example.com", sep
         # A separator is structure, not label content. Three of the four carry a
@@ -189,7 +189,8 @@ def test_a_compat_form_inside_punycode_fails_closed_on_the_mapping(raw: str) -> 
     the mapping a registrar would apply — which is the only way such a label exists.
     """
     ace = "xn--" + raw.encode("punycode").decode("ascii")
-    suspicious, d = is_suspicious_hostname(f"{ace}.com")
+    d = analyze_hostname(f"{ace}.com")
+    suspicious = d.suspicious
     assert suspicious, ace
     # Not via `compat_fold`: the label really is plain ASCII. The mapping caught it.
     assert not d.compat_fold, ace

@@ -9,12 +9,12 @@ import pytest
 
 from disarm import (
     DisarmError,
+    analyze_hostname,
     decode_to_utf8,
     detect_encoding,
     grapheme_len,
     grapheme_split,
     grapheme_truncate,
-    is_suspicious_hostname,
     sanitize_filename,
 )
 
@@ -129,13 +129,15 @@ class TestGraphemeTruncate:
 
 class TestIsSuspiciousHostname:
     def test_clean_ascii_domain_not_suspicious(self) -> None:
-        suspicious, details = is_suspicious_hostname("paypal.com")
+        details = analyze_hostname("paypal.com")
+        suspicious = details.suspicious
         assert not suspicious
         assert not details.has_confusables
         assert not details.mixed_script
 
     def test_cyrillic_homoglyph_attack(self) -> None:
-        suspicious, details = is_suspicious_hostname("\u0440\u0430ypal.com")
+        details = analyze_hostname("\u0440\u0430ypal.com")
+        suspicious = details.suspicious
         assert suspicious
         assert details.has_confusables
         assert details.mixed_script
@@ -143,20 +145,23 @@ class TestIsSuspiciousHostname:
 
     def test_full_cyrillic_google(self) -> None:
         # gооgle with Cyrillic о
-        suspicious, details = is_suspicious_hostname("g\u043e\u043egle.com")
+        details = analyze_hostname("g\u043e\u043egle.com")
+        suspicious = details.suspicious
         assert suspicious
         assert details.has_confusables
 
     def test_punycode_not_suspicious(self) -> None:
-        suspicious, _ = is_suspicious_hostname("xn--n3h.com")
+        suspicious = analyze_hostname("xn--n3h.com").suspicious
         assert not suspicious
 
     def test_subdomain_checked(self) -> None:
-        suspicious, details = is_suspicious_hostname("www.\u0440\u0430ypal.com")
+        details = analyze_hostname("www.\u0440\u0430ypal.com")
+        suspicious = details.suspicious
         assert suspicious
 
     def test_all_latin_not_suspicious(self) -> None:
-        suspicious, details = is_suspicious_hostname("example.org")
+        details = analyze_hostname("example.org")
+        suspicious = details.suspicious
         assert not suspicious
         assert details.scripts == ["Latin"]
 
@@ -164,14 +169,15 @@ class TestIsSuspiciousHostname:
         # #254: a label mixing two non-Latin scripts (Cyrillic я + Greek ψ) with
         # no Latin confusable used to report not-suspicious. The conservative
         # policy now flags any mixed-script label as suspicious.
-        suspicious, details = is_suspicious_hostname("яψ.com")
+        details = analyze_hostname("яψ.com")
+        suspicious = details.suspicious
         assert suspicious
         assert details.mixed_script
         # The mixed-script rule, not the confusable check, is what catches this.
         assert not details.has_confusables
 
     def test_analysis_attributes(self) -> None:
-        _, details = is_suspicious_hostname("test.com")
+        details = analyze_hostname("test.com")
         assert hasattr(details, "suspicious")
         assert hasattr(details, "scripts")
         assert hasattr(details, "mixed_script")
@@ -182,20 +188,22 @@ class TestIsSuspiciousHostname:
 
     def test_ipv6_loopback_not_suspicious(self) -> None:
         """[::1] is an IPv6 literal — not an IDN hostname, must not be flagged."""
-        suspicious, details = is_suspicious_hostname("[::1]")
+        details = analyze_hostname("[::1]")
+        suspicious = details.suspicious
         assert not suspicious
         assert not details.mixed_script
         assert not details.has_confusables
 
     def test_ipv6_full_address_not_suspicious(self) -> None:
         """[2001:db8::1] must be treated as not-suspicious without script analysis."""
-        suspicious, details = is_suspicious_hostname("[2001:db8::1]")
+        details = analyze_hostname("[2001:db8::1]")
+        suspicious = details.suspicious
         assert not suspicious
         assert details.scripts == []
 
     def test_ipv6_with_port_like_syntax_not_suspicious(self) -> None:
         """Bracket + colon is the distinguishing pattern for IPv6 literals."""
-        suspicious, _ = is_suspicious_hostname("[fe80::1%eth0]")
+        suspicious = analyze_hostname("[fe80::1%eth0]").suspicious
         assert not suspicious
 
 
@@ -291,7 +299,8 @@ class TestBidiDirectionConflict:
 
     def test_bidi_swap_hostname(self):
         # "varonis.com.ו.קום" — Latin subdomain on a Hebrew (RTL) domain.
-        suspicious, d = is_suspicious_hostname("varonis.com.ו.קום")
+        d = analyze_hostname("varonis.com.ו.קום")
+        suspicious = d.suspicious
         assert suspicious
         assert d.bidi_conflict
         assert d.cross_label_script
@@ -301,17 +310,18 @@ class TestBidiDirectionConflict:
 
     def test_benign_idn_cctld_not_direction_conflict(self):
         # google.рф — Latin under a Cyrillic ccTLD; both LTR, no reorder risk.
-        _, d = is_suspicious_hostname("google.рф")
+        d = analyze_hostname("google.рф")
         assert not d.bidi_conflict
         assert d.cross_label_script  # broader fact, not folded into suspicious
 
     def test_all_rtl_no_conflict(self):
-        _, d = is_suspicious_hostname("אתר.קום")
+        d = analyze_hostname("אתר.קום")
         assert not d.bidi_conflict
         assert not d.cross_label_script
 
     def test_ascii_clean(self):
-        suspicious, d = is_suspicious_hostname("example.com")
+        d = analyze_hostname("example.com")
+        suspicious = d.suspicious
         assert not suspicious
         assert not d.bidi_conflict and not d.cross_label_script
 
@@ -321,12 +331,13 @@ class TestInvisibleCharacters:
     direction, so #603's bidi_control cannot see them either."""
 
     def test_zero_width_space_is_flagged(self):
-        suspicious, d = is_suspicious_hostname("paypal\u200b.evil.com")
+        d = analyze_hostname("paypal\u200b.evil.com")
+        suspicious = d.suspicious
         assert suspicious
         assert d.has_invisible
 
     def test_zero_width_space_never_survives_into_canonical(self):
-        _, d = is_suspicious_hostname("paypal\u200b.evil.com")
+        d = analyze_hostname("paypal\u200b.evil.com")
         assert d.canonical == "paypal.evil.com"
 
     # ZWNJ/ZWJ are flagged unconditionally: IDNA2008 CONTEXTJ permits them only in
@@ -345,19 +356,21 @@ class TestInvisibleCharacters:
 
     @pytest.mark.parametrize("invisible", INVISIBLES)
     def test_every_invisible_is_flagged(self, invisible):
-        suspicious, d = is_suspicious_hostname(f"paypal{invisible}.evil.com")
+        d = analyze_hostname(f"paypal{invisible}.evil.com")
+        suspicious = d.suspicious
         assert suspicious
         assert d.has_invisible
 
     @pytest.mark.parametrize("invisible", INVISIBLES)
     def test_no_invisible_survives_into_canonical(self, invisible):
-        _, d = is_suspicious_hostname(f"paypal{invisible}.evil.com")
+        d = analyze_hostname(f"paypal{invisible}.evil.com")
         assert invisible not in d.canonical
 
     def test_mongolian_vowel_separator_is_invisible_not_a_script(self):
         # U+180E was reclassified Zs -> Cf in Unicode 6.3. It is invisible, and it
         # is not evidence that a hostname contains Mongolian.
-        suspicious, d = is_suspicious_hostname("paypal\u180e.evil.com")
+        d = analyze_hostname("paypal\u180e.evil.com")
+        suspicious = d.suspicious
         assert suspicious
         assert d.has_invisible
         assert "\u180e" not in d.canonical
@@ -371,7 +384,7 @@ class TestInvisibleCharacters:
         # Mongolian block, so the script detector read each as a letter and
         # mixed_script fired. A caller keying policy on `scripts` was told this
         # ASCII-looking host contained Arabic.
-        _, d = is_suspicious_hostname(host)
+        d = analyze_hostname(host)
         assert misread_as not in d.scripts
         assert d.scripts == ["Latin"]
         assert not d.mixed_script
@@ -451,7 +464,7 @@ class TestInvisibleSetDoesNotDriftFromItsDocs:
             if unicodedata.category(ch) not in ("Cf", "Zs"):
                 continue
             try:
-                _, analysis = is_suspicious_hostname(f"paypal{ch}.evil.com")
+                analysis = analyze_hostname(f"paypal{ch}.evil.com")
             except DisarmError:
                 continue
             if analysis.has_invisible:
@@ -525,7 +538,7 @@ class TestInvisibleSetDoesNotDriftFromItsDocs:
     def test_invisibles_and_bidi_controls_do_not_overlap(self):
         """The two fields are documented as disjoint. Checked, not asserted in prose."""
         for cp in sorted(self.ZERO_WIDTH):
-            _, analysis = is_suspicious_hostname(f"paypal{chr(cp)}.evil.com")
+            analysis = analyze_hostname(f"paypal{chr(cp)}.evil.com")
             assert analysis.has_invisible, f"U+{cp:04X}"
             assert not analysis.bidi_control, f"U+{cp:04X} claimed by both fields"
 
@@ -552,7 +565,8 @@ class TestBidiControlCharacters:
 
     @pytest.mark.parametrize("control", CONTROLS)
     def test_control_is_flagged(self, control):
-        suspicious, d = is_suspicious_hostname(f"paypal{control}moc.evil.com")
+        d = analyze_hostname(f"paypal{control}moc.evil.com")
+        suspicious = d.suspicious
         assert suspicious
         assert d.bidi_control
 
@@ -560,12 +574,13 @@ class TestBidiControlCharacters:
     def test_control_never_survives_into_canonical(self, control):
         # The sharper half of #603: a caller told the name was clean must not be
         # handed a canonical form that still renders the spoof.
-        _, d = is_suspicious_hostname(f"paypal{control}moc.evil.com")
+        d = analyze_hostname(f"paypal{control}moc.evil.com")
         assert control not in d.canonical
 
     def test_rlo_extension_spoof(self):
         # The exact report from #603.
-        suspicious, d = is_suspicious_hostname("paypal\u202emoc.evil.com")
+        d = analyze_hostname("paypal\u202emoc.evil.com")
+        suspicious = d.suspicious
         assert suspicious
         assert d.bidi_control
         assert d.canonical == "paypalmoc.evil.com"
@@ -573,10 +588,10 @@ class TestBidiControlCharacters:
     def test_disjoint_from_bidi_conflict(self):
         # The RLO spoof has a control and no direction conflict; the "BiDi Swap"
         # has a direction conflict and no control. Neither field subsumes the other.
-        _, rlo = is_suspicious_hostname("paypal\u202emoc.evil.com")
+        rlo = analyze_hostname("paypal\u202emoc.evil.com")
         assert rlo.bidi_control and not rlo.bidi_conflict
 
-        _, swap = is_suspicious_hostname("varonis.com.ו.קום")
+        swap = analyze_hostname("varonis.com.ו.קום")
         assert swap.bidi_conflict and not swap.bidi_control
 
     # Canonical forms pinned to their measured values: the confusable fold still
@@ -591,14 +606,14 @@ class TestBidiControlCharacters:
 
     @pytest.mark.parametrize(("host", "expected_canonical"), CLEAN)
     def test_clean_hostnames_unaffected(self, host, expected_canonical):
-        _, d = is_suspicious_hostname(host)
+        d = analyze_hostname(host)
         assert not d.bidi_control
         assert d.canonical == expected_canonical
 
     def test_ace_path_still_fails_closed(self):
         # The wire form was never the gap — the decode already rejected it. Guard
         # against a fix that accidentally relaxes it.
-        suspicious, _ = is_suspicious_hostname("xn--paypalmoc-lh0e.evil.com")
+        suspicious = analyze_hostname("xn--paypalmoc-lh0e.evil.com").suspicious
         assert suspicious
 
 
@@ -623,20 +638,21 @@ class TestRemainingInvisibleClasses:
 
     @pytest.mark.parametrize(("klass", "ch"), CLASSES)
     def test_class_is_flagged(self, klass, ch):
-        suspicious, d = is_suspicious_hostname(f"paypal{ch}.evil.com")
+        d = analyze_hostname(f"paypal{ch}.evil.com")
+        suspicious = d.suspicious
         assert suspicious, klass
         assert d.has_invisible, klass
 
     @pytest.mark.parametrize(("klass", "ch"), CLASSES)
     def test_class_never_survives_into_canonical(self, klass, ch):
-        _, d = is_suspicious_hostname(f"paypal{ch}.evil.com")
+        d = analyze_hostname(f"paypal{ch}.evil.com")
         assert ch not in d.canonical, klass
 
     def test_noncharacter_is_not_reported_as_arabic(self):
         # The #605 phantom-script bug, in a class #605 did not cover. U+FDD0 sits
         # in the Arabic Presentation Forms range, so the script detector read it
         # as a letter and mixed_script fired on an ASCII-looking hostname.
-        _, d = is_suspicious_hostname("paypal\ufdd0.evil.com")
+        d = analyze_hostname("paypal\ufdd0.evil.com")
         assert d.scripts == ["Latin"]
         assert not d.mixed_script
 
@@ -644,7 +660,7 @@ class TestRemainingInvisibleClasses:
         # U+E0061-U+E007A spell arbitrary Latin text invisibly. A screen that
         # returns them in `canonical` launders the payload.
         secret = "".join(chr(0xE0000 + ord(c)) for c in "evil")
-        _, d = is_suspicious_hostname(f"paypal{secret}.com")
+        d = analyze_hostname(f"paypal{secret}.com")
         assert d.has_invisible
         assert all(c not in d.canonical for c in secret)
 
@@ -656,7 +672,7 @@ class TestWholeScriptConfusable:
     def test_attack_flagged(self):
         # аррӏе.com: every letter of the non-Latin label is a confusable → skeleton
         # "apple"; the non-TLD label is whole-script-confusable under a Latin TLD.
-        _, d = is_suspicious_hostname("аррӏе.com")
+        d = analyze_hostname("аррӏе.com")
         assert d.whole_script_confusable
         assert d.label_whole_script_confusable == [True, False]
         assert d.canonical == "apple.com"
@@ -671,7 +687,7 @@ class TestWholeScriptConfusable:
         # The policy that decides anything is unmoved, which is the point: the flag is
         # a *detail*, and the documented caller policy below reads it together with the
         # TLD. москва.рф keeps a Cyrillic TLD, so it is not a Latin-brand spoof.
-        _, d = is_suspicious_hostname("москва.рф")
+        d = analyze_hostname("москва.рф")
         assert d.whole_script_confusable
         assert d.canonical == "mockba.pф"
         assert d.label_scripts[-1] == ["Cyrillic"]
@@ -681,14 +697,14 @@ class TestWholeScriptConfusable:
         # in every label, so no label qualifies. (москва.рф moved out of this list in
         # #801 — see above.)
         for host in ("почта.рф", "госуслуги.рф", "αθήνα.gr", "אתר.קום", "例え.jp"):
-            _, d = is_suspicious_hostname(host)
+            d = analyze_hostname(host)
             assert not d.whole_script_confusable, (host, d.label_whole_script_confusable)
 
     def test_known_fp_cctld(self):
         # яндекс.ру — the short Cyrillic ccTLD `ру` skeletons to Latin `py`, so the
         # top-level (any-label) bool over-fires. Documented graded-signal FP: the wsc
         # label is the TLD, which a `wsc(non-TLD) ∧ latin-TLD` caller policy excludes.
-        _, d = is_suspicious_hostname("яндекс.ру")
+        d = analyze_hostname("яндекс.ру")
         assert d.label_whole_script_confusable == [False, True]
         assert d.whole_script_confusable
 
@@ -696,7 +712,7 @@ class TestWholeScriptConfusable:
         # оса.рф ("wasp") → skeleton `oca`: an irreducible label-level FP (signal-
         # identical to a spoof). Pinned. The Cyrillic `.рф` TLD clears it under the
         # caller policy.
-        _, d = is_suspicious_hostname("оса.рф")
+        d = analyze_hostname("оса.рф")
         assert d.label_whole_script_confusable == [True, False]
         assert d.whole_script_confusable
 
@@ -704,7 +720,7 @@ class TestWholeScriptConfusable:
         # The documented precise policy: a non-TLD label is whole-script-confusable
         # AND the TLD (rightmost label) is Latin/ASCII. True only for the real attack.
         def spoofs_latin_brand(host: str) -> bool:
-            _, d = is_suspicious_hostname(host)
+            d = analyze_hostname(host)
             tld_scripts = d.label_scripts[-1]
             latin_tld = tld_scripts in ([], ["Latin"])
             return latin_tld and any(d.label_whole_script_confusable[:-1])

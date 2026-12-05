@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from disarm import is_suspicious_hostname
+from disarm import analyze_hostname
 
 #: `Default_Ignorable_Code_Point=Yes` in `DerivedCoreProperties.txt`, Unicode 15.1-17.0.
 DEFAULT_IGNORABLE = (
@@ -59,7 +59,8 @@ def test_every_default_ignorable_in_a_label_is_reported() -> None:
 
 def _check(cp: int) -> None:
     host = f"ev{chr(cp)}il.com"
-    suspicious, analysis = is_suspicious_hostname(host)
+    analysis = analyze_hostname(host)
+    suspicious = analysis.suspicious
     assert suspicious, f"U+{cp:04X} screened clean"
     if cp in BIDI:
         assert analysis.bidi_control and not analysis.has_invisible, f"U+{cp:04X}"

@@ -30,14 +30,15 @@ def test_contraction_changes_canonical_not_the_verdict() -> None:
     `canonical`, to compare against their own allow list. Pinned because it is the most
     likely way to misuse the flag.
     """
-    suspicious, analysis = disarm.is_suspicious_hostname("arnazon.com", contractions=True)
+    analysis = disarm.analyze_hostname("arnazon.com", contractions=True)
+    suspicious = analysis.suspicious
     assert suspicious is False
     assert analysis.canonical == "amazon.com"
 
 
 def test_off_by_default() -> None:
     """The whole safety argument rests on this."""
-    _suspicious, analysis = disarm.is_suspicious_hostname("arnazon.com")
+    analysis = disarm.analyze_hostname("arnazon.com")
     assert "amazon" not in analysis.canonical
 
 
@@ -45,7 +46,7 @@ def test_prose_words_are_never_corrupted_by_default() -> None:
     """`rn` → `m` unconditionally would break real words. The default must not."""
     for word in ("earnings", "turnip", "born", "modern", "government"):
         assert disarm.normalize_confusables(word) == word
-        _s, analysis = disarm.is_suspicious_hostname(f"{word}.com")
+        analysis = disarm.analyze_hostname(f"{word}.com")
         assert word in analysis.canonical
 
 
@@ -64,7 +65,7 @@ def test_the_general_fold_never_contracts() -> None:
 
 
 def test_contraction_recovers_the_canonical_spoof() -> None:
-    _suspicious, analysis = disarm.is_suspicious_hostname("arnazon.com", contractions=True)
+    analysis = disarm.analyze_hostname("arnazon.com", contractions=True)
     assert analysis.canonical == "amazon.com"
 
 
@@ -77,14 +78,14 @@ def test_contraction_recovers_the_canonical_spoof() -> None:
     ],
 )
 def test_each_rule_recovers_its_spoof(spoof: str, recovered: str) -> None:
-    _s, analysis = disarm.is_suspicious_hostname(spoof, contractions=True)
+    analysis = disarm.analyze_hostname(spoof, contractions=True)
     assert analysis.canonical == recovered
 
 
 def test_contraction_composes_with_cross_script_folding() -> None:
     """A hostname can carry both an ASCII digraph and a Cyrillic homoglyph."""
     # Cyrillic а (U+0430) plus the rn digraph.
-    _s, analysis = disarm.is_suspicious_hostname("аrnazon.com", contractions=True)
+    analysis = disarm.analyze_hostname("аrnazon.com", contractions=True)
     assert analysis.canonical == "amazon.com"
 
 
@@ -97,17 +98,17 @@ def test_leftmost_longest_semantics() -> None:
     ``rnn`` contains ``rn`` at offset 0 and ``nn`` would not match; but ``vvv`` contains
     ``vv`` at 0 and at 1. Leftmost wins, so ``vvv`` → ``wv``, never ``vw``.
     """
-    _s, a = disarm.is_suspicious_hostname("vvv.com", contractions=True)
+    a = disarm.analyze_hostname("vvv.com", contractions=True)
     assert a.canonical == "wv.com"
 
 
 def test_non_overlapping_repeats_all_contract() -> None:
-    _s, a = disarm.is_suspicious_hostname("vvvv.com", contractions=True)
+    a = disarm.analyze_hostname("vvvv.com", contractions=True)
     assert a.canonical == "ww.com"
 
 
 def test_adjacent_distinct_rules() -> None:
-    _s, a = disarm.is_suspicious_hostname("rnvv.com", contractions=True)
+    a = disarm.analyze_hostname("rnvv.com", contractions=True)
     assert a.canonical == "mw.com"
 
 
@@ -123,27 +124,27 @@ def test_idempotent(contractions: bool) -> None:
     so this is the guard.
     """
     for host in ("arnazon.com", "vvvv.com", "rnrn.com", "example.com", "clcl.com"):
-        _s1, a1 = disarm.is_suspicious_hostname(host, contractions=contractions)
-        _s2, a2 = disarm.is_suspicious_hostname(a1.canonical, contractions=contractions)
+        a1 = disarm.analyze_hostname(host, contractions=contractions)
+        a2 = disarm.analyze_hostname(a1.canonical, contractions=contractions)
         assert a2.canonical == a1.canonical, f"{host!r}: {a1.canonical!r} -> {a2.canonical!r}"
 
 
 def test_label_structure_survives() -> None:
     """Contraction must not merge or drop labels."""
-    _s, a = disarm.is_suspicious_hostname("arnazon.co.uk", contractions=True)
+    a = disarm.analyze_hostname("arnazon.co.uk", contractions=True)
     assert a.canonical.count(".") == 2
     assert len(a.label_scripts) == 3
 
 
 def test_no_contraction_across_a_label_boundary() -> None:
     """``r`` ending one label and ``n`` starting the next must not contract."""
-    _s, a = disarm.is_suspicious_hostname("var.net", contractions=True)
+    a = disarm.analyze_hostname("var.net", contractions=True)
     assert a.canonical == "var.net"
 
 
 def test_empty_and_degenerate_inputs() -> None:
     for host in ("", ".", "a", "rn", "..", "a..b"):
-        _s, a = disarm.is_suspicious_hostname(host, contractions=True)
+        a = disarm.analyze_hostname(host, contractions=True)
         assert isinstance(a.canonical, str)
 
 
@@ -156,7 +157,7 @@ def test_flag_is_keyword_only() -> None:
 
 
 def test_other_analysis_fields_still_populated() -> None:
-    _s, a = disarm.is_suspicious_hostname("arnazon.com", contractions=True)
+    a = disarm.analyze_hostname("arnazon.com", contractions=True)
     assert a.scripts == ["Latin"]
     assert isinstance(a.mixed_script, bool)
     assert isinstance(a.label_whole_script_confusable, list)

@@ -14,6 +14,7 @@ from importlib.metadata import version as _dist_version
 from disarm._api import (
     CachedTransliterator,
     TextPipeline,
+    analyze_hostname,
     anomaly_severity,
     casefold,
     clear_replacements,
@@ -329,6 +330,7 @@ __all__ = [
     "grapheme_width",
     "terminal_width",
     # Hostname safety
+    "analyze_hostname",
     "is_suspicious_hostname",
     # Anomaly detection (#389)
     "has_anomalies",

@@ -2,17 +2,19 @@
 
 Usage::
 
-    from disarm.security import is_confusable, is_mixed_script, is_suspicious_hostname
+    from disarm.security import analyze_hostname, is_confusable, is_mixed_script, is_suspicious_hostname
 
     is_confusable("pаypal")                     # True (contains Cyrillic 'а')
     find_key_collisions(["admin", "аdmin"], key="search_key")   # one group
     is_mixed_script("pаypal")                   # True
-    suspicious, analysis = is_suspicious_hostname("example.com")
+    is_suspicious_hostname("example.com")      # False
+    analyze_hostname("example.com").canonical  # 'example.com'
 """
 
 from disarm import (
     HostnameAnalysis,
     KeyCollision,
+    analyze_hostname,
     canonicalize,
     detect_scripts,
     find_key_collisions,
@@ -29,6 +31,7 @@ __all__ = [
     "HostnameAnalysis",
     "KeyCollision",
     "Script",
+    "analyze_hostname",
     "canonicalize",
     "detect_scripts",
     "find_key_collisions",

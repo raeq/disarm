@@ -670,10 +670,10 @@ pub fn demojize(text: &str, strip_modifiers: bool) -> String {
 )]
 #[must_use]
 pub fn demojize_with(text: &str, strip_modifiers: bool, on_unknown: &OnUnknown) -> String {
-    Demojize::new()
-        .strip_modifiers(strip_modifiers)
-        .on_unknown(on_unknown.clone())
-        .run(text)
+    // The engine directly, as before: the builder owns its `OnUnknown`, so going through
+    // it would clone the replacement string on every call.
+    let (mode, replace_with) = on_unknown.parts();
+    crate::emoji::demojize_named(text, strip_modifiers, mode, replace_with)
 }
 
 /// Builder for expanding emoji sequences to their CLDR short-name text descriptions

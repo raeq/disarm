@@ -44,7 +44,7 @@ def test_metadata_rs_is_in_sync_with_python(tmp_path: pathlib.Path) -> None:
         check=False,
     )
     assert proc.returncode == 0, f"gen_metadata.py failed:\n{proc.stderr}"
-    assert regen.read_text() == GENERATED.read_text(), (
+    assert regen.read_text(encoding="utf-8") == GENERATED.read_text(encoding="utf-8"), (
         "src/metadata.rs is out of date with python/disarm/_enums.py — "
         "run `python scripts/gen_metadata.py` and commit the result."
     )

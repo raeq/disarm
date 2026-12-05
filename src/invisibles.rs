@@ -29,6 +29,40 @@ pub(crate) struct StripPolicy {
     /// rule can read the keycap the preset will output (#1280, #1281). [`StripPolicy::under`]
     /// moves it to the call's digit policy.
     pub later: u32,
+    /// Whether a later step of the preset transliterates under the caller's `lang`. The table
+    /// is measured with no language, and a language folds and removes its own characters, so
+    /// the step reads the language's answer where it differs (#1285). `sort_key` only.
+    pub later_lang: bool,
+}
+
+/// What a preset's later steps do to a character under the caller's language, where that
+/// differs from what they do with none (#1285). The keycap rule reads this in place of
+/// [`crate::tables::keycap_later_steps`], which is measured with no language: under
+/// `lang="ja"`, `sort_key` removes `U+30FC`, which the default turns into `-`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LangFate {
+    /// The language removes it.
+    Removed,
+    /// The language turns it into text that ends in a keycap base.
+    KeycapBase,
+    /// The language keeps it as text that ends in no keycap base.
+    Kept,
+}
+
+/// The caller's language as the keycap rule reads it: a character's [`LangFate`] where the
+/// language moves it, `None` where the table decides. [`no_lang`] for every preset whose policy
+/// has no [`StripPolicy::later_lang`].
+///
+/// A type parameter rather than `Option<&dyn Fn>`, so each kind of caller gets its own copy of
+/// the step. With a trait object, the `None` that `canonicalize` passed left the vtable slot
+/// undefined, LLVM filled it with the one vtable in the crate, and `canonicalize` linked
+/// `sort_key`'s rows and the pinyin table behind them: 690 KB on `wasm32`, against 408 KB.
+pub(crate) trait LangRows: Fn(char) -> Option<LangFate> {}
+impl<F: Fn(char) -> Option<LangFate>> LangRows for F {}
+
+/// The [`LangRows`] of a preset with no language to read: the table decides every character.
+pub(crate) fn no_lang(_: char) -> Option<LangFate> {
+    None
 }
 
 /// The `later` bits of the four presets whose later steps move a keycap, under the `numeric`
@@ -329,9 +363,9 @@ pub(crate) fn strip_pua(text: &str) -> String {
 pub(crate) fn strip_invisible_classes(text: &str, policy: StripPolicy) -> String {
     let mut out = String::new();
     if policy.later == 0 {
-        strip_invisible_classes_into::<false>(text, policy, &mut out);
+        strip_invisible_classes_into::<false, _>(text, policy, &no_lang, &mut out);
     } else {
-        strip_invisible_classes_into::<true>(text, policy, &mut out);
+        strip_invisible_classes_into::<true, _>(text, policy, &no_lang, &mut out);
     }
     out
 }
@@ -414,36 +448,49 @@ fn removed_by_every_preset(ch: char) -> bool {
 ///
 /// `LATER` is the const half of `policy.later != 0`: with it false, this never names the table,
 /// so a preset that has no later bits does not link it (#1287).
+///
+/// Under a language that moves `ch`, its answer replaces the table's (#1285).
 #[inline]
-fn removed_later<const LATER: bool>(ch: char, policy: StripPolicy) -> bool {
+fn removed_later<const LATER: bool, L: LangRows>(ch: char, policy: StripPolicy, lang: &L) -> bool {
     removed_by_every_preset(ch)
         || (LATER
             && policy.later != 0
-            && crate::tables::keycap_later_steps(ch) & (policy.later << 12) != 0)
+            && match lang(ch) {
+                Some(fate) => fate == LangFate::Removed,
+                None => crate::tables::keycap_later_steps(ch) & (policy.later << 12) != 0,
+            })
 }
 
 /// Whether the keycap the preset outputs has `base` as its base: a keycap base itself, or a
 /// character a later step of the preset folds into one, such as `skeleton_key`'s `Nfkc` on a
-/// fullwidth digit (#1280).
+/// fullwidth digit (#1280). Under a language that moves `base`, its answer replaces the
+/// table's (#1285).
 #[inline]
-fn keycap_base<const LATER: bool>(base: char, policy: StripPolicy) -> bool {
+fn keycap_base<const LATER: bool, L: LangRows>(base: char, policy: StripPolicy, lang: &L) -> bool {
     crate::emoji::is_keycap_base(base)
         || (LATER
             && policy.later != 0
-            && crate::tables::keycap_later_steps(base) & policy.later != 0)
+            && match lang(base) {
+                Some(fate) => fate == LangFate::KeycapBase,
+                None => crate::tables::keycap_later_steps(base) & policy.later != 0,
+            })
 }
 
 /// Whether the comparison policy's preset drops `ch` wherever it stands: this step under
 /// `policy`, which removes every variation selector, or a later step of the preset.
 #[inline]
-fn dropped_under_comparison<const LATER: bool>(ch: char, policy: StripPolicy) -> bool {
+fn dropped_under_comparison<const LATER: bool, L: LangRows>(
+    ch: char,
+    policy: StripPolicy,
+    lang: &L,
+) -> bool {
     is_tag(ch)
         || ch == CGJ
         || is_noncharacter(ch)
         || is_other_default_ignorable(ch)
         || (policy.strip_pua && is_pua(ch))
         || is_variation_selector(ch)
-        || removed_later::<LATER>(ch, policy)
+        || removed_later::<LATER, L>(ch, policy, lang)
 }
 
 /// The character a selector attaches to: the last one written to `out` that `removed` does not
@@ -480,9 +527,13 @@ fn selector_base(
 /// that never reads [`crate::tables::keycap_later_steps`], and the linker drops the table from
 /// them. As a runtime field alone, `later` kept the table in every surface that links this
 /// step, about 9 KB on `wasm32` (#1287).
-pub(crate) fn strip_invisible_classes_into<const LATER: bool>(
+///
+/// `lang` is the caller's language for a preset whose later steps transliterate under it
+/// ([`StripPolicy::later_lang`]), and [`no_lang`] otherwise.
+pub(crate) fn strip_invisible_classes_into<const LATER: bool, L: LangRows>(
     text: &str,
     policy: StripPolicy,
+    lang: &L,
     out: &mut String,
 ) {
     debug_assert!(LATER || policy.later == 0, "a later bit with LATER false");
@@ -504,7 +555,8 @@ pub(crate) fn strip_invisible_classes_into<const LATER: bool>(
     let mut drop_keycap = false;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
-        if (drop_keycap || keycap_ahead.is_some()) && !dropped_under_comparison::<LATER>(ch, policy)
+        if (drop_keycap || keycap_ahead.is_some())
+            && !dropped_under_comparison::<LATER, L>(ch, policy, lang)
         {
             keycap_ahead = None;
             if std::mem::take(&mut drop_keycap) && ch == crate::emoji::KEYCAP {
@@ -526,8 +578,14 @@ pub(crate) fn strip_invisible_classes_into<const LATER: bool>(
             continue;
         }
         if is_variation_selector(ch) {
+            // Only the presentation selectors read their base, so a language's answer is asked
+            // for no other (#1285). The base search reads on from where the last one stopped,
+            // so skipping it here keeps it linear.
+            if !matches!(ch, '\u{FE0E}' | '\u{FE0F}') {
+                continue;
+            }
             let base = selector_base(out, &mut base_seen, &mut base, |c| {
-                removed_later::<LATER>(c, policy)
+                removed_later::<LATER, L>(c, policy, lang)
             });
             // Rendering carve-out: keep VS15/VS16 after a base Unicode registers for it, where
             // it changes the glyph. After `a` it changes nothing, which is what makes it a free
@@ -535,17 +593,15 @@ pub(crate) fn strip_invisible_classes_into<const LATER: bool>(
             // skips what a later strip removes, so the selector ends up directly after it and
             // the preset stays a fixed point.
             let keep = policy.keep_presentation_vs
-                && matches!(ch, '\u{FE0E}' | '\u{FE0F}')
                 && base.is_some_and(|b| crate::tables::is_registered_variation(b, ch));
             if keep {
                 out.push(ch);
             } else if !policy.keep_presentation_vs
-                && matches!(ch, '\u{FE0E}' | '\u{FE0F}')
-                && base.is_some_and(|b| keycap_base::<LATER>(b, policy))
+                && base.is_some_and(|b| keycap_base::<LATER, L>(b, policy, lang))
                 && *keycap_ahead.get_or_insert_with(|| {
                     chars
                         .clone()
-                        .find(|&c| !dropped_under_comparison::<LATER>(c, policy))
+                        .find(|&c| !dropped_under_comparison::<LATER, L>(c, policy, lang))
                         == Some(crate::emoji::KEYCAP)
                 })
             {
@@ -609,6 +665,7 @@ mod tests {
             strip_pua: true,
             keep_presentation_vs: false,
             later: 0,
+            later_lang: false,
         }
     }
     fn rendering() -> StripPolicy {
@@ -616,6 +673,7 @@ mod tests {
             strip_pua: false,
             keep_presentation_vs: true,
             later: 0,
+            later_lang: false,
         }
     }
 
@@ -683,6 +741,56 @@ mod tests {
             ("# \u{FE0F}", "# "),
         ] {
             assert_eq!(strip_invisible_classes(text, rendering()), want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_language_answers_where_it_moves_a_character_and_the_table_elsewhere() {
+        // #1285: the table is measured with no language. Where the caller's language moves a
+        // character, its answer replaces the table's, in both directions.
+        fn run(text: &str, policy: StripPolicy, lang: &impl LangRows) -> String {
+            let mut out = String::new();
+            strip_invisible_classes_into::<true, _>(text, policy, lang, &mut out);
+            out
+        }
+        let policy = StripPolicy {
+            later: LATER_SORT_KEY,
+            later_lang: true,
+            ..comparison()
+        };
+        let rows = |ch: char| match ch {
+            '\u{30FC}' => Some(LangFate::Removed),
+            '\u{44A}' | '\u{660}' => Some(LangFate::Kept),
+            '\u{3042}' => Some(LangFate::KeycapBase),
+            _ => None,
+        };
+        for (text, with, without) in [
+            // Removed under the language, kept (as `-`) without it.
+            (
+                "1\u{30FC}\u{FE0F}\u{20E3}",
+                "1\u{30FC}",
+                "1\u{30FC}\u{20E3}",
+            ),
+            (
+                "1\u{FE0F}\u{30FC}\u{20E3}",
+                "1\u{30FC}",
+                "1\u{30FC}\u{20E3}",
+            ),
+            // Kept under the language, removed by the table: no keycap is left to pair with.
+            ("1\u{44A}\u{FE0F}\u{20E3}", "1\u{44A}\u{20E3}", "1\u{44A}"),
+            // Kept as no keycap base, where the table folds it into one.
+            ("\u{660}\u{FE0F}\u{20E3}", "\u{660}\u{20E3}", "\u{660}"),
+            // Folded into a keycap base by the language only.
+            ("\u{3042}\u{FE0F}\u{20E3}", "\u{3042}", "\u{3042}\u{20E3}"),
+            // A character the language does not move: the table decides either way.
+            ("1\u{44C}\u{FE0F}\u{20E3}", "1\u{44C}", "1\u{44C}"),
+        ] {
+            assert_eq!(
+                run(text, policy, &rows),
+                with,
+                "{text:?} under the language"
+            );
+            assert_eq!(run(text, policy, &no_lang), without, "{text:?} without one");
         }
     }
 
@@ -937,13 +1045,13 @@ mod tests {
             "x\u{E0041}y",
             "z\u{FE0F}",
         ] {
-            strip_invisible_classes_into::<false>(s, comparison(), &mut out);
+            strip_invisible_classes_into::<false, _>(s, comparison(), &no_lang, &mut out);
             assert_eq!(
                 out,
                 strip_invisible_classes(s, comparison()),
                 "comparison: {s:?}"
             );
-            strip_invisible_classes_into::<false>(s, rendering(), &mut out);
+            strip_invisible_classes_into::<false, _>(s, rendering(), &no_lang, &mut out);
             assert_eq!(
                 out,
                 strip_invisible_classes(s, rendering()),
@@ -952,7 +1060,7 @@ mod tests {
         }
         // Buffer reuse: a previous non-empty value must be fully overwritten.
         out.push_str("STALE");
-        strip_invisible_classes_into::<false>("abc", comparison(), &mut out);
+        strip_invisible_classes_into::<false, _>("abc", comparison(), &no_lang, &mut out);
         assert_eq!(out, "abc");
     }
 }

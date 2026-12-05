@@ -15,10 +15,15 @@ runs inside `StripInvisible`, and some presets change the text after it:
 
 The facts are per preset and per `digit_policy`, in `src/tables/data/keycap_later_steps.tsv`,
 measured from the presets by `scripts/gen_keycap_later_steps.py` and keyed by the character the
-step sees (`sort_key`'s `lang` is not measured). The tests here read every row a step sees as
-typed, which is cheap. Whether the table still holds every such character is the generator's
-`--check`, which CI runs as a step; the `formal` tier runs it too, and checks the rule itself
-over every scalar.
+step sees. The tests here read every row a step sees as typed, which is cheap. Whether the table
+still holds every such character is the generator's `--check`, which CI runs as a step; the
+`formal` tier runs it too, and checks the rule itself over every scalar.
+
+- #1285: the table is measured with no language, and `sort_key` romanizes under the caller's
+  `lang`. Under `ja`, `U+30FC` maps to nothing where the default gives `-`, so it hid the base;
+  under `bg`, `ru` and `uk`, a hard or soft sign the default removes is kept, and the rule
+  paired a selector with a keycap the key did not have. The step now asks the language for the
+  character it reads. The generator's `--check` sweeps every language in `list_langs()`.
 
 Characters are spelled with `chr`, so this file holds no invisible character of its own.
 """
@@ -212,6 +217,72 @@ def test_the_rule_holds_for_every_scalar() -> None:
                     if before != want or after != want:
                         failures.append(("remove", name, policy, cp))
     assert not failures, failures[:10]
+
+
+LANG_KEEPS = [
+    ("bg", 0x42A),
+    ("bg", 0x44A),
+    ("bg", 0x1C86),
+    ("ru", 0x42A),
+    ("ru", 0x42C),
+    ("ru", 0x44A),
+    ("ru", 0x44C),
+    ("ru", 0x1C86),
+    ("uk", 0x42C),
+    ("uk", 0x44C),
+]
+
+
+@pytest.mark.parametrize("policy", POLICIES)
+@pytest.mark.parametrize("x", [chr(0x30FC), chr(0xFF70)], ids=["U+30FC", "U+FF70"])
+def test_a_character_a_language_removes_hides_no_keycap(x: str, policy: str) -> None:
+    """#1285: `ja` removes the prolonged sound mark, which the default turns into `-`."""
+
+    def key(t: str) -> str:
+        return disarm.sort_key(t, lang="ja", digit_policy=policy)
+
+    for sel in (FE0F, FE0E):
+        want = key("1" + sel + KEYCAP)
+        assert want == "1"
+        assert key("1" + x + sel + KEYCAP) == want
+        assert key("1" + sel + x + KEYCAP) == want
+
+
+@pytest.mark.parametrize(
+    ("lang", "cp"), LANG_KEEPS, ids=[f"{lg}-U+{c:04X}" for lg, c in LANG_KEEPS]
+)
+def test_a_character_a_language_keeps_ends_the_keycap(lang: str, cp: int) -> None:
+    """#1285, the mirror: the default removes the sign and the language romanizes it, so the
+    key has a letter between the digit and the mark, and the selector goes alone."""
+
+    def key(t: str) -> str:
+        return disarm.sort_key(t, lang=lang)
+
+    x = chr(cp)
+    assert key("1" + x + "2") != key("12")
+    for sel in (FE0F, FE0E):
+        assert key("1" + x + sel + KEYCAP) == key("1" + x + KEYCAP)
+        assert key("1" + sel + x + KEYCAP) == key("1" + x + KEYCAP)
+
+
+def test_what_a_language_leaves_alone() -> None:
+    # No language: the default keeps the mark on `-`.
+    assert disarm.sort_key("1" + chr(0x30FC) + FE0F + KEYCAP) == "1-" + KEYCAP
+    assert disarm.sort_key("a" + FE0F + KEYCAP, lang="ja") == "a" + KEYCAP
+    assert disarm.sort_key("1" + chr(0x30FC) + "2", lang="ja") == "12"
+    # A language without a row for the character leaves the table to decide.
+    assert disarm.sort_key("1" + chr(0x44A) + FE0F + KEYCAP, lang="ja") == "1"
+    assert disarm.sort_key(chr(0x660) + FE0F + KEYCAP, lang="ru") == "0"
+
+
+@pytest.mark.formal
+def test_every_language_keeps_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The language sweep the generator's `--check` runs in CI: every scalar each language in
+    `list_langs()` romanizes differently, through `LANG_CHECKS`."""
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import gen_keycap_later_steps as gen
+
+    assert gen.lang_report() == {}
 
 
 @pytest.mark.formal

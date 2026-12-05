@@ -33,6 +33,7 @@ const COMPARISON_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: true,
     keep_presentation_vs: false,
     later: 0,
+    later_lang: false,
 };
 
 /// The comparison policy for a preset whose later steps fold a character into a keycap base
@@ -49,7 +50,12 @@ const CANONICALIZE_STRIP: invisibles::StripPolicy =
     comparison_with_later(invisibles::LATER_CANONICALIZE);
 const CANONICALIZE_STRICT_STRIP: invisibles::StripPolicy =
     comparison_with_later(invisibles::LATER_CANONICALIZE_STRICT);
-const SORT_KEY_STRIP: invisibles::StripPolicy = comparison_with_later(invisibles::LATER_SORT_KEY);
+/// `sort_key` transliterates under the caller's `lang` after the step, so its rule reads the
+/// language's answer where it differs from the table's (#1285).
+const SORT_KEY_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
+    later_lang: true,
+    ..comparison_with_later(invisibles::LATER_SORT_KEY)
+};
 const SKELETON_KEY_STRIP: invisibles::StripPolicy =
     comparison_with_later(invisibles::LATER_SKELETON_KEY);
 
@@ -60,6 +66,7 @@ const RENDERING_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
     strip_pua: false,
     keep_presentation_vs: true,
     later: 0,
+    later_lang: false,
 };
 
 /// Safety bound on the confusables fixed-point loop (#434). A single

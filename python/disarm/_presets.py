@@ -1150,7 +1150,8 @@ def strip_zalgo(text: str, *, max_marks: int = _DEFAULT_ZALGO_MAX_MARKS) -> str:
 # `canonicalize_strict`, `sort_key` and `skeleton_key` reads a per-preset, per-policy
 # table of the characters its later steps fold into a keycap base or remove, so it can
 # remove a keycap's selector and `U+20E3` together on the keycap the preset will output
-# (#1280, #1281, `src/tables/data/keycap_later_steps.tsv`).
+# (#1280, #1281, `src/tables/data/keycap_later_steps.tsv`). `sort_key` with a `lang` asks
+# that language about the character it reads, where it romanizes it otherwise (#1285).
 
 PRESETS: dict[str, list[tuple[str, str | None]]] = {
     "canonicalize": [

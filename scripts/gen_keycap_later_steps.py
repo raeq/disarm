@@ -33,8 +33,11 @@ policy other than `numeric` a confusable pre-fold before it; `skeleton_key` runs
 `U+A69D` belongs to `U+044C`: typed directly, `U+044C` is pre-folded to `b` and never reaches
 the step as itself. A fact is recorded only when the step sees one character.
 
-`sort_key`'s `lang` is not measured: each language's table folds and removes its own
-characters, so a `sort_key` with a `lang` can still leave a bare keycap where that table does.
+`sort_key`'s `lang` is not in the table: each language folds and removes its own characters,
+and a bit per language does not fit. The step asks the language for the one character it reads
+and uses the table only where the language gives what the default gives (#1285). `--check` also
+sweeps every language in `list_langs()` through `sort_key` with four checks per character the
+language moves (`LANG_CHECKS`), and exits 1 on any failure.
 
 Between two digits, because that is where a keycap's base stands. `canonicalize_strict` removes
 890 marks between two Latin letters that `canonicalize` keeps (the cross-script strip of #615),
@@ -113,6 +116,93 @@ def compute() -> list[tuple[int, int]]:
     return sorted(rows.items())
 
 
+#: The checks of the language sweep, each on a character `x` that `sort_key` sees as typed and
+#: that the language romanizes differently from the default, with either selector:
+#:
+#: - fold:   `x` is no keycap base, the language turns it into text ending in one, and the key
+#:           of `x` sel `U+20E3` is not the key of that text sel `U+20E3`
+#: - over:   the default turns `x` into text ending in a keycap base and the language does not,
+#:           with the same comparison
+#: - remove: the language removes `x` between two digits, `canonicalize` keeps it, and `1` `x`
+#:           sel `U+20E3` or `1` sel `x` `U+20E3` has another key than `1` sel `U+20E3`
+#: - keep:   the default removes `x` between two digits, the language keeps it, and either
+#:           order has another key than `1` `x` `U+20E3`: no keycap is left to pair the
+#:           selector with, so it goes alone, as it does after a letter
+LANG_CHECKS = ("fold", "over", "remove", "keep")
+SEP = "\n"
+
+
+def _batched(f, items: list[str], size: int = 2048) -> list[str]:
+    """`f` on each item, called once per batch joined by a newline. A newline is ASCII, which
+    every step here keeps and no romanization crosses, so each item is its own run. A batch
+    whose output does not split back into as many items is redone one item at a time."""
+    out: list[str] = []
+    for lo in range(0, len(items), size):
+        chunk = items[lo : lo + size]
+        parts = f(SEP.join(chunk)).split(SEP)
+        out.extend(parts if len(parts) == len(chunk) else [f(item) for item in chunk])
+    return out
+
+
+def _seen() -> list[tuple[str, str]]:
+    """Every scalar that `sort_key`'s step sees as typed under the default policy, with its
+    case fold: what the romanization reads."""
+    import disarm
+
+    xs = [chr(cp) for cp in range(0x110000) if not 0xD800 <= cp <= 0xDFFF and cp != 0x0A]
+    heads = _batched(lambda t: disarm.normalize(t, form="NFKC"), xs)
+    kept = [x for x, h in zip(xs, heads, strict=True) if h == x]
+    return list(zip(kept, _batched(disarm.fold_case, kept), strict=True))
+
+
+def lang_failures(lang: str) -> dict[str, list[int]]:
+    """The `LANG_CHECKS` that fail under `lang`, by code point."""
+    import disarm
+
+    seen = _seen()
+    folded = [f for _, f in seen]
+    default = _batched(lambda t: disarm.transliterate(t, errors="preserve"), folded)
+    moved = _batched(lambda t: disarm.transliterate(t, lang=lang, errors="preserve"), folded)
+    out: dict[str, set[int]] = {name: set() for name in LANG_CHECKS}
+
+    def f(t: str) -> str:
+        return disarm.sort_key(t, lang=lang)
+
+    for (x, _), a, b in zip(seen, default, moved, strict=True):
+        if a == b or x in KEYCAP_BASES:
+            continue
+        fx, dx = f(x), disarm.sort_key(x)
+        removed = f("1" + x + "2") == f("12")
+        removed_default = disarm.sort_key("1" + x + "2") == disarm.sort_key("12")
+        kept = disarm.canonicalize("1" + x + "2") != disarm.canonicalize("12")
+        for sel in ("\ufe0f", "\ufe0e"):
+            k = "\u20e3"
+            if fx[-1:] in KEYCAP_BASES and f(x + sel + k) != f(fx + sel + k):
+                out["fold"].add(ord(x))
+            if dx[-1:] in KEYCAP_BASES and fx[-1:] not in KEYCAP_BASES:
+                if f(x + sel + k) != f(fx + sel + k):
+                    out["over"].add(ord(x))
+            if removed and kept:
+                want = f("1" + sel + k)
+                if f("1" + x + sel + k) != want or f("1" + sel + x + k) != want:
+                    out["remove"].add(ord(x))
+            if removed_default and not removed:
+                want = f("1" + x + k)
+                if f("1" + x + sel + k) != want or f("1" + sel + x + k) != want:
+                    out["keep"].add(ord(x))
+    return {name: sorted(cps) for name, cps in out.items()}
+
+
+def lang_report() -> dict[str, dict[str, list[int]]]:
+    """[`lang_failures`] for every language in `list_langs()` that has a failure."""
+    import disarm
+
+    langs = sorted(disarm.list_langs())
+    with Pool() as pool:
+        results = pool.map(lang_failures, langs)
+    return {lang: r for lang, r in zip(langs, results, strict=True) if any(r.values())}
+
+
 def render(rows: list[tuple[int, int]]) -> str:
     import disarm
 
@@ -140,6 +230,15 @@ def main() -> int:
             print(f"{OUT} is out of date: regenerate it", file=sys.stderr)
             return 1
         print(f"{OUT}: {len(rows)} rows, up to date")
+        failing = lang_report()
+        for lang, checks in failing.items():
+            for name, cps in checks.items():
+                if cps:
+                    listed = " ".join(f"U+{cp:04X}" for cp in cps[:20])
+                    print(f"sort_key lang={lang} {name}: {len(cps)} ({listed})", file=sys.stderr)
+        if failing:
+            return 1
+        print("sort_key keeps the keycap rule under every language in list_langs()")
         return 0
     OUT.write_text(text, encoding="utf-8")
     print(f"wrote {len(rows)} rows to {OUT}")

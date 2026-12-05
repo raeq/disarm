@@ -292,14 +292,21 @@ fn checked_size(name: &str, value: jlong) -> Result<usize, String> {
 
 // ── Transliteration ─────────────────────────────────────────────────────────────
 
-/// Unicode → ASCII with the default scheme (the borrow-on-no-op fast path).
+/// Unicode → ASCII with the default scheme, after the registered replacements.
 #[jni_mangle("dev.disarm.internal.Native")]
 pub fn transliterate<'l>(
-    env: EnvUnowned<'l>,
+    mut env: EnvUnowned<'l>,
     _class: JClass<'l>,
     input: JString<'l>,
 ) -> JObject<'l> {
-    map_str(env, input, |t| api::transliterate(t).into_owned())
+    env.with_env(|env| -> JniResult<JObject> {
+        let text = read_str(env, &input)?;
+        match api::transliterate(&text) {
+            Ok(result) => Ok(env.new_string(result.into_owned())?.into()),
+            Err(e) => Err(throw_core(env, &e)),
+        }
+    })
+    .resolve::<Policy>()
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`) and

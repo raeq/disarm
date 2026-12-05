@@ -72,10 +72,12 @@ fn to_lexicon(v: Vec<String>) -> HashSet<String> {
 
 // ── Transliteration ───────────────────────────────────────────────────────────
 
-/// Unicode → ASCII with the default scheme (the borrow-on-no-op fast path).
+/// Unicode → ASCII with the default scheme, after the registered replacements.
 #[napi]
-pub fn transliterate(text: String) -> String {
-    api::transliterate(&text).into_owned()
+pub fn transliterate(text: String) -> Result<String, NapiError> {
+    api::transliterate(&text)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`)

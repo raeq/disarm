@@ -227,10 +227,12 @@ impl magnus::TryConvert for Wtf8Text {
 
 // ── Transliteration ───────────────────────────────────────────────────────────
 
-/// `Disarm._transliterate(text)` — Unicode → ASCII with the default scheme (the
-/// common case; keeps the core's borrow-on-no-op fast path).
-fn transliterate(text: Wtf8Text) -> String {
-    api::transliterate(&text).into_owned()
+/// `Disarm._transliterate(text)` — Unicode → ASCII with the default scheme, after the
+/// registered replacements (the common case; keeps the core's borrow-on-no-op fast path).
+fn transliterate(text: Wtf8Text) -> Result<String, Error> {
+    api::transliterate(&text)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// `Disarm._transliterate_opts(text, "default" | "strict_iso9" | "gost7034", lang)`

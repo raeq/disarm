@@ -99,8 +99,8 @@ every binding; the `rag_ingest` preset is a Python pipeline:
     ```rust
     use disarm::api;
 
-    assert_eq!(api::transliterate("नमस्ते"), "namaste");
-    assert_eq!(api::transliterate("Привет, мир"), "Privet, mir");
+    assert_eq!(api::transliterate("नमस्ते").unwrap(), "namaste");
+    assert_eq!(api::transliterate("Привет, мир").unwrap(), "Privet, mir");
     ```
 
 === "Ruby"
@@ -247,7 +247,7 @@ Romanization is not a free win, and fertility is not the whole story:
       ```rust
       use disarm::api;
 
-      assert_eq!(api::transliterate("東京タワー"), "dong jing tawa-");
+      assert_eq!(api::transliterate("東京タワー").unwrap(), "dong jing tawa-");
       ```
 
   === "Ruby"

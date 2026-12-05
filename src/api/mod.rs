@@ -71,8 +71,10 @@ pub trait DisarmStr: AsRef<str> {
         strip_accents(self.as_ref())
     }
     /// See [`transliterate`].
-    #[must_use]
-    fn transliterate(&self) -> Cow<'_, str> {
+    ///
+    /// # Errors
+    /// Propagates [`transliterate`]'s error.
+    fn transliterate(&self) -> Result<Cow<'_, str>, Error> {
         transliterate(self.as_ref())
     }
     /// See [`demojize`].
@@ -314,7 +316,7 @@ mod tests {
     #[test]
     fn transliterate_surface() {
         // ASCII passes through unchanged (Cow::Borrowed fast path).
-        assert_eq!(transliterate("hello"), "hello");
+        assert!(matches!(transliterate("hello"), Ok(Cow::Borrowed("hello"))));
         // Cyrillic transliterates through the builder. Every character has a mapping, so
         // the replacement never appears.
         let out = Transliterate::new()

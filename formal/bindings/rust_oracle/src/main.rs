@@ -157,7 +157,7 @@ fn run_case(case: &str, t: &str) -> Option<R> {
     use api::DigitPolicy as D;
     let pol = |p: &str| -> D { p.parse().unwrap() };
     Some(match case {
-        "tr" => Ok(s(api::transliterate(t))),
+        "tr" => api::transliterate(t).map(s),
         "tr_iso9" => tr(t, Some(api::Scheme::StrictIso9), None),
         "tr_gost" => tr(t, Some(api::Scheme::GostR7034), None),
         "tr_de" => tr(t, None, Some("de")),

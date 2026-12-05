@@ -41,11 +41,12 @@ and the CLDR emoji annotations) is © Unicode, Inc., under the
 to travel with every copy, so the full text is in the `NOTICE` file each disarm package
 ships, beside the credit for the adapted confusable-vision data described below.
 
-Three of those rows are crate dependencies rather than bundled tables, and all three are
-**floating** requirements (`unicode-normalization = "0.1"`, `unicode-segmentation = "1"`,
-`idna = "1"`). A `cargo update` can therefore move the Unicode data behind a security
-verdict with no disarm code change at all. That property is why the normalization row was
-written down in the first place (#642), and it applies unchanged to the other two (#716).
+Three of those rows are crate dependencies rather than bundled tables. Two are
+**floating** requirements (`unicode-segmentation = "1"`, `idna = "1"`), so a `cargo update`
+can move the Unicode data behind a security verdict with no disarm code change at all.
+`unicode-normalization` floated too until it was pinned exactly (`=0.1.26`), because every
+stored key passes through it. That property is why the normalization row was written down
+in the first place (#642), and it applies unchanged to the other two (#716).
 
 The `idna` row pins a crate version rather than a Unicode version, deliberately. `idna`
 publishes no version constant, and the UTS #46 tables it uses arrive through two levels of

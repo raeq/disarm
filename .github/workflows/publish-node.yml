@@ -17,6 +17,14 @@ on:
 permissions:
   contents: read
 
+# `--locked` on the publish path: a release builds the committed Cargo.lock, with only
+# the core moved to the version this ref releases (scripts/pin_published_core.sh).
+# Validation runs append a [patch.crates-io] redirect to the in-repo core, which
+# rewrites the lockfile's core entry, so they build unlocked. Steps write
+# `${CARGO_LOCKED:+--locked}`; tests/test_lockfiles.py holds every compile to it.
+env:
+  CARGO_LOCKED: ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
+
 defaults:
   run:
     working-directory: bindings/node
@@ -84,7 +92,7 @@ jobs:
           set -uo pipefail
           # No [patch.crates-io] redirect: `build` applies that only on non-publish
           # events (#374), so this resolves exactly what the publish build will.
-          if cargo check --quiet 2>/tmp/core-check.log; then
+          if cargo check --locked --quiet 2>/tmp/core-check.log; then
             echo "The published core builds this glue."
             exit 0
           fi
@@ -184,7 +192,10 @@ jobs:
       - name: Build the native addon
         # Against the PUBLISHED core on release/dispatch (the shipped prebuild);
         # against the in-repo core on push-to-main validation (see the #374 step above).
-        run: npx napi build --platform --release --target ${{ matrix.settings.target }} --js binding.js --dts binding.d.ts
+        # bash on every host: the matrix includes windows-latest, whose default shell
+        # would not expand `${CARGO_LOCKED:+...}`.
+        shell: bash
+        run: npx napi build --platform --release --target ${{ matrix.settings.target }} --js binding.js --dts binding.d.ts ${CARGO_LOCKED:+-- --locked}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

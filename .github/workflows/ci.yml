@@ -49,6 +49,7 @@ jobs:
               - '**.rs'
               - '**.toml'
               - '**.tsv'
+              - 'Cargo.lock'
               - '.github/workflows/**'
             docs:
               - 'docs/**'
@@ -64,6 +65,7 @@ jobs:
               - '**.rs'
               - '**.toml'
               - '**.tsv'
+              - 'Cargo.lock'
               - '.github/workflows/**'
               - 'bindings/**'
             # The Ruby binding must rebuild when ITS OWN code changes AND when the
@@ -223,8 +225,8 @@ jobs:
         # Build the crate from a packaged tarball with the default (pure) feature
         # set, exactly as a `cargo add disarm` consumer receives it. Catches
         # missing files (readme/license), bad metadata, or pure-build breakage
-        # before a release ever reaches crates.io.
-        run: cargo package --no-default-features
+        # before a release ever reaches crates.io. `--locked`, as publish.yml packages it.
+        run: cargo package --no-default-features --locked
 
       - name: Rust API semver check (#42, advisory)
         # The semver-governed Rust surface is `disarm::api` + the error types
@@ -264,6 +266,11 @@ jobs:
 
       - name: Type check (mypy)
         run: mypy python/disarm --ignore-missing-imports
+
+      - name: Committed lockfiles match their manifests
+        # The publish path builds with `--locked`, so a lockfile left behind by a manifest
+        # change would fail the release. This fails the pull request instead.
+        run: python3 scripts/check_lockfiles.py
 
 
   # ── Changelog fragment (#993) ───────────────────────────────────
@@ -1185,8 +1192,9 @@ jobs:
 
 
   # ── Security audit (#105: cargo audit for RustSec advisories) ──
-  # Runs on every PR and weekly. Cargo.lock is not committed (it is .gitignored
-  # for this library), so generate it before auditing.
+  # Runs on every PR and weekly, over the five committed lockfiles: the core's and each
+  # binding workspace's, which are what a release builds (#1328). The first step installs
+  # cargo-audit and the rest find it. `!cancelled()` so one finding does not hide another.
   cargo-audit:
     name: Cargo audit (RustSec)
     runs-on: ubuntu-latest
@@ -1209,19 +1217,44 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
 
-      - name: Generate Cargo.lock
-        run: cargo generate-lockfile
-
-      - name: Run cargo audit
+      - name: Run cargo audit (the core)
         uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998  # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Run cargo audit (Node binding)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998  # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: bindings/node
+
+      - name: Run cargo audit (Ruby binding)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998  # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: bindings/ruby
+
+      - name: Run cargo audit (Java binding)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998  # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: bindings/java/rust
+
+      - name: Run cargo audit (C ABI)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998  # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: bindings/cabi
+
 
   # ── Supply-chain policy gate (#260: licenses, bans, sources via cargo-deny) ──
   # Runs on every PR (like cargo audit): a dependency's license or source can
-  # change without any code change here. Cargo.lock is gitignored, so generate it
-  # first; the policy lives in deny.toml.
+  # change without any code change here. It reads the committed Cargo.lock
+  # (`--locked`), the graph a release builds; the policy lives in deny.toml.
   cargo-deny:
     name: Cargo deny (supply-chain)
     runs-on: ubuntu-latest
@@ -1232,12 +1265,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
 
-      - name: Generate Cargo.lock
-        run: cargo generate-lockfile
-
       - name: Run cargo deny
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa  # v2.1.5
         with:
+          # The action's default is `--all-features`; `--locked` fails rather than
+          # re-resolving a lockfile that no longer matches the manifest.
+          arguments: --all-features --locked
           # licenses / bans / sources only — RustSec advisories are owned by the
           # dedicated `cargo audit` job above (#260).
           command: check licenses bans sources

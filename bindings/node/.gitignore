@@ -1,4 +1,4 @@
-# Rust build output (Cargo.lock is gitignored repo-wide, as for the core and the gem)
+# Rust build output (Cargo.lock is committed, as for the core and the gem)
 target/
 
 # npm

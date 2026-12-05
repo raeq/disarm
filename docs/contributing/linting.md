@@ -92,7 +92,8 @@ BINDING=bindings/java/rust  bash scripts/perf_lint.sh
   && LD_LIBRARY_PATH="$PWD/target/release" /tmp/disarm_smoke )
 ```
 
-**Restore every manifest afterwards** (`git checkout -- <manifest>`). A committed
+**Restore every manifest and its lockfile afterwards** (`git checkout -- <manifest>
+<lockfile>`). The redirect rewrites the committed `Cargo.lock` too, and a committed
 relative-path redirect breaks release packaging.
 
 Skip the binding block only when `git status` shows no `bindings/` file changed and no

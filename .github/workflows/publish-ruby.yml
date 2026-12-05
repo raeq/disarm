@@ -33,6 +33,14 @@ on:
 permissions:
   contents: read
 
+# `--locked` on the publish path: a release builds the committed Cargo.lock, with only
+# the core moved to the version this ref releases (scripts/pin_published_core.sh).
+# Validation runs append a [patch.crates-io] redirect to the in-repo core, which
+# rewrites the lockfile's core entry, so they build unlocked. Steps write
+# `${CARGO_LOCKED:+--locked}`; tests/test_lockfiles.py holds every compile to it.
+env:
+  CARGO_LOCKED: ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
+
 jobs:
   test:
     name: Test (Ruby ${{ matrix.ruby }})
@@ -93,6 +101,11 @@ jobs:
         shell: bash
         run: bash ../../scripts/pin_published_core.sh .
       - run: bundle exec rake compile
+        env:
+          # rb-sys adds this to its cargo command line (`RB_SYS_EXTRA_CARGO_ARGS ?=` in
+          # the generated Makefile). The cross-gem container below takes no such
+          # argument; the pin step before it is what checks that lockfile.
+          RB_SYS_EXTRA_CARGO_ARGS: ${{ env.CARGO_LOCKED && '--locked' || '' }}
       - run: bundle exec rake spec
       # Verify the docs' Ruby `# =>` examples against the freshly-built binding
       # (#50). Run from the repo root so the script can reach docs/ and the gem.
@@ -170,7 +183,7 @@ jobs:
           set -uo pipefail
           # No [patch.crates-io] redirect: `build` applies that only on non-publish
           # events (#374), so this resolves exactly what the publish build will.
-          if cargo check --quiet 2>/tmp/core-check.log; then
+          if cargo check --locked --quiet 2>/tmp/core-check.log; then
             echo "The published core builds this glue."
             exit 0
           fi

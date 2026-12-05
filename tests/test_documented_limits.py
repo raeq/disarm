@@ -8,6 +8,7 @@ assumption rather than a crash.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -242,10 +243,31 @@ def test_a_partly_folded_word_is_what_the_seam_check_sees() -> None:
 
 def _changelog_section(version: str) -> str:
     """One release's section, flat. The 0.18.0 sentence below is in two of them, so a check of
-    the whole file passes with no edit to the note (#1139)."""
-    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    start = text.index(f"\n## [{version}]")
-    return " ".join(text[start : text.index("\n## [", start + 1)].split())
+    the whole file passes with no edit to the note (#1139). An older series has moved, verbatim,
+    to its page under `docs/changelog/`."""
+    series = ".".join(version.split(".")[:2])
+    page = ROOT / "docs" / "changelog" / f"{series}.md"
+    for path in (ROOT / "CHANGELOG.md", page):
+        if not path.is_file():
+            raise AssertionError(
+                f"{path.relative_to(ROOT).as_posix()} does not exist, so `## [{version}]` is "
+                "in neither CHANGELOG.md nor its archive page"
+            )
+        text = path.read_text(encoding="utf-8")
+        start = text.find(f"\n## [{version}]")
+        if start != -1:
+            end = text.find("\n## [", start + 1)
+            return " ".join(text[start : end if end != -1 else len(text)].split())
+    raise AssertionError(
+        f"no `## [{version}]` section in CHANGELOG.md or {page.relative_to(ROOT).as_posix()}"
+    )
+
+
+def test_a_missing_archive_page_fails_with_the_page_and_the_version() -> None:
+    """A version whose series has no page is a real failure, reported as one: an
+    `AssertionError` naming the page and the version, not a bare `FileNotFoundError`."""
+    with pytest.raises(AssertionError, match=r"docs/changelog/0\.0\.md.*0\.0\.1"):
+        _changelog_section("0.0.1")
 
 
 PROFILES_MOVED_IN_0_18_0 = (
@@ -300,7 +322,7 @@ def _flat(relative: str) -> str:
     return " ".join((ROOT / relative).read_text(encoding="utf-8").split())
 
 
-def _surfaces():
+def _surfaces() -> dict[str, Callable[[str], str]]:
     return {
         "canonicalize": disarm.canonicalize,
         "llm_guardrail": disarm.get_pipeline("llm_guardrail"),

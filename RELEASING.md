@@ -142,16 +142,17 @@ above the previous release: nothing already in the file changes. It also deletes
 fragments it consumed, which is the change that closes the cycle — leave them in and the
 next release repeats them.
 
-**`CHANGELOG.md` keeps one minor series: the one being released.** Every older series
-moves to its own page, `docs/changelog/<minor>.md`, as 0.1 to 0.14 already have. Move
-them in the release pull request, beside the assembly, because CI accepts an edit to
-`CHANGELOG.md` only alongside consumed fragments. Copy each section verbatim under the
-two-line header the existing archive pages carry, add the page to the `mkdocs.yml` nav
-and to the table in `docs/changelog/index.md`, and correct the sentence on that page that
-says where the main changelog starts. `git diff --stat CHANGELOG.md` then shows the new
-section's insertions and the moved sections' deletions, and nothing else.
+**`CHANGELOG.md` keeps one minor series: the newest.** Every older series moves to its
+own page, `docs/changelog/<minor>.md`, as 0.1 to 0.20 already have. Move it in a pull
+request of its own once the release has merged: CI accepts a `CHANGELOG.md` edit that
+only removes whole released sections and rewrites the `Releases before …` line, provided
+every removed line arrives verbatim on its series' page. To run that check locally:
+`python scripts/check_changelog_archive.py`. Copy each section verbatim under the
+two-line header the existing archive pages carry, and add the page to the `mkdocs.yml`
+nav and to the table in `docs/changelog/index.md`. `git diff --stat CHANGELOG.md` then
+shows the moved sections' deletions and the rewritten line, and nothing else.
 
-Do this **before** the version bump below, in the same pull request. Two reasons: the
+Assemble **before** the version bump below, in the same pull request. Two reasons: the
 assembled section is what the version number is chosen against (a fragment under *Added*
 or *Changed (breaking)* means this cannot be a patch, per *Patch / point release* above),
 and it is what CI's changelog gate recognises as a release. `towncrier check` counts the

@@ -422,6 +422,9 @@ PATHOLOGICAL = {
 }
 
 
+# `serial`: a wall-clock bound, so it runs on a box with no other test workers on it
+# (tests/test_serial_tier.py). The Hypothesis runs deselect it; CI's serial step runs it.
+@pytest.mark.serial
 @pytest.mark.parametrize("label,s", list(PATHOLOGICAL.items()))
 def test_no_pathological_blowup(label, s):
     for name, f in TRANSFORMS:

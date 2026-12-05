@@ -505,10 +505,14 @@ jobs:
         # Every property test, a few examples each, so a pull request that breaks a
         # property fails on that pull request and not in the next nightly's issue. The
         # `pr` profile (tests/conftest.py) is derandomized, so every push replays the
-        # same inputs, and it caps each test's pinned budget at PR_MAX_EXAMPLES: 554
-        # tests in 4.1s on four local workers. The nightly is the search, with the
+        # same inputs, and it caps each test's pinned budget at PR_MAX_EXAMPLES: 549
+        # tests in about 4s on four local workers. The nightly is the search, with the
         # full budget and a fresh seed. tests/test_hypothesis_pr_smoke.py holds this.
-        run: pytest -m hypothesis --hypothesis-profile=pr -n auto --dist loadfile -q --tb=short
+        #
+        # `not serial`: this `-m` replaces the one in `addopts` too, and a Hypothesis
+        # module can hold a wall-clock test. The serial step above runs it, on a box with
+        # no other workers on it (tests/test_serial_tier.py).
+        run: pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile -q --tb=short
 
       - name: The keycap table is current (#1280, #1281)
         # `src/tables/data/keycap_later_steps.tsv` is measured from the presets. A confusables,

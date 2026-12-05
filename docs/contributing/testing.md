@@ -135,13 +135,13 @@ the input-handling boundary; the nightly is the safety net.
 Every pull request also runs the whole tier, small, in the `test` job:
 
 ```bash
-pytest -m hypothesis --hypothesis-profile=pr -n auto --dist loadfile
+pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile
 ```
 
 The `pr` profile in `tests/conftest.py` is derandomized, so each push replays the same
 examples and a failure reproduces from that command alone. Most tests pin `max_examples`
 in their own `@settings`, which a profile cannot lower, so under this profile the
-conftest caps every test at `PR_MAX_EXAMPLES` (50): 554 tests in 4.1s on four local
+conftest caps every test at `PR_MAX_EXAMPLES` (50): 549 tests in about 4s on four local
 workers. It catches a property a change breaks outright; the nightly searches for the
 rare input.
 
@@ -179,7 +179,8 @@ gated elsewhere:
   interrupted run leaves behind.
 - `test_performance_claims`' ratio floors need the pinned comparators from the
   `bench` extra and skip without them. They also fail against a debug
-  `maturin develop` build, which is a false alarm rather than a regression.
+  `maturin develop` build, which is a false alarm rather than a regression. They read
+  a wall clock, so they are `serial` as well: run them with `pytest -m serial -n 0`.
 
 ## The suite runs in parallel by default
 
@@ -237,6 +238,19 @@ with the runner to itself. `tests/test_serial_tier.py` fails if any of the three
 missing. Locally, run `pytest -m serial -n 0`. The guard counts the cores in the
 process's affinity mask (`taskset`, a container's cpuset), not the host's, and still
 skips below two.
+
+The same holds for any test that times itself with a wall clock and asserts on the
+result. On a loaded runner it measures the other workers along with the code, and the
+linearity bound on `normalize` in `test_cve_vectors.py` once failed that way on a matrix
+leg with no change to the code. So every test that reaches `time.perf_counter`,
+`time.monotonic`, `time.time` or `timeit` is `serial` too, and
+`test_every_test_that_reads_a_wall_clock_is_serial` reads the source of `tests/` with
+`ast` to fail one that is not. It follows a test into the helpers of its own module,
+its class's methods and the fixtures it names. The CPU clocks, `time.thread_time` and
+`time.process_time`, count only this thread's or process's time, so other workers do
+not move them: `test_growth_census.py` uses `thread_time` and runs in parallel. The
+Hypothesis runs say `not serial` as well, since a Hypothesis module can hold a timed
+test.
 
 ## Don't let a stray virtualenv into the corpus
 

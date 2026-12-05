@@ -116,7 +116,7 @@ def _test_job_hypothesis_commands() -> list[list[str]]:
         for line in str(step.get("run", "")).splitlines():
             if line.strip().startswith("pytest "):
                 argv = shlex.split(line, comments=True)
-                if "-m" in argv and argv[argv.index("-m") + 1] == "hypothesis":
+                if "-m" in argv and argv[argv.index("-m") + 1].startswith("hypothesis"):
                     commands.append(argv)
     return commands
 

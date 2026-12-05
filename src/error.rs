@@ -137,6 +137,36 @@ pub(crate) enum ErrorRepr {
         got: String,
     },
 
+    /// Invalid `AmbiguousWidth` token (`AmbiguousWidth::from_str`).
+    #[error("ambiguous width must be 'narrow' or 'wide', got '{got}'")]
+    InvalidAmbiguousWidth {
+        /// The offending value.
+        got: String,
+    },
+
+    /// Invalid `OnMalformed` token (`OnMalformed::from_str`).
+    #[error("on_malformed must be 'replace' or 'fail', got '{got}'")]
+    InvalidOnMalformed {
+        /// The offending value.
+        got: String,
+    },
+
+    /// A `Scheme` the catalog key has no romanization step for (`CatalogKey::try_run`).
+    #[error("catalog_key supports the 'default' and 'strict_iso9' schemes, got '{got}'")]
+    UnsupportedCatalogScheme {
+        /// The offending scheme's token.
+        got: String,
+    },
+
+    /// A name that is neither a preset nor a policy profile (`Preset::from_str`).
+    #[error("unknown preset '{got}'; available: {available}")]
+    UnknownPreset {
+        /// The offending name.
+        got: String,
+        /// Comma-joined list of the accepted names.
+        available: String,
+    },
+
     /// Unknown named policy profile passed to `get_pipeline` (#404).
     #[error("unknown profile '{got}'; available: {available}")]
     UnknownProfile {
@@ -480,6 +510,10 @@ impl ErrorRepr {
             ErrorRepr::InvalidScheme { .. } => "invalid_scheme",
             ErrorRepr::InvalidUrlComponent { .. } => "invalid_url_component",
             ErrorRepr::InvalidReverseLang { .. } => "invalid_reverse_lang",
+            ErrorRepr::InvalidAmbiguousWidth { .. } => "invalid_ambiguous_width",
+            ErrorRepr::InvalidOnMalformed { .. } => "invalid_on_malformed",
+            ErrorRepr::UnsupportedCatalogScheme { .. } => "unsupported_catalog_scheme",
+            ErrorRepr::UnknownPreset { .. } => "unknown_preset",
             ErrorRepr::InvalidLogReplacement { .. } => "invalid_log_replacement",
             ErrorRepr::InvalidFilenameSeparator { .. } => "invalid_filename_separator",
             ErrorRepr::UnknownProfile { .. } => "unknown_profile",
@@ -584,6 +618,10 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::InvalidScheme { .. }
             | ErrorRepr::InvalidUrlComponent { .. }
             | ErrorRepr::InvalidReverseLang { .. }
+            | ErrorRepr::InvalidAmbiguousWidth { .. }
+            | ErrorRepr::InvalidOnMalformed { .. }
+            | ErrorRepr::UnsupportedCatalogScheme { .. }
+            | ErrorRepr::UnknownPreset { .. }
             | ErrorRepr::InvalidLogReplacement { .. }
             | ErrorRepr::InvalidFilenameSeparator { .. }
             | ErrorRepr::UnknownProfile { .. }
@@ -688,6 +726,10 @@ impl Error {
             | ErrorRepr::InvalidScheme { .. }
             | ErrorRepr::InvalidUrlComponent { .. }
             | ErrorRepr::InvalidReverseLang { .. }
+            | ErrorRepr::InvalidAmbiguousWidth { .. }
+            | ErrorRepr::InvalidOnMalformed { .. }
+            | ErrorRepr::UnsupportedCatalogScheme { .. }
+            | ErrorRepr::UnknownPreset { .. }
             | ErrorRepr::InvalidLogReplacement { .. }
             | ErrorRepr::InvalidFilenameSeparator { .. }
             | ErrorRepr::UnknownProfile { .. }
@@ -850,6 +892,13 @@ mod tests {
             ErrorRepr::InvalidPlatform { got: "x".into() },
             ErrorRepr::InvalidTargetScript { got: "x".into() },
             ErrorRepr::InvalidLogReplacement { codepoint: 0x0A },
+            ErrorRepr::InvalidAmbiguousWidth { got: "x".into() },
+            ErrorRepr::InvalidOnMalformed { got: "x".into() },
+            ErrorRepr::UnsupportedCatalogScheme { got: "x".into() },
+            ErrorRepr::UnknownPreset {
+                got: "x".into(),
+                available: "a, b".into(),
+            },
             ErrorRepr::InvalidFilenameSeparator { codepoint: 0x2F },
             ErrorRepr::UnknownLang {
                 got: "x".into(),
@@ -941,6 +990,22 @@ mod tests {
                 false,
             ),
             (ErrorRepr::InvalidTargetScript { got: MARKER.into() }, true),
+            (
+                ErrorRepr::InvalidAmbiguousWidth { got: MARKER.into() },
+                true,
+            ),
+            (ErrorRepr::InvalidOnMalformed { got: MARKER.into() }, true),
+            (
+                ErrorRepr::UnsupportedCatalogScheme { got: MARKER.into() },
+                true,
+            ),
+            (
+                ErrorRepr::UnknownPreset {
+                    got: MARKER.into(),
+                    available: "a, b".into(),
+                },
+                true,
+            ),
             (
                 ErrorRepr::UnknownLang {
                     got: MARKER.into(),

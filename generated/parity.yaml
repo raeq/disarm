@@ -2,6 +2,15 @@
 # Python=__all__, Rust=pub fn + pub use re-exports, Ruby=def lines, Node=export function,
 # Java=public static, Kotlin=fun (extension receiver skipped), C ABI=disarm_* in disarm.h.
 operations:
+  - id: analyze_hostname
+    names:
+      rust: analyze_hostname
+      python: analyze_hostname
+      ruby: analyze_hostname
+      node: analyzeHostname
+      java: analyzeHostname
+      kotlin: analyzeHostname
+      cabi: analyze_hostname
   - id: analyze_hostname_with
     names:
       rust: analyze_hostname_with

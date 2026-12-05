@@ -12,5 +12,6 @@ for h in [
     "ev\U0001d173il.com",
     "ev\u115fil.com",
 ]:
-    suspicious, a = disarm.is_suspicious_hostname(h)
+    a = disarm.analyze_hostname(h)
+    suspicious = a.suspicious
     print(ascii(h), suspicious, a.has_invisible, a.canonical)

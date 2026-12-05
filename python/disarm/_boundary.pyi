@@ -63,6 +63,9 @@ from disarm._core import (
     UnsupportedError as UnsupportedError,
 )
 from disarm._core import (
+    _analyze_hostname as _analyze_hostname,
+)
+from disarm._core import (
     _anomaly_severity as _anomaly_severity,
 )
 from disarm._core import (
@@ -178,9 +181,6 @@ from disarm._core import (
 )
 from disarm._core import (
     _is_normalized_stream_safe as _is_normalized_stream_safe,
-)
-from disarm._core import (
-    _is_suspicious_hostname as _is_suspicious_hostname,
 )
 from disarm._core import (
     _is_zalgo as _is_zalgo,

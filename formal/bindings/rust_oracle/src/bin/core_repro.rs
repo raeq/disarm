@@ -18,8 +18,12 @@ fn main() {
         let s = c.to_string();
         let a = api::strip_accents(&s);
         let n = api::normalize(&a, "NFC".parse().unwrap());
-        println!("  strip_accents(U+{:04X}) = U+{:04X}; NFC of that = U+{:04X}", c as u32,
-                 a.chars().next().unwrap() as u32, n.chars().next().unwrap() as u32);
+        println!(
+            "  strip_accents(U+{:04X}) = U+{:04X}; NFC of that = U+{:04X}",
+            c as u32,
+            a.chars().next().unwrap() as u32,
+            n.chars().next().unwrap() as u32
+        );
     }
     println!("  strip_accents(\"a\\u{{37e}}\\u{{301}}\") = {:?} (the owning path, taken when a mark is present)",
              api::strip_accents("a\u{37e}\u{301}"));
@@ -31,7 +35,10 @@ fn main() {
         let out = api::Transliterate::new().lang(lang).run(kyiv);
         println!("  Transliterate::new().lang({lang:?}).run(kyiv) = {out:?}");
     }
-    println!("  search_key(kyiv, Some(\"UK\")) = {:?}", api::search_key(kyiv, Some("UK")).map_err(|e| e.to_string()));
+    println!(
+        "  search_key(kyiv, Some(\"UK\")) = {:?}",
+        api::search_key(kyiv, Some("UK")).map_err(|e| e.to_string())
+    );
 
     // E1: registered replacements are applied by the Python binding's transliterate,
     // but not by the public api::transliterate / Transliterate::run.
@@ -40,15 +47,28 @@ fn main() {
     m.insert("foo".to_owned(), "bar".to_owned());
     api::register_replacements(m).expect("register");
     println!("  after register_replacements({{\"foo\": \"bar\"}}):");
-    println!("  api::transliterate(\"foo\")                 = {:?}", api::transliterate("foo"));
-    println!("  Transliterate::new().lang(\"de\").run(\"foo\") = {:?}", api::Transliterate::new().lang("de").run("foo"));
-    println!("  api::search_key(\"foo\", None)              = {:?}", api::search_key("foo", None).map_err(|e| e.to_string()));
+    println!(
+        "  api::transliterate(\"foo\")                 = {:?}",
+        api::transliterate("foo")
+    );
+    println!(
+        "  Transliterate::new().lang(\"de\").run(\"foo\") = {:?}",
+        api::Transliterate::new().lang("de").run("foo")
+    );
+    println!(
+        "  api::search_key(\"foo\", None)              = {:?}",
+        api::search_key("foo", None).map_err(|e| e.to_string())
+    );
 
     // E2: the documented kind of a sealed-registration error.
     println!("-- E2: kind of the error a sealed registration returns --");
     api::seal_registrations();
     let e = api::register_replacements(HashMap::new()).expect_err("sealed");
-    println!("  register_replacements after seal: kind = {:?}, message = {:?}", e.kind(), e.to_string());
+    println!(
+        "  register_replacements after seal: kind = {:?}, message = {:?}",
+        e.kind(),
+        e.to_string()
+    );
     let e = api::register_lang("xx", HashMap::new()).expect_err("sealed");
     println!("  register_lang after seal:         kind = {:?}", e.kind());
     let e = api::clear_replacements().expect_err("sealed");

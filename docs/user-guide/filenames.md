@@ -23,14 +23,14 @@
 === "Rust"
 
     ```rust
-    use disarm::api::{self, Platform};
+    use disarm::api::SanitizeFilename;
 
-    // sanitize_filename(text, separator, max_length, platform, lang, preserve_extension)
-    assert_eq!(api::sanitize_filename("my<file>:v2.txt", "_", 255, Platform::Universal, None, true).unwrap(), "my_file_v2.txt");
-    assert_eq!(api::sanitize_filename("café résumé.pdf", "_", 255, Platform::Universal, None, true).unwrap(), "cafe_resume.pdf");
-    assert_eq!(api::sanitize_filename("../../../etc/passwd", "_", 255, Platform::Universal, None, true).unwrap(), "_.etcpasswd");
+    // `new()` carries the defaults: "_", 255, Platform::Universal, no lang, keep the extension
+    assert_eq!(SanitizeFilename::new().try_run("my<file>:v2.txt").unwrap(), "my_file_v2.txt");
+    assert_eq!(SanitizeFilename::new().try_run("café résumé.pdf").unwrap(), "cafe_resume.pdf");
+    assert_eq!(SanitizeFilename::new().try_run("../../../etc/passwd").unwrap(), "_.etcpasswd");
     // CON.txt is a Windows reserved name
-    assert_eq!(api::sanitize_filename("CON.txt", "_", 255, Platform::Universal, None, true).unwrap(), "_CON.txt");
+    assert_eq!(SanitizeFilename::new().try_run("CON.txt").unwrap(), "_CON.txt");
     ```
 
 === "Ruby"
@@ -68,9 +68,9 @@ Character used to replace illegal characters (default: `"_"`):
 === "Rust"
 
     ```rust
-    use disarm::api::{self, Platform};
+    use disarm::api::SanitizeFilename;
 
-    assert_eq!(api::sanitize_filename("hello:world", "-", 255, Platform::Universal, None, true).unwrap(), "hello-world");
+    assert_eq!(SanitizeFilename::new().separator("-").try_run("hello:world").unwrap(), "hello-world");
     ```
 
 === "Ruby"
@@ -144,16 +144,16 @@ Target platform for sanitization rules:
 === "Rust"
 
     ```rust
-    use disarm::api::{self, Platform};
+    use disarm::api::{Platform, SanitizeFilename};
 
     // Universal (default) — safe on all platforms
-    assert_eq!(api::sanitize_filename("my:file?.txt", "_", 255, Platform::Universal, None, true).unwrap(), "my_file.txt");
+    assert_eq!(SanitizeFilename::new().try_run("my:file?.txt").unwrap(), "my_file.txt");
 
     // POSIX — only / and NUL are illegal
-    assert_eq!(api::sanitize_filename("my:file?.txt", "_", 255, Platform::Posix, None, true).unwrap(), "my:file?.txt");
+    assert_eq!(SanitizeFilename::new().platform(Platform::Posix).try_run("my:file?.txt").unwrap(), "my:file?.txt");
 
     // Windows — additionally forbids < > : " | ? * and reserved names
-    assert_eq!(api::sanitize_filename("CON.txt", "_", 255, Platform::Windows, None, true).unwrap(), "_CON.txt");
+    assert_eq!(SanitizeFilename::new().platform(Platform::Windows).try_run("CON.txt").unwrap(), "_CON.txt");
     ```
 
 === "Ruby"
@@ -200,13 +200,13 @@ Language profile for transliteration of non-ASCII characters:
 === "Rust"
 
     ```rust
-    use disarm::api::{self, Platform};
+    use disarm::api::SanitizeFilename;
 
     // German profile expands umlauts (ä → ae)
-    assert_eq!(api::sanitize_filename("Ärger.txt", "_", 255, Platform::Universal, Some("de"), true).unwrap(), "Aerger.txt");
+    assert_eq!(SanitizeFilename::new().lang("de").try_run("Ärger.txt").unwrap(), "Aerger.txt");
 
     // Default profile strips the diaeresis (ä → a)
-    assert_eq!(api::sanitize_filename("Ärger.txt", "_", 255, Platform::Universal, None, true).unwrap(), "Arger.txt");
+    assert_eq!(SanitizeFilename::new().try_run("Ärger.txt").unwrap(), "Arger.txt");
     ```
 
 === "Ruby"

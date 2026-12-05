@@ -89,17 +89,17 @@ thread_local! {
     static TEST_PASS_BUDGET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
-/// Run `f` with every fold loop on this thread limited to `budget` passes.
+/// Run `f` with every fold loop on this thread limited to `budget` passes. The budget in
+/// force before the call, if any, applies again when it returns or unwinds.
 #[cfg(test)]
 pub(crate) fn with_pass_budget<T>(budget: usize, f: impl FnOnce() -> T) -> T {
-    struct Reset;
-    impl Drop for Reset {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
         fn drop(&mut self) {
-            TEST_PASS_BUDGET.with(|b| b.set(None));
+            TEST_PASS_BUDGET.with(|b| b.set(self.0));
         }
     }
-    TEST_PASS_BUDGET.with(|b| b.set(Some(budget)));
-    let _reset = Reset;
+    let _restore = Restore(TEST_PASS_BUDGET.with(|b| b.replace(Some(budget))));
     f()
 }
 
@@ -1313,6 +1313,18 @@ mod tests {
         let err = crate::Error::from(result.expect_err("an exhausted budget must be an error"));
         assert_eq!(err.kind(), crate::ErrorKind::ResourceLimit, "{err}");
         assert_eq!(err.code(), "fold_did_not_converge", "{err}");
+    }
+
+    /// A budget set inside another one gives the outer budget back when it ends, and the
+    /// outer one gives back the real cap.
+    #[test]
+    fn a_nested_pass_budget_restores_the_outer_one() {
+        with_pass_budget(3, || {
+            assert_eq!(pass_budget(99), 3);
+            with_pass_budget(1, || assert_eq!(pass_budget(99), 1));
+            assert_eq!(pass_budget(99), 3);
+        });
+        assert_eq!(pass_budget(99), 99);
     }
 
     /// Running out of passes is an error in every build, not a debug assertion and the

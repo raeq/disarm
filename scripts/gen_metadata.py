@@ -142,7 +142,9 @@ def main() -> None:
         "}",
         "",
     ]
-    OUT.write_text("\n".join(lines) + "\n")
+    # UTF-8 and LF on every OS: the default is the locale's codec (cp1252 on Windows,
+    # which cannot encode the file) and CRLF line endings.
+    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     # Canonicalize with rustfmt (edition 2021) so the committed file matches what
     # `cargo fmt` produces and the drift guard (tests/test_metadata_parity.py)
     # compares like with like regardless of the emitter's raw line wrapping.

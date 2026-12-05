@@ -9,8 +9,8 @@
 # The generator prefers `unicodedata` and consults this file only on a `Cn` reading, so
 # a newer interpreter is always authoritative and this file can never mask it.
 #
-# Contains every referenced code point that CPython 3.13 (UCD 15.1.0) reports as unassigned.
-# Generated from Unicode 17.0.0 by CPython 3.15.0a1.
+# Contains every referenced code point that CPython 3.11 (UCD 14.0.0) reports as unassigned.
+# Generated from Unicode 17.0.0 by CPython 3.15.0.
 # Regenerate with: uv run --python 3.15 python scripts/gen_ucd_backfill.py
 #
 # codepoint	category	digit	nfkc	nfd	name
@@ -113,3 +113,4 @@ A7F1	Lm	-	0053	-	MODIFIER LETTER CAPITAL S
 2B73A	Lo	-	-	-	CJK UNIFIED IDEOGRAPH-2B73A
 2B73E	Lo	-	-	-	CJK UNIFIED IDEOGRAPH-2B73E
 2B73F	Lo	-	-	-	CJK UNIFIED IDEOGRAPH-2B73F
+31E7C	Lo	-	-	-	CJK UNIFIED IDEOGRAPH-31E7C

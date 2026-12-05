@@ -8,6 +8,19 @@ The Ruby binding (`bindings/ruby/`) is the reference implementation — read it
 alongside this document; the design discussion is in #45 and #357, and the
 release/cross-build lessons are baked into the checklist below.
 
+## Support tiers
+
+Every surface is built and tested on each pull request that touches it or the core it
+wraps. What a failure does depends on the surface's tier.
+
+| Tier | Surfaces | What the project promises |
+|---|---|---|
+| **Full** | the Rust core, Python, Java | Tested on Linux, macOS and Windows, and on every language version the package claims: CPython 3.11 to 3.15, JDK 21 and 25. A failure blocks the merge (*All checks passed* requires it). Released with every core release. |
+| **Best effort** | Node, Ruby, the C ABI | Built and tested on Linux, on the same pull requests. A failure is reported as a warning and does not block the merge; when the weekly CI run on `main` fails, it opens an issue. A release may ship without it, and it can catch up in a later patch. |
+
+The tiers are enforced by the `all-ok` job in `.github/workflows/ci.yml`, and
+`tests/test_binding_support_tiers.py` holds that job to this table.
+
 ## The principle: native-feeling, not transliterated
 
 A binding is **not** a 1:1 re-export of the Rust or Python API. It must read as if a

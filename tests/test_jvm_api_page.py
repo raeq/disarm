@@ -35,13 +35,20 @@ ABSENT_HEADING = "## What the JVM surface does not have"
 def _java_surface() -> set[str]:
     """`scripts/parity.py`'s `java_surface`: `public static` methods on the facade."""
     return set(
-        re.findall(r"public\s+static\s+[\w<>\[\], ]+?\s+([a-zA-Z0-9_]+)\s*\(", JAVA.read_text())
+        re.findall(
+            r"public\s+static\s+[\w<>\[\], ]+?\s+([a-zA-Z0-9_]+)\s*\(",
+            JAVA.read_text(encoding="utf-8"),
+        )
     )
 
 
 def _kotlin_surface() -> set[str]:
     """`scripts/parity.py`'s `kotlin_surface`: top-level functions, receivers skipped."""
-    return set(re.findall(r"^fun\s+(?:[\w<>, ]+\.)?([a-zA-Z0-9_]+)\s*\(", KOTLIN.read_text(), re.M))
+    return set(
+        re.findall(
+            r"^fun\s+(?:[\w<>, ]+\.)?([a-zA-Z0-9_]+)\s*\(", KOTLIN.read_text(encoding="utf-8"), re.M
+        )
+    )
 
 
 def _absent_table() -> list[str]:
@@ -105,7 +112,7 @@ def test_every_disarm_call_on_the_page_is_declared() -> None:
 
 
 def test_the_coverage_figures_match_the_parity_manifest() -> None:
-    operations = yaml.safe_load(PARITY.read_text())["operations"]
+    operations = yaml.safe_load(PARITY.read_text(encoding="utf-8"))["operations"]
     covered = sum(1 for op in operations if op["names"].get("java") is not None)
     prose = " ".join(PAGE.read_text(encoding="utf-8").split())
     match = re.search(

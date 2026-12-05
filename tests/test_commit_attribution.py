@@ -312,6 +312,7 @@ def test_pre_commit_install_sets_up_the_hook() -> None:
     assert "--message-file" in hook["entry"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
 def test_the_hook_is_executable() -> None:
     assert HOOK.exists()
     assert HOOK.stat().st_mode & 0o111

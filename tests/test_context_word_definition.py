@@ -66,7 +66,7 @@ SHLVM = "\u05e9\u05dc\u05d5\u05dd"
 PROBE = """
 import json, sys
 from disarm import transliterate
-print(json.dumps([transliterate(q, context=True) for q in json.loads(sys.argv[1])]))
+print(json.dumps([transliterate(q, context=True) for q in json.loads(sys.stdin.read())]))
 """
 
 
@@ -82,7 +82,10 @@ def _counts(builder, corpus: str, tmp_path: Path):
 
 def _ask(dict_dir: Path, queries: list[str]) -> list[str]:
     run = subprocess.run(  # noqa: S603 - fixed argv; the probe is this module's own
-        [sys.executable, "-c", PROBE, json.dumps(queries)],
+        # On stdin, not argv: every code point's query is longer than Windows allows a
+        # command line. `json.dumps` escapes non-ASCII, so the locale's codec is no issue.
+        [sys.executable, "-c", PROBE],
+        input=json.dumps(queries),
         env={**os.environ, "DISARM_DICT_DIR": str(dict_dir)},
         capture_output=True,
         text=True,

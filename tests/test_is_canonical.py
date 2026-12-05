@@ -200,3 +200,13 @@ def test_the_detector_docstrings_disclaim_canonicity() -> None:
     for fn in (disarm.has_anomalies, disarm.inspect_anomalies):
         doc = fn.__doc__ or ""
         assert "is_canonical" in doc, f"{fn.__name__} does not point at the accept gate"
+
+
+def test_an_unknown_preset_names_every_accepted_one() -> None:
+    """The name parses through the Rust `Preset` enum, whose error lists the presets as
+    well as the profiles; the profile lookup it replaced listed the profiles alone."""
+    with pytest.raises(disarm.InvalidArgumentError) as excinfo:
+        disarm.is_canonical("abc", preset="not_a_preset")
+    message = str(excinfo.value)
+    for name in ("canonicalize", "skeleton_key", *disarm.list_profiles()):
+        assert name in message, name

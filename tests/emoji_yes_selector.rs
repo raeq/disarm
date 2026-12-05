@@ -6,7 +6,7 @@
 //! followed by a selector was deleted by `replace_emoji` and measured two columns wide,
 //! and so were 1,022 unassigned code points.
 
-use disarm::api::{replace_emoji, terminal_width};
+use disarm::api::{replace_emoji, TerminalWidth};
 
 /// `Extended_Pictographic`, not `Emoji`: a selector after one is stray.
 const PICTOGRAPHIC_ONLY: [char; 3] = ['\u{2605}', '\u{2388}', '\u{1FC00}'];
@@ -33,12 +33,12 @@ fn replace_emoji_still_removes_an_emoji_base_with_its_selector() {
 #[test]
 fn a_stray_selector_does_not_widen_a_pictograph() {
     for base in ['\u{2605}', '\u{2388}'] {
-        let alone = terminal_width(&base.to_string(), false);
-        let with_selector = terminal_width(&format!("{base}\u{FE0F}"), false);
+        let alone = TerminalWidth::new().run(&base.to_string());
+        let with_selector = TerminalWidth::new().run(&format!("{base}\u{FE0F}"));
         assert_eq!(with_selector, alone, "U+{:04X}", u32::from(base));
     }
     for base in EMOJI_TEXT_DEFAULT {
-        assert_eq!(terminal_width(&format!("{base}\u{FE0F}"), false), 2);
+        assert_eq!(TerminalWidth::new().run(&format!("{base}\u{FE0F}")), 2);
     }
 }
 

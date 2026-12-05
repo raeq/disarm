@@ -74,7 +74,11 @@ fn crc_table() -> [u32; 256] {
     for (n, slot) in t.iter_mut().enumerate() {
         let mut c = n as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *slot = c;
     }
@@ -123,9 +127,19 @@ fn host(a: &api::HostnameAnalysis) -> Val {
         Val::B(a.has_invisible),
         Val::B(a.compat_fold),
         Val::B(a.cross_label_script),
-        Val::L(a.label_scripts.iter().map(|l| strs(l.iter().cloned())).collect()),
+        Val::L(
+            a.label_scripts
+                .iter()
+                .map(|l| strs(l.iter().cloned()))
+                .collect(),
+        ),
         Val::B(a.whole_script_confusable),
-        Val::L(a.label_whole_script_confusable.iter().map(|b| Val::B(*b)).collect()),
+        Val::L(
+            a.label_whole_script_confusable
+                .iter()
+                .map(|b| Val::B(*b))
+                .collect(),
+        ),
         s(a.canonical.clone()),
     ])
 }
@@ -174,8 +188,8 @@ fn run_case(case: &str, t: &str) -> Option<R> {
         "sa" => Ok(s(api::strip_accents(t))),
         "fc" => Ok(s(api::fold_case(t))),
         "cfs" => Ok(Val::B(api::is_case_fold_stable(t))),
-        "dj" => Ok(s(api::demojize(t, false))),
-        "dj_sm" => Ok(s(api::demojize(t, true))),
+        "dj" => Ok(s(api::Demojize::new().run(t))),
+        "dj_sm" => Ok(s(api::Demojize::new().strip_modifiers(true).run(t))),
         "re_empty" => Ok(s(api::replace_emoji(t, ""))),
         "re_sp" => Ok(s(api::replace_emoji(t, " "))),
         "cw" => Ok(s(api::collapse_whitespace(t))),
@@ -186,18 +200,30 @@ fn run_case(case: &str, t: &str) -> Option<R> {
         "svs" => Ok(s(api::strip_variation_selectors(t))),
         "snc" => Ok(s(api::strip_noncharacters(t))),
         "spua" => Ok(s(api::strip_pua(t))),
-        "can" => api::canonicalize_with(t, D::Numeric).map(s),
-        "can_tr39" => api::canonicalize_with(t, pol("tr39")).map(s),
-        "can_pres" => api::canonicalize_with(t, pol("preserve")).map(s),
-        "cans" => api::canonicalize_strict_with(t, D::Numeric).map(s),
+        "can" => api::Canonicalize::new().try_run(t).map(s),
+        "can_tr39" => api::Canonicalize::new()
+            .digit_policy(pol("tr39"))
+            .try_run(t)
+            .map(s),
+        "can_pres" => api::Canonicalize::new()
+            .digit_policy(pol("preserve"))
+            .try_run(t)
+            .map(s),
+        "cans" => api::CanonicalizeStrict::new().try_run(t).map(s),
         "sfmt" => Ok(s(api::strip_format(t))),
-        "sobf" => api::strip_obfuscation_with(t, D::Numeric).map(s),
-        "sobf_tr39" => api::strip_obfuscation_with(t, pol("tr39")).map(s),
-        "sk" => api::search_key_with(t, None, D::Numeric).map(s),
-        "sk_de" => api::search_key_with(t, Some("de"), D::Numeric).map(s),
-        "sok" => api::sort_key_with(t, None, D::Numeric).map(s),
-        "ck" => api::catalog_key_with(t, None, false, D::Numeric).map(s),
-        "ck_iso" => api::catalog_key_with(t, None, true, D::Numeric).map(s),
+        "sobf" => api::StripObfuscation::new().try_run(t).map(s),
+        "sobf_tr39" => api::StripObfuscation::new()
+            .digit_policy(pol("tr39"))
+            .try_run(t)
+            .map(s),
+        "sk" => api::SearchKey::new().try_run(t).map(s),
+        "sk_de" => api::SearchKey::new().lang("de").try_run(t).map(s),
+        "sok" => api::SortKey::new().try_run(t).map(s),
+        "ck" => api::CatalogKey::new().try_run(t).map(s),
+        "ck_iso" => api::CatalogKey::new()
+            .scheme(api::Scheme::StrictIso9)
+            .try_run(t)
+            .map(s),
         "skel" => api::skeleton_key(t, D::Numeric).map(s),
         "skel_tr39" => api::skeleton_key(t, pol("tr39")).map(s),
         "nfc" | "nfd" | "nfkc" | "nfkd" => {
@@ -208,14 +234,18 @@ fn run_case(case: &str, t: &str) -> Option<R> {
         "mix" => Ok(Val::B(api::is_mixed_script(t))),
         "bconf" => Ok(Val::B(api::has_bidi_conflict(t))),
         "bctl" => Ok(Val::B(api::has_bidi_control(t))),
-        "susp" => Ok(Val::B(api::is_suspicious_hostname(t).suspicious)),
-        "ah" => Ok(host(&api::analyze_hostname_with(t, false))),
-        "ah_c" => Ok(host(&api::analyze_hostname_with(t, true))),
+        "susp" => Ok(Val::B(api::is_suspicious_hostname(t))),
+        "ah" => Ok(host(&api::analyze_hostname(t))),
+        "ah_c" => Ok(host(&api::AnalyzeHostname::new().contractions(true).run(t))),
         "glen" => Ok(Val::I(api::grapheme_len(t) as i128)),
         "gsplit" => Ok(strs(api::grapheme_split(t))),
         "gtrunc1" => Ok(s(api::grapheme_truncate(t, 1))),
-        "tw" => Ok(Val::I(api::terminal_width(t, false) as i128)),
-        "tw_amb" => Ok(Val::I(api::terminal_width(t, true) as i128)),
+        "tw" => Ok(Val::I(api::TerminalWidth::new().run(t) as i128)),
+        "tw_amb" => Ok(Val::I(
+            api::TerminalWidth::new()
+                .ambiguous_width(api::AmbiguousWidth::Wide)
+                .run(t) as i128,
+        )),
         "ial" => {
             let a = api::inspect_auto_lang(t);
             Ok(Val::R(vec![
@@ -226,12 +256,18 @@ fn run_case(case: &str, t: &str) -> Option<R> {
             ]))
         }
         "ds" => Ok(strs(api::detect_scripts(t))),
-        "iscan" => api::is_canonical(t, "canonicalize").map(Val::B),
-        "mln" => api::ml_normalize(t, None, "cldr", true).map(s),
-        "mln_nofold" => api::ml_normalize(t, None, "cldr", false).map(s),
-        "sfn" => api::sanitize_filename(t, "_", 255, api::Platform::Universal, None, true).map(s),
-        "ia" => Ok(anomalies(&api::inspect_anomalies(t, &api::lexicon(Vec::<String>::new())))),
-        "ha" => Ok(Val::B(api::has_anomalies(t, &api::lexicon(Vec::<String>::new())))),
+        "iscan" => api::IsCanonical::new().try_run(t).map(Val::B),
+        "mln" => api::MlNormalize::new().try_run(t).map(s),
+        "mln_nofold" => api::MlNormalize::new().fold_case(false).try_run(t).map(s),
+        "sfn" => api::SanitizeFilename::new().try_run(t).map(s),
+        "ia" => Ok(anomalies(&api::inspect_anomalies(
+            t,
+            &api::lexicon(Vec::<String>::new()),
+        ))),
+        "ha" => Ok(Val::B(api::has_anomalies(
+            t,
+            &api::lexicon(Vec::<String>::new()),
+        ))),
         "ed" => Ok(Val::I(api::edit_distance(t, "paypal") as i128)),
         "fu" => api::Transliterate::new()
             .try_find_untranslatable(t)

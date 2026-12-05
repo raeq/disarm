@@ -184,8 +184,7 @@ its exact signature (e.g. Rust's `normalize_confusables` takes an explicit
     assert normalize_confusables("раypal") == "paypal"
 
     # leading Cyrillic 'а' is flagged
-    suspicious, analysis = is_suspicious_hostname("аpple.com")
-    assert suspicious is True
+    assert is_suspicious_hostname("аpple.com")
     ```
 
 === "Rust"
@@ -197,8 +196,7 @@ its exact signature (e.g. Rust's `normalize_confusables` takes an explicit
     assert_eq!(api::normalize_confusables("раypal", TargetScript::Latin).unwrap(), "paypal");
 
     // leading Cyrillic 'а' is flagged
-    let analysis = api::is_suspicious_hostname("аpple.com");
-    assert!(analysis.suspicious);
+    assert!(api::is_suspicious_hostname("аpple.com"));
     ```
 
 === "Ruby"
@@ -262,7 +260,7 @@ base, because neither has a reason to tell two glyphs of one character apart whe
 | Your threat model | Reach for | It costs you |
 |---|---|---|
 | Homoglyph spoofing, and the text is a real name / address / prose | `normalize_confusables` | Nothing beyond the fold. Diacritics, case, and every non-confusable character survive. |
-| Homoglyph spoofing in an identifier or hostname | `is_suspicious_hostname` (`analyzeHostname` in Node, Java and Kotlin; `analyze_hostname` in Ruby) | Nothing — these report, they do not transform. |
+| Homoglyph spoofing in an identifier or hostname | `is_suspicious_hostname`, and `analyze_hostname` for the findings (`analyzeHostname` in Node, Java and Kotlin) | Nothing — these report, they do not transform. |
 | Untrusted input into a store or a key | `canonicalize_strict` | Invisibles, bidi, zalgo. Accents and case survive. |
 | Maximum deobfuscation of adversarial text | `strip_obfuscation` | **Accents** (`strip_accents`), plus zalgo, invisibles, bidi. `José` → `Jose`. |
 | Feeding an **uncased** model or tokenizer | `ml_normalize` | **Accents and case.** `José` → `jose`. |

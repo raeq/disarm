@@ -661,12 +661,12 @@ every row. That made it a schema change before it was a data change.
 It now exists, and it is **off by default and confined to hostname analysis**:
 
 ```python
-from disarm import is_suspicious_hostname
+from disarm import analyze_hostname, is_suspicious_hostname
 
-_s, off = is_suspicious_hostname("arnazon.com")
+off = analyze_hostname("arnazon.com")
 assert off.canonical == "arnazon.com"
 
-_s, on = is_suspicious_hostname("arnazon.com", contractions=True)
+on = analyze_hostname("arnazon.com", contractions=True)
 assert on.canonical == "amazon.com"
 ```
 
@@ -678,9 +678,8 @@ there is no mixed script and no cross-script confusable, so there is no evidence
 impersonating.
 
 ```python
-suspicious, analysis = is_suspicious_hostname("arnazon.com", contractions=True)
-assert suspicious is False
-assert analysis.canonical == "amazon.com"
+assert not is_suspicious_hostname("arnazon.com", contractions=True)
+assert analyze_hostname("arnazon.com", contractions=True).canonical == "amazon.com"
 ```
 
 The signal is in `canonical`. Compare it against your own brand or allow list — that is
@@ -721,10 +720,10 @@ Matching is **leftmost-longest** over an Aho-Corasick automaton, and applied **p
 so a digraph can never form across a dot:
 
 ```python
-_s, a = is_suspicious_hostname("vvv.com", contractions=True)
+a = analyze_hostname("vvv.com", contractions=True)
 assert a.canonical == "wv.com"  # leftmost wins, never "vw"
 
-_s, b = is_suspicious_hostname("var.net", contractions=True)
+b = analyze_hostname("var.net", contractions=True)
 assert b.canonical == "var.net"  # the r and n are in different labels
 ```
 

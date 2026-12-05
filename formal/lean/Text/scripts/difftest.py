@@ -464,9 +464,9 @@ def utils(rng: random.Random, quick: bool) -> list[Tally]:
         t_ed.check(real == int(m), (ascii(a), ascii(b), real, m))
     ws = ["".join(w) for w in words(["r", "n", "v", "c", "l", "m", "x"], 4 if quick else 6) if w]
     ans = run_model([f"K {w}" for w in ws])
-    t_k = Tally("contraction (is_suspicious_hostname(contractions=True).canonical)")
+    t_k = Tally("contraction (analyze_hostname(contractions=True).canonical)")
     for w, m in zip(ws, ans, strict=True):
-        real = disarm.is_suspicious_hostname(w + ".com", contractions=True)[1].canonical
+        real = disarm.analyze_hostname(w + ".com", contractions=True).canonical
         t_k.check(real == m + ".com", (w, real, m))
     return [t_ed, t_k]
 

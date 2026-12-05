@@ -17,7 +17,7 @@
 //! pass).
 #![no_main]
 
-use disarm::api::{demojize, replace_emoji};
+use disarm::api::{replace_emoji, Demojize};
 use disarm_fuzz::{is_subsequence, text_and};
 use libfuzzer_sys::fuzz_target;
 
@@ -42,7 +42,7 @@ fuzz_target!(|data: &[u8]| {
         );
     }
     let _ = replace_emoji(&s, &custom);
-    let named = demojize(&s, strip_modifiers);
+    let named = Demojize::new().strip_modifiers(strip_modifiers).run(&s);
     if s.is_ascii() {
         assert_eq!(named, s);
         assert_eq!(replace_emoji(&s, &custom), s);

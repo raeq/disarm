@@ -920,7 +920,8 @@ pub struct HostnameAnalysis {
 /// Analyze a hostname for Unicode homoglyph spoofing, returning a
 /// [`HostnameAnalysis`] whose [`suspicious`](HostnameAnalysis::suspicious) field
 /// is the overall verdict (alongside the granular `scripts` / `mixed_script` /
-/// `has_confusables` / `canonical` findings).
+/// `has_confusables` / `canonical` findings). [`is_suspicious_hostname`] returns the
+/// verdict alone; [`AnalyzeHostname`] adds the digraph contraction pass.
 ///
 /// **Every** label is mapped through UTS #46 before analysis, whichever spelling it
 /// arrived in (#63, widened by #714): `xn--` labels are decoded from ACE, and literal
@@ -943,15 +944,54 @@ pub struct HostnameAnalysis {
 /// table* was found. Base allow/deny decisions on the granular `scripts` /
 /// `mixed_script` / `has_confusables` fields plus your own policy — a detector
 /// can attest the *presence* of a problem, never the *absence* of all problems.
+///
+/// ```
+/// use disarm::api::analyze_hostname;
+///
+/// let analysis = analyze_hostname("p\u{0430}ypal.com");
+/// assert!(analysis.suspicious && analysis.mixed_script);
+/// assert_eq!(analyze_hostname("example.com").canonical, "example.com");
+/// ```
 #[must_use]
-pub fn is_suspicious_hostname(hostname: &str) -> HostnameAnalysis {
-    analyze_hostname_with(hostname, false)
+pub fn analyze_hostname(hostname: &str) -> HostnameAnalysis {
+    AnalyzeHostname::new().run(hostname)
 }
 
-/// [`is_suspicious_hostname`] with the #562 contraction rules selectable.
+/// Whether a hostname looks like a Unicode homoglyph spoof: the
+/// [`suspicious`](HostnameAnalysis::suspicious) verdict of [`analyze_hostname`], whose
+/// documentation says what is flagged.
 ///
-/// `contractions = true` additionally folds ASCII digraphs that can impersonate a single
-/// letter — `rn`→`m`, `vv`→`w`, `cl`→`d` — into
+/// **A `false` result is NOT a safety guarantee.** It means only that no mixed-script
+/// label and no confusable *from the bundled TR39 table* was found. Read the granular
+/// findings from [`analyze_hostname`] and apply your own policy.
+///
+/// ```
+/// use disarm::api::is_suspicious_hostname;
+///
+/// assert!(is_suspicious_hostname("p\u{0430}ypal.com")); // Cyrillic 'а'
+/// assert!(!is_suspicious_hostname("example.com"));
+/// ```
+#[must_use]
+pub fn is_suspicious_hostname(hostname: &str) -> bool {
+    analyze_hostname(hostname).suspicious
+}
+
+/// [`analyze_hostname`] with the ASCII contraction rules selectable.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `AnalyzeHostname::new().contractions(..).run(hostname)`; removed in 1.0"
+)]
+#[must_use]
+pub fn analyze_hostname_with(hostname: &str, contractions: bool) -> HostnameAnalysis {
+    AnalyzeHostname::new()
+        .contractions(contractions)
+        .run(hostname)
+}
+
+/// Builder for [`analyze_hostname`] with its options.
+///
+/// [`contractions`](Self::contractions) additionally folds ASCII digraphs that can
+/// impersonate a single letter — `rn`→`m`, `vv`→`w`, `cl`→`d` — into
 /// [`canonical`](HostnameAnalysis::canonical), so `arnazon.com` canonicalizes to
 /// `amazon.com`.
 ///
@@ -966,28 +1006,51 @@ pub fn is_suspicious_hostname(hostname: &str) -> HostnameAnalysis {
 /// contain no chains, which is what makes one pass a fixed point.
 ///
 /// ```
-/// use disarm::api::analyze_hostname_with;
+/// use disarm::api::AnalyzeHostname;
 ///
-/// assert_eq!(analyze_hostname_with("arnazon.com", true).canonical, "amazon.com");
-/// assert_eq!(analyze_hostname_with("arnazon.com", false).canonical, "arnazon.com");
+/// let contracting = AnalyzeHostname::new().contractions(true);
+/// assert_eq!(contracting.run("arnazon.com").canonical, "amazon.com");
+/// assert_eq!(AnalyzeHostname::new().run("arnazon.com").canonical, "arnazon.com");
 /// ```
-#[must_use]
-pub fn analyze_hostname_with(hostname: &str, contractions: bool) -> HostnameAnalysis {
-    let (_, core) = crate::hostname::is_suspicious_hostname_opts(hostname, contractions);
-    HostnameAnalysis {
-        suspicious: core.suspicious,
-        scripts: core.scripts,
-        mixed_script: core.mixed_script,
-        has_confusables: core.has_confusables,
-        bidi_conflict: core.bidi_conflict,
-        bidi_control: core.bidi_control,
-        has_invisible: core.has_invisible,
-        compat_fold: core.compat_fold,
-        cross_label_script: core.cross_label_script,
-        label_scripts: core.label_scripts,
-        whole_script_confusable: core.whole_script_confusable,
-        label_whole_script_confusable: core.label_whole_script_confusable,
-        canonical: core.canonical,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AnalyzeHostname {
+    contractions: bool,
+}
+
+impl AnalyzeHostname {
+    /// A new builder: no contraction pass.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Fold the ASCII digraphs that can impersonate a single letter into
+    /// [`canonical`](HostnameAnalysis::canonical).
+    #[must_use]
+    pub fn contractions(mut self, contractions: bool) -> Self {
+        self.contractions = contractions;
+        self
+    }
+
+    /// Analyze `hostname`.
+    #[must_use]
+    pub fn run(&self, hostname: &str) -> HostnameAnalysis {
+        let (_, core) = crate::hostname::is_suspicious_hostname_opts(hostname, self.contractions);
+        HostnameAnalysis {
+            suspicious: core.suspicious,
+            scripts: core.scripts,
+            mixed_script: core.mixed_script,
+            has_confusables: core.has_confusables,
+            bidi_conflict: core.bidi_conflict,
+            bidi_control: core.bidi_control,
+            has_invisible: core.has_invisible,
+            compat_fold: core.compat_fold,
+            cross_label_script: core.cross_label_script,
+            label_scripts: core.label_scripts,
+            whole_script_confusable: core.whole_script_confusable,
+            label_whole_script_confusable: core.label_whole_script_confusable,
+            canonical: core.canonical,
+        }
     }
 }
 
@@ -1075,6 +1138,12 @@ impl std::str::FromStr for Platform {
 /// a separator the caller chose). Typing one `%` does not let a folded one through.
 ///
 /// [`ErrorKind::InvalidArgument`]: crate::ErrorKind::InvalidArgument
+#[deprecated(
+    since = "0.22.0",
+    note = "use `SanitizeFilename::new()` with a setter for each option, then \
+            `try_run(text)`; this six-argument form is removed in 1.0, when \
+            `sanitize_filename` takes the text alone"
+)]
 pub fn sanitize_filename(
     text: &str,
     separator: &str,
@@ -1092,6 +1161,126 @@ pub fn sanitize_filename(
         preserve_extension,
     )
     .map_err(Error::from)
+}
+
+/// Builder for sanitizing text into a filename safe for a [`Platform`]: transliterate to
+/// ASCII, strip illegal characters (replacing runs with the separator), neutralize `..`
+/// traversal and reserved names, and truncate to a length in **bytes**.
+///
+/// [`new`](Self::new) holds the defaults Python's `sanitize_filename` has: separator
+/// `"_"`, 255 bytes, [`Platform::Universal`], the default transliteration tables, and the
+/// extension kept through truncation.
+///
+/// The result is a fixed point: sanitizing it again returns it unchanged, and on the
+/// universal and Windows platforms it is never a device name (`CON`, `NUL`, …) as
+/// Windows reads one — the part before the first dot, trailing spaces ignored.
+///
+/// # A safe filename is not a safe URL path segment
+///
+/// `%` is legal in a filename on every supported platform, so a `%` the caller typed is
+/// kept: `"..%2Fetc"` becomes `"%2Fetc"` — the literal `..` collapsed, the
+/// percent-encoded spelling of the same traversal left alone. A consumer that
+/// percent-decodes the result (`Content-Disposition`, an object-storage key, a
+/// static-file route) must validate *after* decoding. What this will not do is
+/// *manufacture* one: **every `%` in the output is one the input contained** (or part of
+/// a separator the caller chose), although compatibility folding maps five code points
+/// to `%`.
+///
+/// ```
+/// use disarm::api::{Platform, SanitizeFilename};
+///
+/// assert_eq!(SanitizeFilename::new().try_run("h\u{e9}llo/w\u{f6}rld.txt").unwrap(), "hello_world.txt");
+/// // POSIX keeps ':' (only '/' and NUL are illegal there).
+/// let posix = SanitizeFilename::new().platform(Platform::Posix);
+/// assert_eq!(posix.try_run("a:b").unwrap(), "a:b");
+/// assert_eq!(SanitizeFilename::new().separator("-").try_run("a:b").unwrap(), "a-b");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SanitizeFilename {
+    // `None` is the default `"_"`, so building the default allocates nothing.
+    separator: Option<String>,
+    max_length: usize,
+    platform: Platform,
+    lang: Option<String>,
+    preserve_extension: bool,
+}
+
+impl Default for SanitizeFilename {
+    fn default() -> Self {
+        Self {
+            separator: None,
+            max_length: 255,
+            platform: Platform::Universal,
+            lang: None,
+            preserve_extension: true,
+        }
+    }
+}
+
+impl SanitizeFilename {
+    /// A new builder with Python's defaults: separator `"_"`, 255 bytes,
+    /// [`Platform::Universal`], the default tables, the extension kept.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// What replaces each run of illegal characters. Checked when the builder runs:
+    /// it must be printable, non-space ASCII with no character illegal on the platform
+    /// and no path separator (`/`, `\`), since it is inserted after the illegal characters
+    /// are removed. The empty separator is allowed, and so is `" "` on its own.
+    #[must_use]
+    pub fn separator(mut self, separator: impl Into<String>) -> Self {
+        self.separator = Some(separator.into());
+        self
+    }
+
+    /// The longest result, in bytes.
+    #[must_use]
+    pub fn max_length(mut self, max_length: usize) -> Self {
+        self.max_length = max_length;
+        self
+    }
+
+    /// The platform whose illegal characters and reserved names apply.
+    #[must_use]
+    pub fn platform(mut self, platform: Platform) -> Self {
+        self.platform = platform;
+        self
+    }
+
+    /// The transliteration language, checked when the builder runs as
+    /// [`validate_lang`](crate::api::validate_lang) checks it.
+    #[must_use]
+    pub fn lang(mut self, lang: impl Into<String>) -> Self {
+        self.lang = Some(lang.into());
+        self
+    }
+
+    /// Keep the extension when truncating (the default), or truncate the whole name.
+    #[must_use]
+    pub fn preserve_extension(mut self, preserve_extension: bool) -> Self {
+        self.preserve_extension = preserve_extension;
+        self
+    }
+
+    /// Sanitize `text` into a filename.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) for an unknown
+    /// language code, or for a separator a filename must not carry.
+    pub fn try_run(&self, text: &str) -> Result<String, Error> {
+        crate::filename::sanitize_filename(
+            text,
+            self.separator.as_deref().unwrap_or("_"),
+            self.max_length,
+            self.platform.as_str(),
+            self.lang.as_deref(),
+            self.preserve_extension,
+        )
+        .map_err(Error::from)
+    }
 }
 
 // ── Encoding detection & decoding ────────────────────────────────────────────
@@ -1172,6 +1361,11 @@ pub struct DecodedText {
 ///
 /// This answers a question about bytes and carriers, not textual encodings. It does not
 /// read base64, hex or binary; see the threat model.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `DecodeToUtf8::new()` with `encoding`, `min_confidence` and `on_malformed`, \
+            then `try_run(bytes)`; this four-argument form is removed in 1.0"
+)]
 pub fn decode_to_utf8(
     bytes: &[u8],
     encoding: Option<&str>,
@@ -1181,6 +1375,143 @@ pub fn decode_to_utf8(
     crate::encoding::decode_to_utf8_impl(bytes, encoding, min_confidence, strict)
         .map(|(text, had_errors)| DecodedText { text, had_errors })
         .map_err(Error::from)
+}
+
+/// What [`DecodeToUtf8`] does with a byte sequence that is malformed in the encoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum OnMalformed {
+    /// Write U+FFFD for it and set [`DecodedText::had_errors`]. The default.
+    #[default]
+    Replace,
+    /// Fail the decode.
+    Fail,
+}
+
+impl OnMalformed {
+    /// The canonical token: `"replace"` / `"fail"`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OnMalformed::Replace => "replace",
+            OnMalformed::Fail => "fail",
+        }
+    }
+}
+
+impl std::fmt::Display for OnMalformed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for OnMalformed {
+    type Err = Error;
+
+    /// Parse `"replace"` / `"fail"`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "replace" => Ok(Self::Replace),
+            "fail" => Ok(Self::Fail),
+            _ => Err(Error::from(crate::ErrorRepr::InvalidOnMalformed {
+                got: s.to_owned(),
+            })),
+        }
+    }
+}
+
+/// Builder for decoding bytes to UTF-8.
+///
+/// [`new`](Self::new) holds Python's defaults: the encoding is detected, a guess below
+/// 0.95 confidence is refused, and a malformed sequence becomes U+FFFD
+/// ([`OnMalformed::Replace`]).
+///
+/// Auto-detection reads a byte-order mark first: it is evidence, not a guess (see
+/// [`detect_encoding`]). An **explicit** [`encoding`](Self::encoding) is never overridden
+/// by one — only that encoding's own BOM is removed, and any other is decoded as data, so
+/// `FE FF 00 41` given as `"utf-8"` is malformed UTF-8, not UTF-16BE `"A"`. A UTF-16
+/// label that names no byte order (`"utf-16"`, `"unicode"`, `"ucs-2"`) still takes its
+/// byte order from a UTF-16 BOM; `"utf-16le"` and `"utf-16be"` do not.
+///
+/// This answers a question about bytes and carriers, not textual encodings. It does not
+/// read base64, hex or binary; see the threat model.
+///
+/// ```
+/// use disarm::api::{DecodeToUtf8, OnMalformed};
+///
+/// // "café" in ISO-8859-1.
+/// let latin1 = DecodeToUtf8::new().encoding("ISO-8859-1");
+/// assert_eq!(latin1.try_run(&[0x63, 0x61, 0x66, 0xE9]).unwrap().text, "caf\u{e9}");
+/// // 0xFF is never valid UTF-8.
+/// let lossy = DecodeToUtf8::new().encoding("utf-8").try_run(b"a\xFFb").unwrap();
+/// assert!(lossy.had_errors);
+/// let strict = DecodeToUtf8::new().encoding("utf-8").on_malformed(OnMalformed::Fail);
+/// assert!(strict.try_run(b"a\xFFb").is_err());
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecodeToUtf8 {
+    encoding: Option<String>,
+    min_confidence: f64,
+    on_malformed: OnMalformed,
+}
+
+impl Default for DecodeToUtf8 {
+    fn default() -> Self {
+        Self {
+            encoding: None,
+            min_confidence: 0.95,
+            on_malformed: OnMalformed::Replace,
+        }
+    }
+}
+
+impl DecodeToUtf8 {
+    /// A new builder with Python's defaults: detect the encoding, refuse a guess below
+    /// 0.95, replace a malformed sequence.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Decode as this encoding (a WHATWG label such as `"windows-1251"`) instead of
+    /// detecting one.
+    #[must_use]
+    pub fn encoding(mut self, encoding: impl Into<String>) -> Self {
+        self.encoding = Some(encoding.into());
+        self
+    }
+
+    /// The lowest detector confidence, in `0.0..=1.0`, at which a detected encoding is
+    /// used. Ignored when [`encoding`](Self::encoding) is set.
+    #[must_use]
+    pub fn min_confidence(mut self, min_confidence: f64) -> Self {
+        self.min_confidence = min_confidence;
+        self
+    }
+
+    /// What to do with a malformed byte sequence.
+    #[must_use]
+    pub fn on_malformed(mut self, on_malformed: OnMalformed) -> Self {
+        self.on_malformed = on_malformed;
+        self
+    }
+
+    /// Decode `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// An unknown, unsupported or low-confidence encoding, a `min_confidence` outside
+    /// `0.0..=1.0`, or, under [`OnMalformed::Fail`], a malformed sequence.
+    pub fn try_run(&self, bytes: &[u8]) -> Result<DecodedText, Error> {
+        crate::encoding::decode_to_utf8_impl(
+            bytes,
+            self.encoding.as_deref(),
+            self.min_confidence,
+            matches!(self.on_malformed, OnMalformed::Fail),
+        )
+        .map(|(text, had_errors)| DecodedText { text, had_errors })
+        .map_err(Error::from)
+    }
 }
 
 // ── Log-injection neutralization ─────────────────────────────────────────────
@@ -1195,6 +1526,11 @@ pub fn decode_to_utf8(
 /// ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) if `replacement` itself
 /// contains a character this call neutralizes (which would break the
 /// no-raw-CR/LF and idempotency guarantees).
+#[deprecated(
+    since = "0.22.0",
+    note = "use `StripLogInjection::new().replacement(..).keep_tab(..).try_run(text)`; this \
+            three-argument form is removed in 1.0"
+)]
 pub fn strip_log_injection<'a>(
     text: &'a str,
     replacement: &str,
@@ -1206,6 +1542,72 @@ pub fn strip_log_injection<'a>(
         replacement,
         keep_tab,
     ))
+}
+
+/// Builder for neutralizing log-injection and terminal-control characters, so a text is
+/// safe to *write* as a log line: each CR, LF, NEL, LS, PS, NUL, C0/C1 control, ESC, and
+/// DEL (and tab, unless [`keep_tab`](Self::keep_tab)) is replaced with the replacement,
+/// U+FFFD by default (use `""` to drop them).
+///
+/// Not an HTML/SQL sanitizer and not a defense against logging-framework
+/// interpolation — encode at the *viewer's* sink for those.
+///
+/// ```
+/// use disarm::api::StripLogInjection;
+///
+/// let line = StripLogInjection::new().try_run("a\r\nb").unwrap();
+/// assert_eq!(line, "a\u{FFFD}\u{FFFD}b");
+/// let dropped = StripLogInjection::new().replacement("").try_run("a\r\nb").unwrap();
+/// assert_eq!(dropped, "ab");
+/// assert!(StripLogInjection::new().replacement("\r").try_run("x").is_err());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StripLogInjection {
+    // `None` is the default U+FFFD, so building the default allocates nothing.
+    replacement: Option<String>,
+    keep_tab: bool,
+}
+
+impl StripLogInjection {
+    /// A new builder with Python's defaults: U+FFFD for each character, tab neutralized.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// What replaces each neutralized character. Checked when the builder runs: it must
+    /// not itself contain a character this neutralizes.
+    #[must_use]
+    pub fn replacement(mut self, replacement: impl Into<String>) -> Self {
+        self.replacement = Some(replacement.into());
+        self
+    }
+
+    /// Leave tab alone. A tab is a field separator in TSV and logfmt logs, so it is
+    /// neutralized by default.
+    #[must_use]
+    pub fn keep_tab(mut self, keep_tab: bool) -> Self {
+        self.keep_tab = keep_tab;
+        self
+    }
+
+    /// Neutralize `text`. Returns `Cow::Borrowed` for an already-clean line.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) if the
+    /// replacement contains a character this neutralizes, which would break the
+    /// no-raw-CR/LF and idempotency guarantees.
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        let replacement = self.replacement.as_deref().unwrap_or("\u{FFFD}");
+        crate::log_injection::validate_log_replacement(replacement, self.keep_tab)
+            .map_err(Error::from)?;
+        Ok(crate::log_injection::strip_log_injection_str(
+            text,
+            replacement,
+            self.keep_tab,
+        ))
+    }
 }
 
 // ── Key collisions across a set (#620) ──────────────────────────────────────

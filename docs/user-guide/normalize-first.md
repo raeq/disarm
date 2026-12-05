@@ -152,7 +152,7 @@ Detect it with `is_mixed_script`, and fold it to a single script with
     ```
 
 - **Flag** with `is_mixed_script` when you only need to *reject* suspicious input
-  (e.g. before storing a username). For hostnames, `is_suspicious_hostname` returns
+  (e.g. before storing a username). For hostnames, `analyze_hostname` returns
   per-label mixed-script and confusable details.
 - **Fold** with `normalize_confusables(target_script=...)` when you want to
   *coerce* input to a canonical script for comparison.

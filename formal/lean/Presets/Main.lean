@@ -1,12 +1,13 @@
-import Presets.Fixes
+import Presets.Now
 
 /-!
 Differential-test driver. With the argument `names` it prints the surface names, one per
-line: first every surface the model mirrors (`Presets/Surfaces.lean`), then every fixed
-variant (`Presets/Fixes.lean`) under the name `fixed:<surface>`. Otherwise it reads one word
-per line on stdin, as space-separated hex code points (an empty line is the empty word), and
-prints, per word, one line holding every surface's output in that order, separated by
-` | `, each output again as hex code points. `scripts/difftest.py` runs the same words
+line: first every surface of the model of the current code (`surfacesNow`,
+`Presets/Now.lean`), then every fix proposed against `595fbda` (`Presets/Fixes.lean`) under
+the name `fixed:<surface>`. Otherwise it reads one word per line on stdin, as
+space-separated hex code points (an empty line is the empty word), and prints, per word, one
+line holding every surface's output in that order, separated by ` | `, each output again as
+hex code points. `scripts/difftest.py` runs the same words
 through the library and compares.
 -/
 
@@ -24,7 +25,7 @@ def parseHex (s : String) : Option Nat :=
 def showWord (w : Str) : String := " ".intercalate (w.map fun c => String.ofList (Nat.toDigits 16 c))
 
 def all : List (String × (Str -> Str)) :=
-  surfaces ++ fixedSurfaces.map fun (n, f) => ("fixed:" ++ n, f)
+  surfacesNow ++ fixedSurfaces.map fun (n, f) => ("fixed:" ++ n, f)
 
 partial def loop (h : IO.FS.Stream) (o : IO.FS.Stream) : IO Unit := do
   let line <- h.getLine

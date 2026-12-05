@@ -30,7 +30,7 @@ pub fn _escape_html<'py>(text: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyS
 #[pyo3(signature = (text, *, component))]
 pub fn _percent_encode(text: &str, component: &str) -> PyResult<String> {
     crate::encoders::percent_encode_str(text, component).ok_or_else(|| {
-        crate::InvalidArgumentError::new_err(format!(
+        crate::py::InvalidArgumentError::new_err(format!(
             "unknown percent-encode component {component:?}; expected one of: \
              'path', 'segment', 'query', 'form'"
         ))

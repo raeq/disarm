@@ -97,7 +97,8 @@ fn build_replacement_automaton(map: &HashMap<String, String>) -> Option<Replacem
 /// automaton) so the automaton stays in sync with the table.
 fn rebuild_replacement_automaton(map: &HashMap<String, String>) {
     let built = build_replacement_automaton(map);
-    let mut slot = crate::recover_lock(GLOBAL_REPLACEMENTS_AC.write(), "GLOBAL_REPLACEMENTS_AC");
+    let mut slot =
+        crate::lock::recover_lock(GLOBAL_REPLACEMENTS_AC.write(), "GLOBAL_REPLACEMENTS_AC");
     *slot = built;
 }
 
@@ -179,12 +180,12 @@ pub use crate::limits::{MAX_REGISTERED_LANGS, MAX_REPLACEMENTS};
 
 /// Return the number of user-registered language profiles.
 pub fn registered_lang_count() -> usize {
-    crate::recover_lock(LANG_TABLES.read(), "LANG_TABLES").len()
+    crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES").len()
 }
 
 /// True if the given language code has been user-registered.
 pub fn has_registered_lang(code: &str) -> bool {
-    crate::recover_lock(LANG_TABLES.read(), "LANG_TABLES").contains_key(code)
+    crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES").contains_key(code)
 }
 
 /// Accepted BCP-47 language aliases that resolve to a built-in table but are not
@@ -440,7 +441,7 @@ pub fn lookup_registered(lang: &str, ch: char) -> Option<Cow<'static, str>> {
     if !HAS_REGISTERED_LANGS.load(Ordering::Acquire) {
         return None;
     }
-    let table = crate::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
+    let table = crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
     table
         .get(lang)
         .and_then(|char_map| char_map.get(&ch).cloned())
@@ -503,7 +504,7 @@ pub fn list_langs() -> Vec<String> {
     // key can only collide with a builtin — BUILTIN_LANGS is sorted (guarded by
     // `builtin_langs_is_sorted`), so binary-search it: O(log n) per key, no
     // per-call allocation, vs the former O(builtins) linear scan (#252 O5.5).
-    let table = crate::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
+    let table = crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
     for key in table.keys() {
         if BUILTIN_LANGS.binary_search(&key.as_str()).is_err() {
             langs.push(key.clone());
@@ -575,7 +576,7 @@ pub(crate) fn register_lang(
     // cfg-gated so it costs nothing when the `log` feature is off.
     #[cfg(feature = "log")]
     let mapping_count = char_map.len();
-    let mut table = crate::recover_lock(LANG_TABLES.write(), "LANG_TABLES");
+    let mut table = crate::lock::recover_lock(LANG_TABLES.write(), "LANG_TABLES");
     table.insert(code.to_owned(), char_map);
     // Release so a reader's Acquire load that observes `true` also observes the
     // insert above (same configure-then-use contract as `HAS_REPLACEMENTS`).
@@ -616,7 +617,7 @@ pub(crate) fn register_lang(
 /// configuration is complete, seal the registrations (the `_seal_registrations`
 /// entry point) to freeze a known-good table and reject further mutations.
 pub(crate) fn register_replacements(replacements: HashMap<String, String>) -> Result<(), usize> {
-    let mut table = crate::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
+    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
     // Compute worst-case size after merge: existing + all-new (ignoring overlap).
     // This is conservative but avoids the cost of set-difference computation.
     let new_keys: usize = replacements
@@ -657,7 +658,7 @@ pub(crate) fn register_replacements(replacements: HashMap<String, String>) -> Re
 /// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
 /// the seal cannot overtake it between the check and the write. (#123)
 pub(crate) fn remove_replacement(key: &str) -> bool {
-    let mut table = crate::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
+    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
     let removed = table.remove(key).is_some();
     rebuild_replacement_automaton(&table);
     HAS_REPLACEMENTS.store(!table.is_empty(), Ordering::Release);
@@ -673,7 +674,7 @@ pub(crate) fn remove_replacement(key: &str) -> bool {
 /// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
 /// the seal cannot overtake it between the check and the write. (#123)
 pub(crate) fn clear_replacements() {
-    let mut table = crate::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
+    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
     table.clear();
     rebuild_replacement_automaton(&table);
     HAS_REPLACEMENTS.store(false, Ordering::Release);
@@ -701,7 +702,7 @@ pub fn apply_replacements(text: &str, max_len: usize) -> Result<Cow<'_, str>, us
     }
     // #242 item 1: O(n) longest-match via the prebuilt automaton instead of the
     // former per-position length scan. The automaton is rebuilt with the table.
-    let guard = crate::recover_lock(GLOBAL_REPLACEMENTS_AC.read(), "GLOBAL_REPLACEMENTS_AC");
+    let guard = crate::lock::recover_lock(GLOBAL_REPLACEMENTS_AC.read(), "GLOBAL_REPLACEMENTS_AC");
     match guard.as_ref() {
         Some(automaton) => replace_with_automaton(text, automaton, max_len),
         None => Ok(Cow::Borrowed(text)),

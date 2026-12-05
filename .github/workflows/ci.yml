@@ -176,8 +176,8 @@ jobs:
         run: cargo clippy --all-targets --no-default-features -- -D warnings
 
       - name: Rust clippy (extension-module)
-        # Lints the binding layer too, and catches genuinely-dead code that the
-        # pure build's `cfg(not(extension-module))` dead_code allow would hide.
+        # Lints the binding layer too. Code only the binding reaches is gated on
+        # the feature, so the pure-core step above reports any other dead code.
         run: cargo clippy --all-targets --features extension-module -- -D warnings
 
       - name: Allocation & space-cost lint gate

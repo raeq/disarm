@@ -42,3 +42,11 @@ human can certify the [DCO](../CONTRIBUTING.md#sign-your-work-developer-certific
 human submitter, review the change, add your own `Signed-off-by:`, and take full
 responsibility for it. In short: **`Assisted-by:` is attribution; `Signed-off-by:` is
 accountability** — every AI-assisted commit needs both, and they are never the same line.
+
+For the same reason an assistant never goes in a `Co-authored-by:` trailer, and a commit's
+author address must be one you control: GitHub credits a commit at an invented no-reply
+domain (anything but `users.noreply.github.com`) to nobody. The DCO check on every pull
+request runs `scripts/check_commit_attribution.py` and fails a commit that breaks either
+rule. To catch it before you commit, `pre-commit install` adds the same check as a
+commit-msg hook; without pre-commit, `git config core.hooksPath .githooks` enables
+`.githooks/commit-msg`.

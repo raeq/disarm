@@ -88,4 +88,6 @@ pub const SCAN_LIMIT: usize = 2_000;
 /// Using `data.len()` as the cap over-reserved buckets; 1,000,000 is a generous
 /// upper bound for any real dictionary while still bounding a bogus count (e.g.
 /// `u32::MAX`).
+// The context dictionaries are compiled only where `crate::context` is.
+#[cfg(any(feature = "extension-module", test))]
 pub const MAX_DICT_ENTRIES: usize = 1_000_000;

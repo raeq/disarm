@@ -35,7 +35,7 @@ static GLOBAL_PROVIDER: LazyLock<RwLock<Option<Py<PyAny>>>> = LazyLock::new(|| R
 /// hung the interpreter; the TLA+ model in `formal/tla/Concurrency` found them and
 /// `tests/test_no_python_under_rust_locks.py` reproduces them.
 fn swap_provider(provider: Option<Py<PyAny>>) -> Option<Py<PyAny>> {
-    let mut guard = crate::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
+    let mut guard = crate::lock::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
     std::mem::replace(&mut *guard, provider)
 }
 
@@ -74,7 +74,7 @@ fn try_python_provider(
                 let msg = format!(
                     "disarm: EmojiProvider.lookup() raised an exception and will be ignored: {e}"
                 );
-                crate::emit_py_warning(py, &msg);
+                crate::py::emit_py_warning(py, &msg);
                 return None;
             }
         };
@@ -87,7 +87,7 @@ fn try_python_provider(
                         "disarm: EmojiProvider.lookup() returned a non-string value \
                          and will be ignored: {e}"
                     );
-                    crate::emit_py_warning(py, &msg);
+                    crate::py::emit_py_warning(py, &msg);
                     return None;
                 }
             }
@@ -279,7 +279,7 @@ pub fn _demojize(
     let effective_provider: Option<Py<PyAny>> = if provider.is_some() {
         provider
     } else {
-        let guard = crate::recover_lock(GLOBAL_PROVIDER.read(), "GLOBAL_PROVIDER");
+        let guard = crate::lock::recover_lock(GLOBAL_PROVIDER.read(), "GLOBAL_PROVIDER");
         guard.as_ref().map(|p| p.clone_ref(py))
     };
 

@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# commit-msg hook: refuse a commit whose attribution breaks
+# docs/contributing/ai-assistance.md (an AI tool in Co-authored-by, Co-developed-by
+# or Signed-off-by; an author address at a no-reply or reserved domain).
+# The DCO job in .github/workflows/dco.yml runs the same check on every pull request.
+#
+# Enable with: git config core.hooksPath .githooks
+exec python3 "$(dirname "$0")/../scripts/check_commit_attribution.py" --message-file "$1"

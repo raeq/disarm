@@ -213,6 +213,18 @@ const LATER_STRIPS: PipelineSteps = PipelineSteps::STRIP_BIDI
     .union(PipelineSteps::STRIP_ZERO_WIDTH)
     .union(PipelineSteps::STRIP_PUA);
 
+/// The strips of [`LATER_STRIPS`] that run after [`PipelineSteps::DEMOJIZE`] (#1286).
+///
+/// `demojize` names a keycap from its base, selector and `U+20E3`, and reads them past what
+/// these remove: a NUL between `1` and `U+FE0F` is gone by the end of a pipeline with
+/// `strip_control`, so the keycap is in the output and the step names it. Read as written, the
+/// NUL hid the keycap and left `1` and a bare `U+20E3`. `strip_bidi` and `strip_plane14` run
+/// before the step and have already removed theirs. `strips_after_demojize_run_after_it` derives
+/// this set from [`STEP_ORDER`] and checks it is this one.
+const STRIPS_AFTER_DEMOJIZE: PipelineSteps = PipelineSteps::STRIP_CONTROL
+    .union(PipelineSteps::STRIP_ZERO_WIDTH)
+    .union(PipelineSteps::STRIP_PUA);
+
 /// Whether a step in `later`, a subset of [`LATER_STRIPS`], removes `ch`. Four of the five are
 /// the per-character predicate that step filters with in `apply_step_into`, never a restatement
 /// of it.
@@ -658,6 +670,19 @@ impl Pipeline {
             // the separation buys is that `demojize_rust_replace` is callable without
             // the names at all, which `wasm_size_probe`'s `demojize_replace` surface
             // asserts.
+            //
+            // A keycap is read past what a later strip of this pipeline removes (#1286): the
+            // characters inside it go here instead, which changes nothing else, since those
+            // strips remove them wherever they stand.
+            let later = self.steps & STRIPS_AFTER_DEMOJIZE;
+            let mut closed = String::new();
+            let input = if !later.is_empty()
+                && emoji::close_keycaps_into(input, |ch| removed_later(later, ch), &mut closed)
+            {
+                closed.as_str()
+            } else {
+                input
+            };
             match self.demojize_replacement.as_deref() {
                 Some(replacement) => emoji::demojize_rust_replace_into(input, replacement, out),
                 None => emoji::demojize_rust_into(input, false, self.emoji_name_policy, out),
@@ -1271,6 +1296,75 @@ mod tests {
                 "{flag:?}"
             );
         }
+    }
+
+    #[test]
+    fn strips_after_demojize_run_after_it() {
+        // The set is what `STEP_ORDER` puts after `demojize` among the later strips, so moving
+        // a strip across the step fails here rather than reading a removed character twice or
+        // not at all. `later_strips_run_after_the_marks_step` holds `removed_later` to each
+        // strip's real output.
+        let position = |flag| STEP_ORDER.iter().position(|(f, _)| *f == flag).unwrap();
+        let demojize = position(PipelineSteps::DEMOJIZE);
+        let after = LATER_STRIPS
+            .iter()
+            .filter(|&flag| position(flag) > demojize)
+            .fold(PipelineSteps::empty(), |acc, flag| acc | flag);
+        assert_eq!(after, STRIPS_AFTER_DEMOJIZE);
+    }
+
+    #[test]
+    fn demojize_reads_a_keycap_past_what_a_later_strip_removes() {
+        // #1286. Each strip, and the character it removes, at every position in the keycap.
+        let keycap = "keycap: 1";
+        for (flag, x) in [
+            (PipelineSteps::STRIP_CONTROL, '\0'),
+            (PipelineSteps::STRIP_CONTROL, '\u{7F}'),
+            (PipelineSteps::STRIP_ZERO_WIDTH, '\u{200B}'),
+            (PipelineSteps::STRIP_ZERO_WIDTH, '\u{2060}'),
+            (PipelineSteps::STRIP_PUA, '\u{E000}'),
+            (PipelineSteps::STRIP_PUA, '\u{10FFFD}'),
+        ] {
+            let p = pipeline(PipelineSteps::DEMOJIZE | flag, None);
+            for text in [
+                format!("1{x}\u{FE0F}\u{20E3}"),
+                format!("1\u{FE0F}{x}\u{20E3}"),
+                format!("1{x}\u{FE0E}\u{20E3}"),
+                format!("1{x}\u{20E3}"),
+                format!("1{x}{x}\u{FE0F}{x}\u{20E3}"),
+            ] {
+                assert_eq!(p.process(&text).unwrap(), keycap, "{flag:?} {text:?}");
+            }
+            assert_eq!(
+                p.process(&format!("a\u{1F600}1{x}\u{FE0F}\u{20E3}b"))
+                    .unwrap(),
+                "a grinning face keycap: 1 b",
+                "{flag:?}"
+            );
+            // A letter takes no keycap. Two selectors, or a joiner, decide as they do with
+            // nothing between: the scanner drops the keycap, and no bare mark is left.
+            assert_eq!(
+                p.process(&format!("a{x}\u{FE0F}\u{20E3}")).unwrap(),
+                "a\u{20E3}"
+            );
+            for run in ["\u{FE0F}\u{FE0F}", "\u{200D}\u{FE0F}", "\u{FE0E}\u{FE0F}"] {
+                assert_eq!(
+                    p.process(&format!("1{x}{run}{x}\u{20E3}")).unwrap(),
+                    p.process(&format!("1{run}\u{20E3}")).unwrap(),
+                    "{flag:?} {run:?}"
+                );
+            }
+        }
+        // Without a later strip the character stays, and so does what it hid.
+        let alone = pipeline(PipelineSteps::DEMOJIZE, None);
+        assert_eq!(alone.process("1\0\u{FE0F}\u{20E3}").unwrap(), "1\0\u{20E3}");
+        // Replace mode removes the keycap it now sees, rather than leaving `1` `U+FE0F`
+        // `U+20E3`, the whole emoji, once the NUL is gone.
+        let replace = Pipeline {
+            demojize_replacement: Some(String::new()),
+            ..pipeline(PipelineSteps::DEMOJIZE | PipelineSteps::STRIP_CONTROL, None)
+        };
+        assert_eq!(replace.process("x1\0\u{FE0F}\u{20E3}y").unwrap(), "xy");
     }
 
     #[test]

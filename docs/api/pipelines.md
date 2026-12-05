@@ -378,6 +378,12 @@ owns the TAG block, so this step leaves it. With `normalize` set, the pipeline n
 after this step, because removing a joiner from before a mark leaves text that is not in normal
 form.
 
+`demojize` reads a keycap the same way. `strip_control`, `strip_zero_width` and `strip_pua` run
+after it, so a character one of them removes between a digit, `#` or `*` and its `U+20E3` does not
+hide the keycap: with `strip_control=True`, `1` NUL `U+FE0F` `U+20E3` becomes `keycap: 1`, where it
+was `1` and a bare `U+20E3` (#1286). With a replacement string, the keycap is replaced. A combining
+mark on the digit is visible text, so `strip_accents`, which also runs later, does not count.
+
 A profile runs its steps again until the output stops changing (bounded), so calling it on
 its own output returns that output. One pass was not always enough (Findings 3 and 4 of the
 Lean model in `formal/lean/Presets`): the mark strip runs before the confusable fold and

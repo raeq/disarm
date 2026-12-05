@@ -41,9 +41,9 @@ bump red until someone copies the number across.
 
 ### bench: exact pins
 
-Exact-pinned so cross-run comparator ratios are reproducible (#234 gate V8).
+Exact-pinned so cross-run comparator ratios are reproducible (#234).
 No `>=` permitted here: a floating comparator silently shifts every ratio's
-denominator. The hash-locked lockfile (gate V7) pins transitive deps + wheels;
+denominator. The hash-locked lockfile pins transitive deps + wheels;
 these `==` lines pin the declared intent. Versions are PyPI-current stable.
 
 On `uroman`: (marker no longer needed: requires-python has been >=3.10 since #277 lever 1, and is >=3.11 now)

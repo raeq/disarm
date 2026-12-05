@@ -18,10 +18,10 @@ pub(crate) fn recover_lock<T>(result: std::sync::LockResult<T>, table_name: &str
         // APIs, falling back to stderr.
         // #208: binding-neutral record — `table_name` only, no content. Dual-emit
         // alongside the existing warnings/stderr path so a Python consumer watching
-        // only `warnings` is unaffected (open question 4); a binding's `log` sink
+        // only `warnings` is unaffected; a binding's `log` sink
         // gets the structured record.
         tl_error!("lock poisoned, recovered: table={table_name:?}");
-        // H3: `{table_name:?}` (not plain `{}`) so a dynamic name could never inject
+        // `{table_name:?}` (not plain `{}`) so a dynamic name could never inject
         // CR/LF into this warning; all current callers pass static literals, and the
         // debug quoting reads cleanly (`lock for "LANG_TABLES"`).
         let msg = format!(

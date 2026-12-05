@@ -10,7 +10,12 @@
 //! 2. Unigram lookup: current_word_skeleton → most frequent form
 //! 3. Context-free: existing character-by-character transliteration
 
+// Only the Python binding transliterates with context (the Rust API has no entry
+// point for it), so the pure build leaves this module out; the unit tests keep it.
+#![cfg(any(feature = "extension-module", test))]
+
 use std::borrow::Cow;
+#[cfg(feature = "extension-module")]
 use std::sync::OnceLock;
 
 /// Tatweel (kashida) — decorative elongation in Arabic.
@@ -136,14 +141,19 @@ impl ContextDict {
 
     /// Load a context dictionary directly from `'static` bytes (the embedded
     /// `.rodata` table). True zero-copy — the bytes are borrowed, never copied.
-    // Only the `embed-dicts` loader calls this; allowed-unused otherwise.
-    #[cfg_attr(not(feature = "embed-dicts"), allow(dead_code))]
+    // Only the `embed-dicts` loader of the Python build calls this; allowed-unused otherwise.
+    #[cfg_attr(
+        not(all(feature = "embed-dicts", feature = "extension-module")),
+        allow(dead_code)
+    )]
     pub fn from_static(data: &'static [u8]) -> Result<Self, String> {
         Self::build(Cow::Borrowed(data))
     }
 
     /// Load a context dictionary taking ownership of a buffer (e.g. a filesystem
     /// read), reusing it as the backing store without an extra copy.
+    // Only the filesystem loader calls this, and only the Python binding loads.
+    #[cfg(all(not(feature = "embed-dicts"), feature = "extension-module"))]
     pub fn from_owned(data: Vec<u8>) -> Result<Self, String> {
         Self::build(Cow::Owned(data))
     }
@@ -551,37 +561,46 @@ pub fn transliterate_context(
 // ---------------------------------------------------------------------------
 // Global dictionary singletons (loaded lazily)
 // ---------------------------------------------------------------------------
+//
+// Reached only through the Python binding's context transliteration, so every item
+// below that only the loaders use is compiled for that build alone.
 
 /// Outcome of a dictionary load attempt. (#107)
 ///
 /// Distinguished so that `_transliterate_context` can surface a "corrupt"
 /// error message that differs from the "not found / run bootstrap_dicts.sh"
 /// message — a corrupt dict requires a different remediation than an absent one.
+#[cfg(feature = "extension-module")]
 pub enum DictState {
     /// Dictionary loaded successfully.
     Ok(ContextDict),
     /// No dictionary file was found in any search path.
+    // Only the filesystem loader reports absence; an embedded dictionary is never absent.
+    #[cfg_attr(feature = "embed-dicts", allow(dead_code))]
     Absent,
     /// A file was found but could not be parsed; includes the error message.
     Corrupt(String),
 }
 
+#[cfg(feature = "extension-module")]
 static ARABIC_DICT: OnceLock<DictState> = OnceLock::new();
+#[cfg(feature = "extension-module")]
 static PERSIAN_DICT: OnceLock<DictState> = OnceLock::new();
+#[cfg(feature = "extension-module")]
 static HEBREW_DICT: OnceLock<DictState> = OnceLock::new();
 
 // With embed-dicts, dictionaries are compiled into the binary.
 // Without it, they're loaded from the filesystem at runtime.
-#[cfg(feature = "embed-dicts")]
+#[cfg(all(feature = "embed-dicts", feature = "extension-module"))]
 static ARABIC_DATA: &[u8] = include_bytes!("../data/arabic_dict.bin");
-#[cfg(feature = "embed-dicts")]
+#[cfg(all(feature = "embed-dicts", feature = "extension-module"))]
 static PERSIAN_DATA: &[u8] = include_bytes!("../data/persian_dict.bin");
-#[cfg(feature = "embed-dicts")]
+#[cfg(all(feature = "embed-dicts", feature = "extension-module"))]
 static HEBREW_DATA: &[u8] = include_bytes!("../data/hebrew_dict.bin");
 
 /// Parse an embedded dictionary. (#107: returns `DictState` to distinguish
 /// parse errors from absence; #106: routes diagnostics through `emit_warning_stderr`.)
-#[cfg(feature = "embed-dicts")]
+#[cfg(all(feature = "embed-dicts", feature = "extension-module"))]
 fn load_embedded_dict(name: &str, data: &'static [u8]) -> DictState {
     // Zero-copy: borrow the embedded `.rodata` bytes directly (#238).
     match ContextDict::from_static(data) {
@@ -590,7 +609,7 @@ fn load_embedded_dict(name: &str, data: &'static [u8]) -> DictState {
             let msg = format!("disarm: failed to load embedded {name} dict: {e}");
             // #106: route through shared helper so Python applications can capture
             // this diagnostic via warnings/logging.
-            crate::emit_warning_stderr(&msg);
+            crate::lock::emit_warning_stderr(&msg);
             DictState::Corrupt(e)
         }
     }
@@ -623,7 +642,7 @@ fn dict_search_paths(name: &str) -> Vec<std::path::PathBuf> {
             // #106: route through shared helper so Python applications can capture
             // this diagnostic via warnings/logging rather than having it go directly
             // to stderr, invisible to Python's warnings module.
-            crate::emit_warning_stderr(&format!(
+            crate::lock::emit_warning_stderr(&format!(
                 "disarm: ignoring relative DISARM_DICT_DIR={:?}; an absolute path is \
                  required (security #61: no CWD-relative dictionary loading).",
                 dir.display()
@@ -640,7 +659,7 @@ fn dict_search_paths(name: &str) -> Vec<std::path::PathBuf> {
 /// Load a context dictionary from the first existing [`dict_search_paths`]
 /// location. (#107: returns `DictState` to distinguish "file absent" from
 /// "file present but corrupt"; #106: routes diagnostics through `emit_warning_stderr`.)
-#[cfg(not(feature = "embed-dicts"))]
+#[cfg(all(not(feature = "embed-dicts"), feature = "extension-module"))]
 fn load_dict_from_fs(name: &str) -> DictState {
     let paths = dict_search_paths(name);
     for path in &paths {
@@ -652,7 +671,7 @@ fn load_dict_from_fs(name: &str) -> DictState {
                     // File exists but is malformed — a distinct error from "not found".
                     // #106: route through shared helper so Python applications can capture
                     // this diagnostic via warnings/logging.
-                    crate::emit_warning_stderr(&format!(
+                    crate::lock::emit_warning_stderr(&format!(
                         "disarm: failed to load {name} dict from {}: {e}",
                         path.display()
                     ));
@@ -673,6 +692,7 @@ fn load_dict_from_fs(name: &str) -> DictState {
 /// - `Ok(Some(dict))` — loaded successfully
 /// - `Ok(None)` — no dictionary file found (run `bootstrap_dicts.sh`)
 /// - `Err(msg)` — file found but corrupt (#107)
+#[cfg(feature = "extension-module")]
 pub fn get_arabic_dict() -> Result<Option<&'static ContextDict>, &'static str> {
     match ARABIC_DICT.get_or_init(|| {
         #[cfg(feature = "embed-dicts")]
@@ -696,6 +716,7 @@ pub fn get_arabic_dict() -> Result<Option<&'static ContextDict>, &'static str> {
 /// - `Ok(Some(dict))` — loaded successfully
 /// - `Ok(None)` — no dictionary file found (run `bootstrap_dicts.sh`)
 /// - `Err(msg)` — file found but corrupt (#107)
+#[cfg(feature = "extension-module")]
 pub fn get_persian_dict() -> Result<Option<&'static ContextDict>, &'static str> {
     match PERSIAN_DICT.get_or_init(|| {
         #[cfg(feature = "embed-dicts")]
@@ -719,6 +740,7 @@ pub fn get_persian_dict() -> Result<Option<&'static ContextDict>, &'static str> 
 /// - `Ok(Some(dict))` — loaded successfully
 /// - `Ok(None)` — no dictionary file found (run `bootstrap_dicts.sh`)
 /// - `Err(msg)` — file found but corrupt (#107)
+#[cfg(feature = "extension-module")]
 pub fn get_hebrew_dict() -> Result<Option<&'static ContextDict>, &'static str> {
     match HEBREW_DICT.get_or_init(|| {
         #[cfg(feature = "embed-dicts")]

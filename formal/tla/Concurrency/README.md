@@ -68,7 +68,7 @@ See "Checked and clean" below.
 | `LANG_TABLES` read per **character** in the same detach | `src/tables/mod.rs:419-428` | the same reader, with "item" read as "character" (F4b) |
 | `register_lang`: seal check, count, cap, insert | `src/transliterate.rs:1654-1678`, `src/tables/mod.rs:561-565` | `Registration.tla` |
 | `seal_registrations` | `src/tables/mod.rs:167-170` | `Registration.tla` `s` process |
-| `crate::recover_lock`: on poison, `Python::attach` then `warnings.warn` with the guard held | `src/lib.rs:402-441` | `ReplacementTables.tla` `Poisoned` (`r_poison`) |
+| `crate::lock::recover_lock`: on poison, `Python::attach` then `warnings.warn` with the guard held | `src/lock.rs:13-41`, `src/py/mod.rs:243-250` | `ReplacementTables.tla` `Poisoned` (`r_poison`) |
 | `make_cached_transliterator` and `_registration_generation` | `python/disarm/_api.py:3432-3438, 3693-3716`; bumps at `3475, 3507, 3528, 3540` | `CachedTransliterator.tla` |
 
 ## Specs, invariants and TLC results
@@ -151,7 +151,7 @@ The other branch is the same with `sp_lock` in place of `dj_read`.
 ```rust
 pub fn set_provider(provider: Option<Py<PyAny>>) {
     let old = {
-        let mut guard = crate::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
+        let mut guard = crate::lock::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
         std::mem::replace(&mut *guard, provider)
     }; // guard released here
     drop(old); // __del__ (if any) runs with no lock held
@@ -297,8 +297,8 @@ Withdrawn: the code it covered was removed in #1268.
 
 ### F7: `recover_lock` attaches to the GIL while holding the recovered guard (latent)
 
-`recover_lock` (`src/lib.rs:402-441`) receives a `LockResult` whose `Err` already
-contains the guard, then calls `Python::attach` → `warnings.warn`.
+`recover_lock` (`src/lock.rs:13-41`) receives a `LockResult` whose `Err` already
+contains the guard, then calls `Python::attach` → `warnings.warn` (`src/py/mod.rs:243-250`).
 
 *Consequences:*
 

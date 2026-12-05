@@ -38,6 +38,10 @@ use thiserror::Error;
 ///   single quotes while safely escaping control characters.)
 /// - **Names the offending value and a remedy** (valid options, a limit, a
 ///   command, or a flag to pass) wherever one applies.
+//
+// A variant marked `cfg_attr(not(feature = "extension-module"), allow(dead_code))`
+// is raised only by the Python binding, so the pure build never constructs it. It
+// stays defined in every build: its message, code and `ErrorKind` are shared.
 #[derive(Debug, Error)]
 pub(crate) enum ErrorRepr {
     /// Invalid `errors=` mode string (`ErrorMode::parse`).
@@ -173,6 +177,7 @@ pub(crate) enum ErrorRepr {
     /// Mutually-exclusive flags, raised at the transliterate scalar/context/batch
     /// entry points (#130). Maps to `InvalidArgumentError` (#183).
     #[error("strict_iso9 and gost7034 are mutually exclusive")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     MutuallyExclusiveBare,
 
     /// Mutually-exclusive flags, raised at the `TextPipeline` constructor. Same
@@ -284,6 +289,7 @@ pub(crate) enum ErrorRepr {
          source checkout) and set the DISARM_DICT_DIR environment variable to the \
          output directory (see docs/user-guide/abjad-transliteration.md)"
     )]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ContextDictNotFound {
         /// Human-readable language name (e.g. "Arabic").
         lang: String,
@@ -294,6 +300,7 @@ pub(crate) enum ErrorRepr {
         "context dictionary for {lang} is corrupt and could not be loaded: {reason}; \
          rebuild it with `bash scripts/bootstrap_dicts.sh` (from a source checkout)"
     )]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ContextDictCorrupt {
         /// Human-readable language name (e.g. "Arabic").
         lang: String,
@@ -346,6 +353,7 @@ pub(crate) enum ErrorRepr {
     /// Reverse transliteration not supported for the requested language. Maps to
     /// `UnsupportedError` (#183).
     #[error("reverse transliteration not supported for lang '{lang}'; available: {available}")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ReverseUnsupportedLang {
         /// The requested language.
         lang: String,
@@ -375,10 +383,12 @@ pub(crate) enum ErrorRepr {
 
     /// `transliterate()`: `lang` (forward) and `target` (reverse) both set (#231).
     #[error("'lang' and 'target' are mutually exclusive")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     LangTargetExclusive,
 
     /// `transliterate()`: `context` (forward-only) and `target` (reverse) both set (#231).
     #[error("'context' and 'target' are mutually exclusive")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ContextTargetExclusive,
 
     /// `transliterate()`: `tones` combined with `context` (#231).
@@ -386,6 +396,7 @@ pub(crate) enum ErrorRepr {
         "'tones' cannot be used with 'context' — context-aware \
          transliteration does not produce toned pinyin"
     )]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     TonesWithContext,
 
     /// `transliterate()`: `errors="strict"` combined with `context` (#231).
@@ -393,10 +404,12 @@ pub(crate) enum ErrorRepr {
         "errors='strict' cannot be used with 'context' — strict mode is \
          only available for context-free transliteration"
     )]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     StrictWithContext,
 
     /// `transliterate()`: forward-only parameters supplied alongside `target` (#231).
     #[error("forward-only parameters ({names}) cannot be used with 'target'")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ForwardOnlyWithTarget {
         /// Comma-joined, sorted list of the offending parameter names.
         names: String,
@@ -406,6 +419,7 @@ pub(crate) enum ErrorRepr {
     /// accept a signed integer and validate here so the raw functions are held to
     /// the same contract as the `_api.py` and `_api_text.py` wrappers (#231).
     #[error("max_length must be non-negative, got {got}")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     NegativeMaxLength {
         /// The offending value.
         got: i64,
@@ -413,6 +427,7 @@ pub(crate) enum ErrorRepr {
 
     /// Negative `max_graphemes` (grapheme_truncate) (#231).
     #[error("max_graphemes must be non-negative, got {got}")]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     NegativeMaxGraphemes {
         /// The offending value.
         got: i64,
@@ -509,12 +524,18 @@ impl ErrorRepr {
 /// disarm's `InvalidArgumentError` (the documented contract) instead of
 /// PyO3's `OverflowError` from a silent unsigned conversion. On 64-bit targets
 /// the only `try_from` failure is a negative value.
+// Only the Python binding passes a signed integer here; compiled for it and for the
+// unit tests.
+#[cfg(any(feature = "extension-module", test))]
 pub(crate) fn checked_max_length(value: i64) -> Result<usize, ErrorRepr> {
     usize::try_from(value).map_err(|_| ErrorRepr::NegativeMaxLength { got: value })
 }
 
 /// Convert a caller-supplied signed `max_graphemes` to `usize`, rejecting
 /// negatives in the core (#231). See [`checked_max_length`].
+// Only the Python binding passes a signed integer here; compiled for it and for the
+// unit tests.
+#[cfg(any(feature = "extension-module", test))]
 pub(crate) fn checked_max_graphemes(value: i64) -> Result<usize, ErrorRepr> {
     usize::try_from(value).map_err(|_| ErrorRepr::NegativeMaxGraphemes { got: value })
 }
@@ -522,7 +543,7 @@ pub(crate) fn checked_max_graphemes(value: i64) -> Result<usize, ErrorRepr> {
 #[cfg(feature = "extension-module")]
 impl From<ErrorRepr> for pyo3::PyErr {
     /// Convert a core `ErrorRepr` into a Python exception from disarm's unified
-    /// hierarchy (#183): a [`crate::DisarmError`] base with `InvalidArgumentError`
+    /// hierarchy (#183): a [`crate::py::DisarmError`] base with `InvalidArgumentError`
     /// / `ResourceLimitError` / `UnsupportedError` subclasses. Every variant maps
     /// to exactly one of them, so `except DisarmError` catches all of them —
     /// including the five sites that were previously bare `PyValueError`
@@ -581,7 +602,9 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::StrictWithContext
             | ErrorRepr::ForwardOnlyWithTarget { .. }
             | ErrorRepr::NegativeMaxLength { .. }
-            | ErrorRepr::NegativeMaxGraphemes { .. } => crate::InvalidArgumentError::new_err(msg),
+            | ErrorRepr::NegativeMaxGraphemes { .. } => {
+                crate::py::InvalidArgumentError::new_err(msg)
+            }
 
             // ResourceLimitError — a configured limit was exceeded.
             ErrorRepr::BatchTooLarge { .. }
@@ -589,21 +612,21 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::NormalizeOutputTooLarge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
             | ErrorRepr::RegisterReplacementsLimit { .. } => {
-                crate::ResourceLimitError::new_err(msg)
+                crate::py::ResourceLimitError::new_err(msg)
             }
 
             // UnsupportedError — a requested feature is unavailable, including a
             // registration once the tables are sealed (see `Error::kind`).
             ErrorRepr::UnsupportedAutoEncoding { .. }
             | ErrorRepr::ReverseUnsupportedLang { .. }
-            | ErrorRepr::Sealed { .. } => crate::UnsupportedError::new_err(msg),
+            | ErrorRepr::Sealed { .. } => crate::py::UnsupportedError::new_err(msg),
 
             // Base DisarmError — state / data errors that fit no category above.
             ErrorRepr::ContextDictNotFound { .. }
             | ErrorRepr::ContextDictCorrupt { .. }
             | ErrorRepr::EncodingConfidenceTooLow { .. }
             | ErrorRepr::Untranslatable { .. }
-            | ErrorRepr::LossyDecode { .. } => crate::DisarmError::new_err(msg),
+            | ErrorRepr::LossyDecode { .. } => crate::py::DisarmError::new_err(msg),
         };
 
         if let Some(cause_err) = cause {

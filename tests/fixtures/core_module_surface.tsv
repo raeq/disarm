@@ -1,0 +1,107 @@
+# Every name the compiled extension disarm._core exports, with its kind.
+# Written by tests/test_core_module_surface.py; compared by the same file.
+# Regenerate (only for an intended surface change): python tests/test_core_module_surface.py
+AnomalyReport	class	builtins.AnomalyReport
+DisarmError	exception	disarm.DisarmError(builtins.ValueError)
+Finding	class	builtins.Finding
+HostnameAnalysis	class	builtins.HostnameAnalysis
+InvalidArgumentError	exception	disarm.InvalidArgumentError(disarm.DisarmError)
+KeyCollision	class	builtins.KeyCollision
+Lexicon	class	builtins.Lexicon
+NearestMatch	class	builtins.NearestMatch
+ResourceLimitError	exception	disarm.ResourceLimitError(disarm.DisarmError)
+SmuggledPayload	class	builtins.SmuggledPayload
+SurrogateSafe	class	disarm._core.SurrogateSafe
+UnsupportedError	exception	disarm.UnsupportedError(disarm.DisarmError)
+_CONFUSABLES_VERSION	str
+_DEFAULT_ZALGO_MAX_MARKS	int
+_DEFAULT_ZALGO_THRESHOLD	int
+_KEY_SCHEMA_VERSION	int
+_MAX_BATCH_SIZE	int
+_TextPipeline	class	builtins._TextPipeline
+_UNICODE_VERSION	str
+_anomaly_severity	function
+_canonicalize	function
+_canonicalize_strict	function
+_catalog_key	function
+_clear_replacements	function
+_collapse_whitespace	function
+_confusable_coverage	function
+_decode_smuggled	function
+_decode_to_utf8	function
+_demojize	function
+_detect_encoding	function
+_detect_scripts	function
+_edit_distance	function
+_escape_html	function
+_find_confusables	function
+_find_key_collisions	function
+_find_unmapped_confusables	function
+_find_untranslatable	function
+_fold_case	function
+_fold_punctuation	function
+_get_pipeline	function
+_grapheme_len	function
+_grapheme_split	function
+_grapheme_truncate	function
+_grapheme_width	function
+_has_anomalies	function
+_has_anomalies_lex	function
+_has_bidi_conflict	function
+_has_bidi_control	function
+_inspect_anomalies	function
+_inspect_anomalies_lex	function
+_inspect_auto_lang	function
+_is_ascii	function
+_is_canonical	function
+_is_case_fold_stable	function
+_is_confusable	function
+_is_mixed_script	function
+_is_normalized	function
+_is_normalized_stream_safe	function
+_is_suspicious_hostname	function
+_is_zalgo	function
+_list_langs	function
+_list_profiles	function
+_ml_normalize	function
+_nearest_match	function
+_normalize	function
+_normalize_batch	function
+_normalize_confusables	function
+_percent_encode	function
+_register_lang	function
+_register_replacements	function
+_registrations_sealed	function
+_remove_replacement	function
+_replace_emoji	function
+_reverse_langs	function
+_reverse_transliterate	function
+_sanitize_filename	function
+_seal_registrations	function
+_search_key	function
+_set_emoji_provider	function
+_set_transliterate_fallback	function
+_skeleton_key	function
+_sort_key	function
+_stream_safe	function
+_strip_accents	function
+_strip_accents_batch	function
+_strip_bidi	function
+_strip_control_chars	function
+_strip_format	function
+_strip_log_injection	function
+_strip_noncharacters	function
+_strip_obfuscation	function
+_strip_pua	function
+_strip_tags	function
+_strip_variation_selectors	function
+_strip_zalgo	function
+_strip_zero_width_chars	function
+_terminal_width	function
+_transliterate	function
+_transliterate_batch	function
+_transliterate_context	function
+_transliterate_entry	function
+_unmapped_confusables	function
+_validate_transliterate_args	function
+__doc__	The private compiled extension module, imported as `disarm._core` (the public

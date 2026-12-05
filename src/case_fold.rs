@@ -19,6 +19,9 @@ use crate::tables::case_folding_data;
 /// 2. Per-character ASCII check — uppercase A-Z are lowered inline.
 /// 3. PHF lookup — O(1) for all 1,557 Unicode case folding entries.
 /// 4. Identity fallback — characters not in the table map to themselves.
+// The owned form serves the Python shim and the unit tests; `crate::api::fold_case`
+// returns the borrowing [`fold_case_cow`].
+#[cfg(any(feature = "extension-module", test))]
 pub(crate) fn fold_case_impl(text: &str) -> String {
     let mut out = String::new();
     fold_case_into(text, &mut out);

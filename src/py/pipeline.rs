@@ -79,7 +79,7 @@ impl _TextPipeline {
         // (effectively disabling the step) instead of being rejected.
         let zalgo_max_marks: Option<usize> = match strip_zalgo {
             Some(n) => Some(usize::try_from(n).map_err(|_| {
-                crate::InvalidArgumentError::new_err(format!(
+                crate::py::InvalidArgumentError::new_err(format!(
                     "strip_zalgo (max_marks) must be a non-negative value that fits the platform word size, got {n}"
                 ))
             })?),
@@ -153,7 +153,7 @@ pub fn _get_pipeline(profile: &str, digit_policy: &str) -> PyResult<_TextPipelin
         Some(inner) => Ok(_TextPipeline::from_inner(inner.with_digit_policy(
             crate::confusables::DigitPolicy::from_token(digit_policy)?,
         )?)),
-        None => Err(crate::InvalidArgumentError::new_err(format!(
+        None => Err(crate::py::InvalidArgumentError::new_err(format!(
             "Unknown profile {profile:?}; available: {}",
             crate::pipeline::profile_names().join(", ")
         ))),

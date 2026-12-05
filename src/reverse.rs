@@ -37,6 +37,9 @@ fn reverse_lookup(key: &str, lang: &str) -> Option<&'static str> {
 const REVERSE_LANGS: &[&str] = &["el", "ru", "uk"];
 
 /// Check if reverse transliteration is supported for a language.
+// The Python shim validates its string `lang` with this; the Rust API takes the
+// typed `ReverseLang`, so the pure build has no caller outside the unit tests.
+#[cfg(any(feature = "extension-module", test))]
 pub(crate) fn supports_reverse(lang: &str) -> bool {
     REVERSE_LANGS.contains(&lang)
 }

@@ -363,7 +363,9 @@ jobs:
       # review). The one legitimate edit is the release pull request, where
       # `towncrier build` writes the section AND deletes the fragments it consumed
       # (RELEASING.md, "Assemble the changelog first"). That deletion is what tells the
-      # two apart.
+      # two apart. The other is moving older series to docs/changelog/, which consumes
+      # nothing: scripts/check_changelog_archive.py passes it only when whole released
+      # sections left and every removed line arrived verbatim on its series' page.
       - name: CHANGELOG.md is written only by a release
         if: steps.labels.outputs.waived != 'true'
         env:
@@ -381,6 +383,10 @@ jobs:
           if [[ -n "$consumed" ]]; then
             echo "CHANGELOG.md changed and these fragments were consumed — a release assembly:"
             echo "$consumed"
+            exit 0
+          fi
+          if python scripts/check_changelog_archive.py "origin/${BASE}"; then
+            echo "CHANGELOG.md changed only by moving released sections, verbatim, to docs/changelog/."
             exit 0
           fi
           echo "::error title=changelog::CHANGELOG.md is edited by hand. Put the entry in a changelog.d/ fragment instead — see changelog.d/README.md."

@@ -108,6 +108,12 @@ once. Two rules keep that honest without forcing wasteful releases:
    it is, so it builds against the core already published — which is the core that ref
    carries.
 
+   The binding lockfiles are committed, and a minor release leaves them behind: the glue
+   asks for the new `0.MINOR` before it is on crates.io, so no lockfile can hold it yet.
+   Once the core is published, run `bash scripts/pin_published_core.sh <workspace>` for
+   `bindings/node`, `bindings/ruby`, `bindings/java/rust` and `bindings/cabi`, and commit
+   the four lockfiles. Until then `scripts/check_lockfiles.py` reports them and skips them.
+
 The consequence: at any minor, the shared `0.MINOR` *is* the compatibility statement — a
 binding's `0.11.x` wraps core `0.11`. Once per-registry patch numbers have diverged
 enough to be confusing, add a one-line compatibility note to the docs (e.g. "disarm npm
@@ -159,9 +165,9 @@ Read the assembled *Upgrade notes* before tagging. A `KEY_SCHEMA_VERSION` bump i
 as an `upgrade` fragment alongside the change's own, and the release section is where the
 several of them first appear together — `0.16.0`'s table of six is what that looks like.
 
-### Where the version lives — bump all nine
+### Where the version lives — bump all ten
 
-A version bump touches **nine** files and ten `version` fields, across the eight items
+A version bump touches **ten** files and eleven `version` fields, across the nine items
 below — item 3 names two files, and one of those carries two fields. Missing any of
 them ships inconsistent metadata (the `0.11.1` PR initially left items 5–6 stale —
 caught in review before publish):
@@ -177,6 +183,8 @@ caught in review before publish):
    only that entry with no dependency churn.
 7. `bindings/java/disarm-java/build.gradle.kts` — `version = "..."` (line ~9)
 8. `bindings/java/disarm-kotlin/build.gradle.kts` — `version = "..."` (line ~9)
+9. `Cargo.lock` — the root `disarm` entry, the one with no `source`. Any `cargo build`
+   updates it; the publish path builds `--locked`, so a stale entry fails the release.
 
 Items 7–8 are the **JVM binding** coordinates (`dev.disarm:disarm` / `disarm-kotlin`).
 The Gradle version is decoupled from the git tag — the publish workflow names the upload

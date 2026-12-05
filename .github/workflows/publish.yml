@@ -84,7 +84,8 @@ jobs:
           # abi3-py311 floor — and emits version-specific wheels instead of
           # cp311-abi3 (see issue #26). abi3-py311 wheels are forward-compatible
           # with all CPython >= 3.11 (#277 lever 1: fastcall + AsUTF8AndSize).
-          args: --release --out dist --interpreter 3.11
+          # `--locked`: the committed Cargo.lock is the graph that ships.
+          args: --release --locked --out dist --interpreter 3.11
           manylinux: auto
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -114,7 +115,7 @@ jobs:
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist
+          args: --release --locked --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dist-macos-${{ matrix.target }}
@@ -134,7 +135,7 @@ jobs:
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b  # v1.51.0
         with:
-          args: --release --out dist
+          args: --release --locked --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dist-windows
@@ -189,10 +190,10 @@ jobs:
 
   # ── crates.io: verify in one job, publish from another ─────────────
   # Verifying a crate builds it, and building it runs the build script and
-  # proc-macros of every dependency — resolved fresh at release time, since
-  # Cargo.lock is not committed. That code used to run in the job, and in the
-  # step, that held the registry token. It now runs here, with no secret and no
-  # cache, and `publish-crate` below builds nothing.
+  # proc-macros of every dependency, at the versions the committed Cargo.lock
+  # records (`--locked`). That code used to run in the job, and in the step, that
+  # held the registry token. It now runs here, with no secret and no cache, and
+  # `publish-crate` below builds nothing.
   verify-crate:
     name: Verify crate package
     runs-on: ubuntu-latest
@@ -207,7 +208,7 @@ jobs:
         # `cargo package` builds the packaged tarball exactly as `cargo publish`
         # would verify it, so the publish job can skip that build.
         run: |
-          cargo package --no-default-features
+          cargo package --no-default-features --locked
           if cargo tree -e no-dev | grep -qi pyo3; then
             echo "::error::pyo3 leaked into the default tree — refusing to publish"
             exit 1
@@ -259,7 +260,7 @@ jobs:
         # published version fails by design.
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token || secrets.CRATES_IO_API_TOKEN_001 }}
-        run: cargo publish --no-default-features --no-verify
+        run: cargo publish --no-default-features --no-verify --locked
 
   sbom:
     name: SBOM (CycloneDX)
@@ -278,8 +279,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
-      - name: Generate Cargo.lock
-        run: cargo generate-lockfile
+      # The SBOM describes the committed Cargo.lock, which is what the wheels and the
+      # crate above were built from.
       - name: Install cargo-cyclonedx
         run: cargo install cargo-cyclonedx --locked --version 0.5.9
       - name: Generate Rust SBOM (CycloneDX)

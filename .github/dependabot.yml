@@ -66,6 +66,13 @@ updates:
     # was done by hand and pinned by `src/phf_integrity.rs`, which fails if a phf
     # release changes any table's content or reads a table the codegen wrote
     # differently; `tests/test_phf_lockstep.py` fails if a hold comes back.
+    #
+    # unicode-normalization is pinned exactly (`=0.1.26` in Cargo.toml): a 0.1.x release
+    # can move its Unicode data, and with it every stored key. A bump is its own pull
+    # request, which moves KEY_SCHEMA_VERSION when keys move (docs/RUST_API.md, "Key
+    # stability"), so Dependabot never proposes one. tests/test_normalizer_pin.py.
+    ignore:
+      - dependency-name: "unicode-normalization"
     groups:
       # phf + phf_codegen are a lockstep pair: phf_codegen emits the static map
       # data in the exact binary layout the matching phf runtime reads back, so

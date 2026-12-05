@@ -24,9 +24,15 @@ categories = ["text-processing", "internationalization", "encoding"]
 # the README links to. Anchored (leading `/`) so the globs match only the package
 # root. Excludes the Python package, CI config, the docs site, and the Python
 # benchmark/eval tooling (the `*.rs` globs skip the `.py` files under benchmarks/).
+# A test that embeds a file needs that file too, or the published crate's tests do
+# not compile; the two drift tests compare this repository's docs and Python
+# package with the crate, so they stay out instead (tests/test_crate_package.py).
 include = [
     "/src/**/*",
     "/tests/*.rs",
+    "!/tests/normalization_ucd_drift.rs",
+    "!/tests/unicode_data_drift.rs",
+    "/tests/fixtures/derived_age_18.txt",
     "/tests/common/*.rs",
     "/benchmarks/*.rs",
     "/examples/*.rs",

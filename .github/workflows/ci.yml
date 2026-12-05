@@ -507,7 +507,9 @@ jobs:
         # dependency release moves the UCD), and only a full sweep sees a missing row: the
         # tier-1 tests in `tests/test_keycap_later_steps.py` see a row that stops holding.
         # Every scalar through four presets under three digit policies, a few seconds across
-        # the runner's cores, which is too long for a test and short for a step.
+        # the runner's cores, which is too long for a test and short for a step. It then sweeps
+        # `sort_key` under every language in `list_langs()` (#1285): the table is measured with
+        # no language, and the step asks the language where it differs.
         run: python scripts/gen_keycap_later_steps.py --check
 
       - name: Run doctests

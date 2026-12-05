@@ -238,6 +238,20 @@ def test_composed_pipeline_is_linear(name: str) -> None:
     _assert_linear(name, PIPELINES[name])
 
 
+def test_a_key_under_a_language_is_linear() -> None:
+    """`sort_key` asks the caller's language about the character a selector reads (#1285), so
+    it is probed under one, on every shape and on runs of what that language removes."""
+
+    def key(t: str) -> object:
+        return disarm.sort_key(t, lang="ja")
+
+    _assert_linear("sort_key(lang='ja')", key)
+    prolonged, keycap = chr(0x30FC) + chr(0xFE0F), "1" + chr(0x30FC) + chr(0xFE0F) + chr(0x20E3)
+    for prefix, unit in (("1", prolonged), ("", keycap), ("1", chr(0x30FC))):
+        ratio = _ratio(key, prefix, unit)
+        assert ratio <= 4, f"sort_key(lang='ja') on {unit!a}: {ratio:.1f}x"
+
+
 def test_check_positions_are_linear_in_the_findings() -> None:
     """`disarm check` turns each finding's byte offset into a line and column. Done once per
     finding over the whole file, that was quadratic (P4.4 of the 2026-11-29 review)."""

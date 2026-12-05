@@ -361,14 +361,30 @@ pub(super) fn apply_into(
         Step::StripInvisible(policy) => {
             // The keycap table differs by digit policy (#1280), and the policy rides on the
             // context, so the step reads its bit for this call here. `policy` is const in an
-            // unrolled list, so this branch folds and a preset with no later bits links the
-            // copy that never reads the table (#1287).
+            // unrolled list, so these branches fold: a preset with no later bits links the copy
+            // that never reads the table (#1287), and only `sort_key` links the language rows,
+            // which transliterate (#1285). Each branch passes its own `LangRows` type, so no
+            // copy another preset links names the rows (see `invisibles::LangRows`).
             if policy.later == 0 {
-                invisibles::strip_invisible_classes_into::<false>(input, policy, out);
-            } else {
-                invisibles::strip_invisible_classes_into::<true>(
+                invisibles::strip_invisible_classes_into::<false, _>(
+                    input,
+                    policy,
+                    &invisibles::no_lang,
+                    out,
+                );
+            } else if policy.later_lang {
+                let rows = |ch| super::keys::sort_key_lang_fate(ctx.lang?, ch);
+                invisibles::strip_invisible_classes_into::<true, _>(
                     input,
                     policy.under(ctx.digit_policy),
+                    &rows,
+                    out,
+                );
+            } else {
+                invisibles::strip_invisible_classes_into::<true, _>(
+                    input,
+                    policy.under(ctx.digit_policy),
+                    &invisibles::no_lang,
                     out,
                 );
             }

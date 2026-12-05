@@ -29,8 +29,8 @@ not moved. What moved:
   (#1135), read past the controls and zero-width characters the preset removes later
   (#1273).
 
-The keycap rules of #1158, #1273 and #1280 to #1282 read `U+20E3`, which is not in the
-domain, so on these words the comparison policy is the plain filter of `595fbda`.
+The keycap rules of #1158, #1273, #1280 to #1282 and #1285 read `U+20E3`, which is not in
+the domain, so on these words the comparison policy is the plain filter of `595fbda`.
 -/
 
 namespace Presets

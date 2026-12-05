@@ -453,7 +453,20 @@ pub fn unicode_version() -> &'static str {
 /// `normalize_confusables`, `fold_case`, `ml_normalize`, `strip_format` and every profile move
 /// on none. 9 rows were added, for a folded base, a `sort_key` removal in either position and
 /// the text-style keycap; 13 of their cells differ from the tree before.
-pub const KEY_SCHEMA_VERSION: u32 = 18;
+///
+/// Bumped to 19 by #1285: `sort_key` with a `lang` reads that language's answer for the
+/// character beside a keycap, where the table has the default's. The table is measured with no
+/// language. Under `ja`, `U+30FC` maps to nothing where the default gives `-`, so it hid the
+/// base, and `sort_key("1\u{30FC}\u{FE0F}\u{20E3}", lang="ja")` was `1\u{20E3}` and is `1`.
+/// Under `bg`, `ru` and `uk` a hard or soft sign the default removes is romanized, so the rule
+/// paired the selector with a keycap the key did not have: `sort_key("1\u{44A}\u{FE0F}\u{20E3}",
+/// lang="bg")` was `1a` and is `1a\u{20E3}`, as it is with no selector. Measured against the
+/// tree before it under every language in `list_langs()`, over every scalar value whose
+/// romanization the language changes, in six contexts (the character, then `U+FE0F` or
+/// `U+FE0E`, then `U+20E3`; `1` before it; `1`, the selector, the character, `U+20E3`): 18 code
+/// points move, in `bg` (5), `ja` (2), `ru` (8) and `uk` (3). With no `lang` nothing moves, so
+/// none of the fixture's rows did and none were added: the fixture calls `sort_key` without one.
+pub const KEY_SCHEMA_VERSION: u32 = 19;
 
 /// SHA-256 of the key-stability fixture's *decompressed* bytes (#887).
 ///

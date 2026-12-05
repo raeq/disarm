@@ -4,7 +4,8 @@ name: Publish translit-rs deprecation shim
 # (packaging/translit-rs-deprecation) to PyPI via OIDC trusted publishing.
 #
 # `translit-rs` was renamed to `disarm` (#264); `translit-rs 0.8.1` was the final
-# functional release. This ships `translit-rs 0.8.2` — a thin shim that depends on
+# functional release. This ships the shim (0.8.2 first; 0.8.3 adds the list of names
+# disarm no longer exports to the README) — a thin package that depends on
 # `disarm` and re-exports it — so the PyPI page redirects users and existing
 # `import translit` keeps working (with a DeprecationWarning).
 #
@@ -25,7 +26,7 @@ jobs:
   # split publish.yml uses: build jobs upload artifacts, and the job holding
   # `id-token: write` only downloads and uploads them.
   build:
-    name: Build translit-rs 0.8.2
+    name: Build translit-rs 0.8.3
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -47,7 +48,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish translit-rs 0.8.2
+    name: Publish translit-rs 0.8.3
     needs: build
     runs-on: ubuntu-latest
     environment: pypi

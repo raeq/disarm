@@ -133,7 +133,6 @@ $RECYCLE.BIN/
 # ── Secrets & credentials ────────────────────────────
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *.crt

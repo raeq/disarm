@@ -15,6 +15,11 @@
 # Run it only on the publish path (release / workflow_dispatch). The validation
 # builds redirect the core to the in-repo path instead, and must not be pinned to a
 # published version.
+#
+# The lockfile is committed. Only the core moves, with any crate the new core adds:
+# everything else stays at the version the committed lockfile records, and the last
+# step fails unless the result is a lockfile `--locked` accepts. Run once the core is published, it is also how the
+# committed lockfile catches up after a minor release (scripts/check_lockfiles.py).
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -44,9 +49,16 @@ resolved() {
   ' "$workspace/Cargo.lock"
 }
 
-(cd "$workspace" && cargo generate-lockfile --quiet)
+if [ ! -f "$workspace/Cargo.lock" ]; then
+  echo "::error title=No lockfile::$workspace/Cargo.lock is missing. It is committed; a build without it would resolve every dependency afresh." >&2
+  exit 1
+fi
 got="$(resolved)"
-if [ -n "$got" ] && [ "$got" != "$want" ]; then
+if [ -z "$got" ]; then
+  echo "::error title=No published core in the lockfile::$workspace/Cargo.lock has no crates.io disarm. Was it committed with the [patch.crates-io] redirect applied?" >&2
+  exit 1
+fi
+if [ "$got" != "$want" ]; then
   # A version that is not on the index fails here; the check below says why.
   (cd "$workspace" && cargo update --quiet -p "disarm@$got" --precise "$want") || true
   got="$(resolved)"
@@ -56,4 +68,7 @@ if [ "$got" != "$want" ]; then
   echo "::error title=Wrong core::$workspace resolves core disarm ${got:-<none>}, but this ref releases $want. A binding built now would not contain the core it is released with." >&2
   exit 1
 fi
+# Nothing but the core may have moved: a lockfile that still needs changes fails here,
+# not halfway through a build that would quietly re-resolve it.
+(cd "$workspace" && cargo metadata --locked --format-version 1 >/dev/null)
 echo "Pinned: $workspace/Cargo.lock resolves core disarm $want."

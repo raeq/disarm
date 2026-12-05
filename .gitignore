@@ -6,7 +6,11 @@
 
 # ── Rust ──────────────────────────────────────────────
 /target/
-Cargo.lock
+# Cargo.lock is committed for every workspace that ships (the core and the four
+# bindings), so releases build, and cargo deny and cargo audit read, the committed
+# graph. The crates that never ship keep theirs out.
+/fuzz/Cargo.lock
+/formal/**/Cargo.lock
 # cargo-fuzz (fuzz/): build output, the corpus a run grows, and failing inputs. The
 # committed seeds live in fuzz/seeds/, which a run reads and never writes.
 /fuzz/target/

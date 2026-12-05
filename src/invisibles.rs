@@ -328,7 +328,11 @@ pub(crate) fn strip_pua(text: &str) -> String {
 #[cfg(test)]
 pub(crate) fn strip_invisible_classes(text: &str, policy: StripPolicy) -> String {
     let mut out = String::new();
-    strip_invisible_classes_into(text, policy, &mut out);
+    if policy.later == 0 {
+        strip_invisible_classes_into::<false>(text, policy, &mut out);
+    } else {
+        strip_invisible_classes_into::<true>(text, policy, &mut out);
+    }
     out
 }
 
@@ -407,32 +411,39 @@ fn removed_by_every_preset(ch: char) -> bool {
 /// Whether a later step of `policy`'s preset removes `ch`: every preset's control and
 /// zero-width strips, and the removals the preset makes on its own after this step, such as
 /// `sort_key`'s transliteration (#1281).
+///
+/// `LATER` is the const half of `policy.later != 0`: with it false, this never names the table,
+/// so a preset that has no later bits does not link it (#1287).
 #[inline]
-fn removed_later(ch: char, policy: StripPolicy) -> bool {
+fn removed_later<const LATER: bool>(ch: char, policy: StripPolicy) -> bool {
     removed_by_every_preset(ch)
-        || (policy.later != 0 && crate::tables::keycap_later_steps(ch) & (policy.later << 12) != 0)
+        || (LATER
+            && policy.later != 0
+            && crate::tables::keycap_later_steps(ch) & (policy.later << 12) != 0)
 }
 
 /// Whether the keycap the preset outputs has `base` as its base: a keycap base itself, or a
 /// character a later step of the preset folds into one, such as `skeleton_key`'s `Nfkc` on a
 /// fullwidth digit (#1280).
 #[inline]
-fn keycap_base(base: char, policy: StripPolicy) -> bool {
+fn keycap_base<const LATER: bool>(base: char, policy: StripPolicy) -> bool {
     crate::emoji::is_keycap_base(base)
-        || (policy.later != 0 && crate::tables::keycap_later_steps(base) & policy.later != 0)
+        || (LATER
+            && policy.later != 0
+            && crate::tables::keycap_later_steps(base) & policy.later != 0)
 }
 
 /// Whether the comparison policy's preset drops `ch` wherever it stands: this step under
 /// `policy`, which removes every variation selector, or a later step of the preset.
 #[inline]
-fn dropped_under_comparison(ch: char, policy: StripPolicy) -> bool {
+fn dropped_under_comparison<const LATER: bool>(ch: char, policy: StripPolicy) -> bool {
     is_tag(ch)
         || ch == CGJ
         || is_noncharacter(ch)
         || is_other_default_ignorable(ch)
         || (policy.strip_pua && is_pua(ch))
         || is_variation_selector(ch)
-        || removed_later(ch, policy)
+        || removed_later::<LATER>(ch, policy)
 }
 
 /// The character a selector attaches to: the last one written to `out` that `removed` does not
@@ -462,7 +473,19 @@ fn selector_base(
 /// is the next input character the preset keeps. A control, a zero-width character, a tag, a
 /// noncharacter or another selector between them used to hide the base or the mark, and left
 /// a bare keycap that reports `enclosing_mark` (#1273).
-pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out: &mut String) {
+///
+/// `LATER` says whether `policy.later` may be nonzero. A preset's step passes
+/// `policy.later != 0` of its const policy, so the presets whose later steps move no keycap
+/// (`strip_format`, `strip_obfuscation`, `search_key`, `catalog_key`) instantiate the copy
+/// that never reads [`crate::tables::keycap_later_steps`], and the linker drops the table from
+/// them. As a runtime field alone, `later` kept the table in every surface that links this
+/// step, about 9 KB on `wasm32` (#1287).
+pub(crate) fn strip_invisible_classes_into<const LATER: bool>(
+    text: &str,
+    policy: StripPolicy,
+    out: &mut String,
+) {
+    debug_assert!(LATER || policy.later == 0, "a later bit with LATER false");
     out.clear();
     // Fast path: every class handled here (tags, CGJ, noncharacters, PUA,
     // default-ignorable formats, variation selectors, the flag base) is non-ASCII, so
@@ -481,7 +504,8 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
     let mut drop_keycap = false;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
-        if (drop_keycap || keycap_ahead.is_some()) && !dropped_under_comparison(ch, policy) {
+        if (drop_keycap || keycap_ahead.is_some()) && !dropped_under_comparison::<LATER>(ch, policy)
+        {
             keycap_ahead = None;
             if std::mem::take(&mut drop_keycap) && ch == crate::emoji::KEYCAP {
                 continue;
@@ -502,7 +526,9 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
             continue;
         }
         if is_variation_selector(ch) {
-            let base = selector_base(out, &mut base_seen, &mut base, |c| removed_later(c, policy));
+            let base = selector_base(out, &mut base_seen, &mut base, |c| {
+                removed_later::<LATER>(c, policy)
+            });
             // Rendering carve-out: keep VS15/VS16 after a base Unicode registers for it, where
             // it changes the glyph. After `a` it changes nothing, which is what makes it a free
             // channel (#1135). No registered base is removed by a later strip, and the base
@@ -515,11 +541,11 @@ pub(crate) fn strip_invisible_classes_into(text: &str, policy: StripPolicy, out:
                 out.push(ch);
             } else if !policy.keep_presentation_vs
                 && matches!(ch, '\u{FE0E}' | '\u{FE0F}')
-                && base.is_some_and(|b| keycap_base(b, policy))
+                && base.is_some_and(|b| keycap_base::<LATER>(b, policy))
                 && *keycap_ahead.get_or_insert_with(|| {
                     chars
                         .clone()
-                        .find(|&c| !dropped_under_comparison(c, policy))
+                        .find(|&c| !dropped_under_comparison::<LATER>(c, policy))
                         == Some(crate::emoji::KEYCAP)
                 })
             {
@@ -911,13 +937,13 @@ mod tests {
             "x\u{E0041}y",
             "z\u{FE0F}",
         ] {
-            strip_invisible_classes_into(s, comparison(), &mut out);
+            strip_invisible_classes_into::<false>(s, comparison(), &mut out);
             assert_eq!(
                 out,
                 strip_invisible_classes(s, comparison()),
                 "comparison: {s:?}"
             );
-            strip_invisible_classes_into(s, rendering(), &mut out);
+            strip_invisible_classes_into::<false>(s, rendering(), &mut out);
             assert_eq!(
                 out,
                 strip_invisible_classes(s, rendering()),
@@ -926,7 +952,7 @@ mod tests {
         }
         // Buffer reuse: a previous non-empty value must be fully overwritten.
         out.push_str("STALE");
-        strip_invisible_classes_into("abc", comparison(), &mut out);
+        strip_invisible_classes_into::<false>("abc", comparison(), &mut out);
         assert_eq!(out, "abc");
     }
 }

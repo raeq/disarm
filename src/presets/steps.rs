@@ -360,8 +360,18 @@ pub(super) fn apply_into(
         }
         Step::StripInvisible(policy) => {
             // The keycap table differs by digit policy (#1280), and the policy rides on the
-            // context, so the step reads its bit for this call here.
-            invisibles::strip_invisible_classes_into(input, policy.under(ctx.digit_policy), out);
+            // context, so the step reads its bit for this call here. `policy` is const in an
+            // unrolled list, so this branch folds and a preset with no later bits links the
+            // copy that never reads the table (#1287).
+            if policy.later == 0 {
+                invisibles::strip_invisible_classes_into::<false>(input, policy, out);
+            } else {
+                invisibles::strip_invisible_classes_into::<true>(
+                    input,
+                    policy.under(ctx.digit_policy),
+                    out,
+                );
+            }
             Ok(true)
         }
         Step::StripControl => {

@@ -107,8 +107,11 @@ workflow-lint tools install from hash-locked requirements files.
 **A gate that keeps it that way.** The `workflow-lint` job in `ci.yml` runs actionlint
 (with shellcheck over every `run:` script) and zizmor at medium severity and above, and
 the required *All checks passed* check fails if either reports anything. Both tools are
-pinned and zizmor runs offline, so the gate changes only when a workflow does. A
-deliberate exception is an inline `# zizmor: ignore[<audit>]` comment with its reason.
+pinned and zizmor runs offline, so the gate changes only when a workflow,
+`.github/dependabot.yml` or the pinned zizmor does. A zizmor bump arrives as a Dependabot
+pull request and can add an audit: 1.33 failed the 2-day patch cooldown, which is now
+7 days (#1276). A deliberate exception is an inline `# zizmor: ignore[<audit>]` comment
+with its reason.
 
 ## What the owner has to configure
 

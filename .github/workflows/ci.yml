@@ -1082,11 +1082,13 @@ jobs:
   # injection, credentials persisted by checkout, caches restored into release
   # jobs, and write permissions wider than a job needs.
   #
-  # Always on, like cargo-audit, and cheap. It cannot go red on its own: actionlint
-  # is a checksum-verified release, zizmor and shellcheck are hash-locked in
-  # requirements/workflow-lint.txt, and zizmor runs `--offline`, so a new finding
-  # can only come from a change to a workflow. A deliberate exception is an inline
-  # `# zizmor: ignore[<audit>]` comment with its reason beside it.
+  # Always on, like cargo-audit, and cheap. actionlint is a checksum-verified release,
+  # zizmor and shellcheck are hash-locked in requirements/workflow-lint.txt, and zizmor
+  # runs `--offline`, so a new finding comes from a change to a workflow or to
+  # .github/dependabot.yml, or from a zizmor release that Dependabot bumps in that
+  # requirements file. A bump can add an audit: 1.33 failed the 2-day patch cooldown
+  # (#1276). A deliberate exception is an inline `# zizmor: ignore[<audit>]` comment
+  # with its reason beside it.
   workflow-lint:
     name: Workflow lint (actionlint + zizmor)
     runs-on: ubuntu-latest

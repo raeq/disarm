@@ -389,10 +389,22 @@ def write_tree(root: Path, files: dict[str, str | None]) -> None:
     for name, text in files.items():
         path = root / name
         if text is None:
-            path.unlink()
+            path.unlink(missing_ok=True)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+
+
+def test_deleting_an_absent_file_leaves_the_guard_cases_to_their_assertions(
+    tmp_path: Path,
+) -> None:
+    """A case that deletes a file the tree lacks must reach the guard's assertion, not
+    stop on `FileNotFoundError` inside the helper."""
+    (tmp_path / "kept.md").write_text("x\n", encoding="utf-8")
+    write_tree(tmp_path, {"absent.md": None, "kept.md": None, "new/page.md": "y\n"})
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.md")) == [
+        "new/page.md"
+    ]
 
 
 def run_changelog_guard(

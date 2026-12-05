@@ -1788,6 +1788,9 @@ class TestNormalizationCost:
         pytest.param("", "ẛ̣", id="username"),
     ]
 
+    # `serial`: a wall-clock ratio, and under xdist it measured a full box as well as
+    # `normalize` (tests/test_serial_tier.py).
+    @pytest.mark.serial
     @pytest.mark.parametrize("prefix,unit", GROWTH_SHAPES)
     def test_cost_is_linear_in_input_length(self, prefix: str, unit: str) -> None:
         """The property the CVEs are about: cost must not grow superlinearly.

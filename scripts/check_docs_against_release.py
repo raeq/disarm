@@ -152,7 +152,8 @@ class Reference:
             rel: Path | str = self.path.relative_to(_REPO_ROOT)
         except ValueError:
             rel = self.path
-        return f"{rel}:{self.line}"
+        # POSIX separators on every OS, so the report reads the same on Windows.
+        return f"{Path(rel).as_posix()}:{self.line}"
 
 
 def _line_of(text: str, offset: int) -> int:

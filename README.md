@@ -1,8 +1,8 @@
 # disarm
 
-[![PyPI](https://img.shields.io/pypi/v/disarm?color=blue)](https://pypi.org/project/disarm/) [![Crates.io](https://img.shields.io/crates/v/disarm?color=blue)](https://crates.io/crates/disarm) [![Documentation](https://img.shields.io/badge/docs-disarm.dev-blue)](https://docs.disarm.dev/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/raeq/disarm/blob/main/LICENSE)
+[![CI](https://github.com/raeq/disarm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raeq/disarm/actions/workflows/ci.yml?query=branch%3Amain) [![PyPI](https://img.shields.io/pypi/v/disarm?color=blue)](https://pypi.org/project/disarm/) [![Crates.io](https://img.shields.io/crates/v/disarm?color=blue)](https://crates.io/crates/disarm) [![Documentation](https://img.shields.io/badge/docs-disarm.dev-blue)](https://docs.disarm.dev/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/raeq/disarm/blob/main/LICENSE)
 
-**Identify malicious attacks hiding in text.**
+**Canonicalize adversarial Unicode before it reaches your classifiers, indexes and identifiers.**
 
 `раypal.com` — Cyrillic `а` (U+0430) and `р` (U+0440) — renders identically to
 `paypal.com` and is a different string. disarm finds that substitution and folds it back to

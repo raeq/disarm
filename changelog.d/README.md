@@ -74,6 +74,11 @@ Two conventions the repository already had, unchanged:
   because `CHANGELOG.md` is read both from the repository root and, through a symlink,
   as a page on the docs site, where a relative link would resolve differently.
 
+**An upgrade note opens with who must act and what to do.** Its first sentence names the
+readers the change affects, such as anyone who stores `search_key` output, and the action
+they take, such as rebuilding the stored keys. Counts and measurements follow it. A reader
+who stops after that sentence knows whether the release asks anything of them.
+
 ## Reading what is unreleased
 
 There is no `## [Unreleased]` section on `main` any more; it exists only as the set of

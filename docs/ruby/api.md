@@ -676,7 +676,7 @@ Disarm.fold_case("CAF\u00C9".encode("UTF-16LE"))               # => "caf\u00e9"
 
 Every text entry point sanitizes malformed input at the boundary with a uniform,
 defined contract (shared with the Python and Node bindings) — see the
-[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary-469). A `String`
+[Threat Model](../THREAT_MODEL.md#malformed-unicode-input-at-the-binding-boundary). A `String`
 tagged `UTF-8` whose bytes are not valid UTF-8 (a lone surrogate is the forbidden
 3-byte sequence `ED A0 BD`) is interpreted as **WTF-8 → UTF-8**: a well-formed
 high+low surrogate pair recombines into its astral scalar, and each genuinely lone

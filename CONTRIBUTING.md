@@ -1,9 +1,9 @@
 # Contributing to disarm
 
-Thank you for your interest in contributing! disarm is maintained by a small
-team, and thoughtful contributions are genuinely welcome. This guide explains what
-we're looking for, how the project is built and tested, and how to get a change
-merged.
+Thank you for your interest in contributing! disarm has one maintainer, and
+thoughtful contributions are welcome. This guide explains what the project is looking
+for, how it is built and tested, and how to get a change merged. Everyone taking part
+agrees to the [code of conduct](CODE_OF_CONDUCT.md).
 
 disarm is a Unicode canonicalization and UTS-39 confusable-analysis library: one
 pure-Rust core (`src/`) with a thin binding per language over it. Behaviour lives

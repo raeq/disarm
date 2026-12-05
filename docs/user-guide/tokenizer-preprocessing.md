@@ -28,7 +28,8 @@ cost, fairness, and cross-lingual transfer:
 ## Two deterministic levers
 
 disarm offers two complementary front-end transforms. Both are O(1) PHF
-lookups with ASCII-or-script-stable output and no runtime dependencies.
+lookups with ASCII-or-script-stable output, in tables compiled into the library, so
+there is nothing to load at run time.
 
 **Normalize, keep the script.** `ml_normalize` applies NFKC, folds emoji to
 words, strips accents and case, and collapses whitespace — without romanizing, so

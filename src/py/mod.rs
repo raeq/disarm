@@ -54,6 +54,8 @@ pub mod zalgo;
 #[pyo3(name = "_core")]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<boundary::SurrogateSafe>()?;
+    #[cfg(disarm_panic_probe)]
+    m.add_function(wrap_pyfunction!(_panic_probe, m)?)?;
     // Core transforms
     m.add_function(wrap_pyfunction!(transliterate::_transliterate, m)?)?;
     m.add_function(wrap_pyfunction!(transliterate::_transliterate_entry, m)?)?;
@@ -211,6 +213,16 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
 
     Ok(())
+}
+
+/// Panics. A test-only entry point: `scripts/measure_binding_panics.py` calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
+#[pyfunction]
+#[allow(clippy::panic)]
+fn _panic_probe() -> String {
+    panic!("disarm panic probe")
 }
 
 /// Emit a Python `UserWarning` via `warnings.warn`, falling back to stderr if

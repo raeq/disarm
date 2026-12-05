@@ -59,7 +59,7 @@ trade for an introspection entry point that is never on a hot path.
 
 Hangul syllables (U+AC00–U+D7AF) are romanized algorithmically using the Unicode decomposition formula, not table lookups. Each precomposed syllable decomposes into choseong (initial), jungseong (medial), and jongseong (final) indices, which map to Latin strings.
 
-Results are cached via `Box::leak` into `&'static str` and stored in a `RwLock<HashMap<char, &'static str>>`. The cache is naturally bounded at ~11,172 precomposed Hangul syllables plus ~51 compatibility jamo — no eviction policy is needed.
+Each call concatenates the three parts from those index tables (`romanize_hangul` in `src/tables/hangul.rs`). There is no cache and no lock; the compatibility jamo are a fixed array.
 
 **Design tradeoff**: the romanization is context-free (syllable-by-syllable only). Inter-syllable phonological rules like nasalization and palatalization are not applied. This is adequate for URLs and filenames but not phonetically accurate for Korean text.
 

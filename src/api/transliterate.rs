@@ -248,9 +248,11 @@ impl Transliterate {
     ///
     /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) when `lang`
     /// names no language [`validate_lang`] accepts (the rule Python has enforced since
-    /// #68, now in the core so every binding shares it), and
+    /// #68, now in the core so every binding shares it),
     /// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
-    /// replacements expand the text past their output cap.
+    /// replacements expand the text past their output cap, and
+    /// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
+    /// holding the lock of a registry this call reads.
     ///
     /// ```
     /// use disarm::api::Transliterate;
@@ -348,7 +350,9 @@ impl Transliterate {
 /// # Errors
 ///
 /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument), with the valid
-/// codes and the closest one in the message.
+/// codes and the closest one in the message; or
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while holding
+/// the registered languages' lock.
 ///
 /// ```
 /// use disarm::api::validate_lang;
@@ -388,7 +392,9 @@ pub struct Untranslatable {
 /// # Errors
 ///
 /// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
-/// replacements expand the text past their output cap.
+/// replacements expand the text past their output cap, and
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while holding
+/// the replacements' lock.
 ///
 /// ```
 /// use disarm::api;
@@ -415,6 +421,10 @@ pub fn transliterate(text: &str) -> Result<Cow<'_, str>, Error> {
 /// registered-language cap, or ([`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)) once
 /// [`seal_registrations`] has been called. The cap holds under concurrent
 /// registration: two calls racing for the last slot cannot both take it.
+///
+/// A registration that fails changes nothing. Every registration call fails with
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
+/// holding the lock of the registry it writes.
 pub fn register_lang(code: &str, mappings: HashMap<String, String>) -> Result<(), Error> {
     crate::transliterate::register_lang(code, mappings).map_err(Error::from)
 }

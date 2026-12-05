@@ -49,6 +49,12 @@ exactly what turns one cycle into three.
   (`Disarm::Error < StandardError`, a `DisarmError` JS class, a Go `error` value, a
   Java exception) over the core's `ErrorKind` — never raw strings or the host
   language's bare `RuntimeError`/`Error`.
+- [ ] **Panic behaviour measured and stated.** The shim carries a probe that panics,
+  compiled only under `--cfg disarm_panic_probe`, and `scripts/measure_binding_panics.py`
+  calls it. The binding's row in
+  [THREAT_MODEL.md → Panics and shared state](THREAT_MODEL.md#panics-and-shared-state)
+  states what a caller sees, from that measurement: an exception and its type, or the
+  end of the process.
 
 - [ ] **ABI/API additions are additive.** For the C ABI specifically, an exported
   function's signature is frozen once released: widening it breaks every linked caller.

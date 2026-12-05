@@ -149,9 +149,10 @@ and the detector reports the control. A caller whose reviewers read in a termina
 - After `normalize_confusables(text, target)`, the output contains no code point that the
   **bundled** table maps to `target`.
 - Transliteration output is ASCII (enforced at compile time).
-- No transform panics on any input. The confusable / normalization / bidi-stripping
-  transforms are table-driven and linear-time (no regex). `unsafe` is forbidden
-  crate-wide (`unsafe_code = "forbid"`).
+- A panic on any input is a bug. Tests look for one; no lint holds the core to it yet
+  (see [Panics and shared state](#panics-and-shared-state)). The confusable /
+  normalization / bidi-stripping transforms are table-driven and linear-time (no regex).
+  `unsafe` is forbidden crate-wide (`unsafe_code = "forbid"`).
 
 > **Output encoders are the narrow, context-pinned exception to "disarm is not an output
 > sanitizer."** `escape_html` and `percent_encode` are *terminal* encoders, applied at the
@@ -202,6 +203,55 @@ and skips symlinks with `test -L`. `git` reads the repository's own configuratio
 recipe only in a checkout you trust. `disarm scan`, which this replaced in 0.20.0, ran
 `git check-ignore` inside whatever tree it was given, and that tree's `core.fsmonitor` ran a
 command (0.16.0 to 0.19.0).
+
+## Panics and shared state
+
+A panic on any input is a bug. Three test tiers look for one: the fuzz targets in
+`fuzz/fuzz_targets/` (on a pull request that touches `src/`, and nightly), the proptests in
+the core's unit and integration tests (`cargo test`), and the Hypothesis tier
+(`pytest -m hypothesis`, nightly). No lint holds the core to it, because the core indexes and
+calls `unwrap` under its own invariants. The no-panic lints (`clippy::panic`, `unwrap_used`,
+`expect_used`, `indexing_slicing` and others, denied outside tests) cover the Python, Node,
+Ruby and Java shims. The C ABI shim has none.
+
+**What a panic becomes.** Each binding has a probe, an entry point that panics, and
+`scripts/measure_binding_panics.py` builds each binding with it and calls it in a child
+process. The probe is compiled only under `RUSTFLAGS="--cfg disarm_panic_probe"`. No workflow,
+manifest or build script sets that cfg, and `tests/test_panic_probes.py` fails if one does, so
+no shipped artifact contains the probe. Measured:
+
+| Binding | A panic in the Rust under a call | Script outcome |
+|---|---|---|
+| Python | raises `pyo3_runtime.PanicException`, which derives from `BaseException`: `except Exception` does not catch it | `raised pyo3_runtime.PanicException (a BaseException, not an Exception)` |
+| Node | ends the process: the panic cannot unwind out of the N-API call, and Rust aborts | `process killed by SIGABRT` |
+| Ruby | ends the process: magnus raises Ruby's `fatal`, which `rescue Exception` does not catch | `process exited with status 1` |
+| Java | throws `java.lang.RuntimeException` from the call | `raised java.lang.RuntimeException` |
+| C | ends the process: the exported function cannot unwind, and Rust aborts | `process killed by SIGABRT` |
+
+**Registries.** Registration is process-wide. Every thread and every caller in the process
+shares one copy of each registry, and only the Python package exposes the calls that write
+them.
+
+| Registry | Holds | Written by |
+|---|---|---|
+| registered languages | the per-language tables added at run time | `register_lang`; a registered language cannot be removed |
+| registered replacements | the replacement pairs, and the automaton built from them | `register_replacements`, `remove_replacement`, `clear_replacements` |
+| registration gate | whether registration is sealed; it also serializes registrations | `seal_registrations`, which cannot be undone |
+| emoji provider (Python) | the provider `demojize` and its siblings consult | `set_emoji_provider` |
+| transliterate dispatcher (Python) | the Python function the fast `transliterate` path hands other shapes to | the `disarm` package, once at import |
+
+After `seal_registrations`, every call that writes the languages, the replacements or the
+emoji provider fails with error code `sealed`.
+
+**A poisoned lock fails closed.** A writer builds the new value outside the registry's lock
+and swaps it in under the write lock, so a reader sees the old value or the new one, never a
+mix. A thread that panics while holding the write lock poisons it. From then on, every
+fallible call that reads or writes that registry fails with error code `registry_poisoned`
+(`ErrorKind::Other`; `DisarmError` in Python), for the life of the process. Rust's
+`api::list_langs`, which cannot fail, reads the value the last complete swap left. The core
+writes nothing to stderr about it. The unit tests in `src/lock.rs` and the `poisoned` tests in
+`src/tables/mod.rs` poison each registry in a child process and check both outcomes, and
+`tests/test_core_writes_no_stderr.py` fails on any print in the core.
 
 ## Out of scope — by design, not bugs
 

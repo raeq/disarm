@@ -227,6 +227,15 @@ impl magnus::TryConvert for Wtf8Text {
 
 // ── Transliteration ───────────────────────────────────────────────────────────
 
+/// `Disarm._panic_probe` — panics. A test-only entry point: `scripts/measure_binding_panics.py` calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
+#[allow(clippy::panic)]
+fn panic_probe() -> String {
+    panic!("disarm panic probe")
+}
+
 /// `Disarm._transliterate(text)` — Unicode → ASCII with the default scheme, after the
 /// registered replacements (the common case; keeps the core's borrow-on-no-op fast path).
 fn transliterate(text: Wtf8Text) -> Result<String, Error> {
@@ -953,6 +962,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.const_set("DEFAULT_ZALGO_MAX_MARKS", api::DEFAULT_ZALGO_MAX_MARKS)?;
 
     // Raw, `_`-prefixed shims wrapped by the idiomatic Ruby layer (#357).
+    #[cfg(disarm_panic_probe)]
+    module.define_singleton_method("_panic_probe", function!(panic_probe, 0))?;
     module.define_singleton_method("_transliterate", function!(transliterate, 1))?;
     module.define_singleton_method("_transliterate_opts", function!(transliterate_opts, 3))?;
     module.define_singleton_method(

@@ -292,6 +292,18 @@ fn checked_size(name: &str, value: jlong) -> Result<usize, String> {
 
 // ── Transliteration ─────────────────────────────────────────────────────────────
 
+/// Panics. A test-only entry point: `scripts/measure_binding_panics.py` declares it in
+/// a class of its own (`dev.disarm.internal.PanicProbe`, never shipped) and calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
+#[jni_mangle("dev.disarm.internal.PanicProbe")]
+#[allow(clippy::panic)]
+pub fn panicProbe<'l>(mut env: EnvUnowned<'l>, _class: JClass<'l>) -> JObject<'l> {
+    env.with_env(|_env| -> JniResult<JObject> { panic!("disarm panic probe") })
+        .resolve::<Policy>()
+}
+
 /// Unicode → ASCII with the default scheme, after the registered replacements.
 #[jni_mangle("dev.disarm.internal.Native")]
 pub fn transliterate<'l>(

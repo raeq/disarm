@@ -72,6 +72,16 @@ fn to_lexicon(v: Vec<String>) -> HashSet<String> {
 
 // ── Transliteration ───────────────────────────────────────────────────────────
 
+/// Panics. A test-only entry point: `scripts/measure_binding_panics.py` calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
+#[napi]
+#[allow(clippy::panic)]
+pub fn panic_probe() -> String {
+    panic!("disarm panic probe")
+}
+
 /// Unicode → ASCII with the default scheme, after the registered replacements.
 #[napi]
 pub fn transliterate(text: String) -> Result<String, NapiError> {

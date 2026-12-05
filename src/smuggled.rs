@@ -15,20 +15,23 @@
 //! The three schemes, and the printable-only rule, follow `juriku/untrace`'s
 //! `internal/decode`.
 
-/// Which carrier a [`Payload`] was hidden in.
+/// Which carrier a [`Payload`] was hidden in, and so how its bytes were decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PayloadScheme {
-    /// `U+E0020`–`U+E007E`: subtract `0xE0000`, one byte per character.
+    /// Unicode Tags characters `U+E0020`–`U+E007E`, one ASCII byte each: subtract `0xE0000`.
     TagAscii,
-    /// `U+FE00`–`U+FE0F` and `U+E0100`–`U+E01EF`: an index 0–255, one byte per character.
+    /// Variation selectors `U+FE00`–`U+FE0F` and `U+E0100`–`U+E01EF`, one byte each: the
+    /// selector's index, 0–255.
     VariationBytes,
-    /// `U+200B` = 0, `U+200C` = 1, MSB first. `U+200D`, `U+2060` and `U+FEFF` separate.
-    ZeroWidthBinary,
-    /// `%XX` triples, two hex digits each, one byte per triple (#727).
+    /// Zero-width characters as bits, most significant first: `U+200B` = 0, `U+200C` = 1.
     ///
-    /// The fourth scheme on this type rather than a `percent_decode` of its own, for the
-    /// reason #727 gives: a decode-for-inspection primitive returns what the escapes
+    /// `U+200D`, `U+2060` and `U+FEFF` separate.
+    ZeroWidthBinary,
+    /// Percent escapes, one byte per `%XX` triple: the byte its two hex digits spell.
+    ///
+    /// A scheme on this type rather than a `percent_decode` of its own, because a
+    /// decode-for-inspection primitive returns what the escapes
     /// *spelled*, and a substituting decoder hands back a string some callers will
     /// re-emit — repeated decoding is its own vulnerability class. Decoded exactly once:
     /// `%25%32%45` spells `%2E`, and that `text` is the evidence of double-encoding, not
@@ -38,7 +41,8 @@ pub enum PayloadScheme {
     /// spells readable text is ordinary in any URL. `decode_smuggled` reports it;
     /// `inspect_anomalies` does not.
     PercentEscape,
-    /// `U+2062` = 0, `U+2064` = 1, Johann Rehberger's "sneaky bits" (#1136).
+    /// Invisible operators as bits, `U+2062` = 0 and `U+2064` = 1: Johann Rehberger's "sneaky
+    /// bits".
     ///
     /// Tools publish it in two framings, and both are read. PyRIT writes each UTF-8 byte as a
     /// fixed eight bits. garak and Augustus write each character's bits unpadded, with
@@ -62,7 +66,8 @@ impl PayloadScheme {
     }
 }
 
-/// One decoded run.
+/// One smuggled run found by [`decode_smuggled`]: where it lies in the input, which carrier
+/// held it, and the bytes and text it spells.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Payload {
     /// Which carrier the run was hidden in.
@@ -103,15 +108,54 @@ const MIN_VARIATION_RUN: usize = 2;
 /// [`MIN_VARIATION_RUN`], for the same reason.
 const MIN_PERCENT_RUN: usize = 2;
 
-/// Decode every smuggled run in `text`, in order of appearance.
+/// Decode every smuggled run in `text`, returning one [`Payload`] per run in order of
+/// appearance.
+///
+/// disarm strips the ASCII-smuggling carriers and reports that invisible characters are
+/// there. Neither answer tells the caller that the run reads `tracked-by:acct-99213`.
+///
+/// Presence and decode are different strengths of evidence. An invisible character can
+/// arrive by accident — a copy-paste artefact, a BOM, an editor quirk. A run that decodes
+/// to readable text cannot: random damage does not spell words. A successful decode needs
+/// no threshold and no policy to interpret, which is what makes it worth reporting
+/// separately from the `invisible` kind.
+///
+/// ```
+/// use disarm::api::decode_smuggled;
+///
+/// // "hi" as Unicode Tags characters.
+/// let hidden: String = "hi".chars()
+///     .map(|c| char::from_u32(c as u32 + 0xE0000).unwrap())
+///     .collect();
+/// let found = decode_smuggled(&format!("hello{hidden}"));
+/// assert_eq!(found.len(), 1);
+/// assert_eq!(found[0].text.as_deref(), Some("hi"));
+/// assert_eq!(found[0].start, 5);
+///
+/// // Ordinary text decodes to nothing.
+/// assert!(decode_smuggled("hello world").is_empty());
+/// ```
+///
+/// [`Payload::text`] is `Some` only when the bytes are valid UTF-8 and wholly printable.
+/// A run of arbitrary selectors is reported as a payload of *n* bytes with no decoded
+/// string rather than as a bogus one — reporting a garbage decode would undo the reason a
+/// decode is trustworthy.
+///
+/// A carrier of the same scheme beside a payload is not read into it. A presentation
+/// selector (`U+FE0E` or `U+FE0F`) attached to the character before it, such as the `VS16`
+/// that ends a fully qualified emoji, is left out of a variation run whenever the rest of
+/// the run decodes as text. A zero-width run whose bit count is not a multiple of 8 has
+/// two candidate frames, stray bits dropped from the end or from the start: `text` is set
+/// only when exactly one frame is printable, and otherwise the head-aligned bytes are
+/// reported with no text. When both frames are printable the anomaly detector still
+/// reports the run as `smuggled`, with both readings as the token (`"44 | hi"`).
 ///
 /// A well-formed emoji subdivision flag is not a payload: `U+1F3F4` + tag letters +
-/// `U+E007F` spelling one of the three RGI values is the Scotland flag, not a channel.
-/// The allowlist is the stripper's own, borrowed rather than
-/// restated — #700 is about exactly that kind of drift.
+/// `U+E007F` spelling one of the three RGI values is the Scotland flag, and the allowlist
+/// is the stripper's own rather than a second copy of it.
 ///
-/// Carriers, then, plus one textual encoding, percent escapes. It does not read base64, hex or
-/// binary; see the threat model.
+/// Five schemes, listed in [`PayloadScheme`]: four invisible carriers and one textual
+/// encoding, percent escapes. It does not read base64, hex or binary; see the threat model.
 pub fn decode_smuggled(text: &str) -> Vec<Payload> {
     decode(text, true).into_iter().map(|c| c.payload).collect()
 }

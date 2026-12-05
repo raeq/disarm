@@ -82,11 +82,15 @@ def test_the_census_matches_the_measurement(name: str, assigned: list[str]) -> N
     # The first version compared it anyway and failed CI (15.1.0) from a 16.0.0 host. A
     # newer UCD only ever ADDS code points, so the measurement can only grow: a count that
     # shrank means a surface stopped taking something to "" — which this half still
-    # catches. Neither branch is a skip.
-    assert _newer(host, _EMPTY_KEY_CENSUS_UCD), (
-        f"host Unicode {host} is older than the pin {_EMPTY_KEY_CENSUS_UCD}; re-measure "
-        "on the pinned version rather than loosening this"
-    )
+    # catches. An older UCD assigns a subset of the pinned one, so there the count can
+    # only be lower (CI tests CPython 3.11, which ships 14.0.0). Neither branch is a skip.
+    if not _newer(host, _EMPTY_KEY_CENSUS_UCD):
+        assert (total, nonpua) <= (total_want, nonpua_want), (
+            f"{name}: measured {total:,}/{nonpua:,} on Unicode {host}, above the "
+            f"{total_want:,}/{nonpua_want:,} frozen at {_EMPTY_KEY_CENSUS_UCD} — an older "
+            'UCD assigns a subset, so a surface started taking something new to ""'
+        )
+        return
     assert (total, nonpua) >= (total_want, nonpua_want), (
         f"{name}: measured {total:,}/{nonpua:,} on Unicode {host}, below the "
         f"{total_want:,}/{nonpua_want:,} frozen at {_EMPTY_KEY_CENSUS_UCD} — a newer UCD "

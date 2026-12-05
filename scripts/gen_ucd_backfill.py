@@ -36,10 +36,11 @@ OUT = ROOT / "data" / "ucd_backfill.tsv"
 
 #: The oldest interpreter table the backfill must lift to the data version. Every code
 #: point unassigned in this UCD is written out; everything else is left to the running
-#: `unicodedata`. CPython 3.13 ships 15.1.0 and is what this repo's venv and CI run.
-BASELINE_UCD = "15.1.0"
+#: `unicodedata`. CPython 3.11 ships 14.0.0 and is the oldest Python the package
+#: supports, and CI runs the suite on it, so the generator reproduces there too.
+BASELINE_UCD = "14.0.0"
 #: The interpreter that ships it, probed directly — see the note in `main`.
-BASELINE_PYTHON = "3.13"
+BASELINE_PYTHON = "3.11"
 
 
 def _encode_seq(decomposed: str, source: str) -> str:

@@ -26,7 +26,8 @@ from hypothesis import strategies as st
 
 import disarm
 
-# Dev-tier property suite: excluded from CI's fast lane, run with `pytest -m hypothesis`.
+# Hypothesis tier: out of the default run; nightly at full budget and on every PR
+# under the `pr` profile. Run it with `pytest -m hypothesis`.
 pytestmark = pytest.mark.hypothesis
 
 CP = st.characters(min_codepoint=0, max_codepoint=0x10FFFF, blacklist_categories=("Cs",))

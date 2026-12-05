@@ -44,6 +44,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -215,6 +216,47 @@ def test_changelog_has_the_marker_and_no_hand_written_unreleased_section() -> No
     )
 
 
+#: A line that starts with `+` or `*` and a space. The house list marker is `-`, so in this
+#: changelog such a line is always a hard wrap, never an intended list item.
+WRAPPED_LIST_MARKER = re.compile(r"^[ \t]*[+*][ \t]")
+
+
+def wrapped_list_markers(text: str) -> list[int]:
+    """The 1-based numbers of the lines that open a list by accident."""
+    return [n for n, line in enumerate(text.splitlines(), 1) if WRAPPED_LIST_MARKER.match(line)]
+
+
+def test_a_wrap_before_a_plus_is_caught() -> None:
+    """The two wraps the 0.21.0 release PR found (#1337), in the shape they shipped."""
+    shipped = (
+        '- **`sort_key` with a `lang` (#1285).** It hid the base: `sort_key("1" + chr(0xFE0F)\n'
+        '  + chr(0x20E3), lang="ja")` was `1`.\n'
+        "  `transfer $100`\n"
+        "  + 2×`DEL` into `transfer $1`.\n"
+    )
+    assert wrapped_list_markers(shipped) == [2, 4]
+    assert wrapped_list_markers("- **Bold.** `a` + `b`, and **c**.\n  * not this\n") == [2]
+    assert wrapped_list_markers("- An entry.\n  - a nested list keeps the house marker\n") == []
+
+
+def test_no_wrapped_line_opens_a_list() -> None:
+    """A hard-wrapped line that starts with `+` or `*` renders as a nested list item.
+
+    CommonMark lets a bullet list interrupt a paragraph, so the 0.21.0 entry for #1285,
+    wrapped just before `+ chr(0x20E3)`, rendered a stray list item and split its code
+    span in two. The 0.20.0 entry for #1252 had shipped the same wrap before `+ 2×DEL`.
+    towncrier copies a fragment verbatim, so the fragments are checked as well as the file.
+    """
+    bad = [
+        f"{path.relative_to(ROOT)}:{n}"
+        for path in [CHANGELOG, *fragments()]
+        for n in wrapped_list_markers(path.read_text(encoding="utf-8"))
+    ]
+    assert not bad, (
+        "a wrapped line starts with `+` or `*` and so opens a list; rewrap it: " + ", ".join(bad)
+    )
+
+
 def latest_release_headings() -> list[str]:
     """The `###` headings of the most recent release in `CHANGELOG.md`, in order."""
     text = CHANGELOG.read_text(encoding="utf-8")
@@ -268,12 +310,17 @@ def test_towncrier_is_in_the_extra_ci_tests_with() -> None:
     )
 
 
-def ci() -> dict:
-    return yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+def ci() -> dict[str, Any]:
+    workflow: dict[str, Any] = yaml.safe_load(
+        (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    return workflow
 
 
-def changelog_step(name: str) -> dict:
-    steps = [s for s in ci()["jobs"]["changelog"]["steps"] if s.get("name") == name]
+def changelog_step(name: str) -> dict[str, Any]:
+    steps: list[dict[str, Any]] = [
+        s for s in ci()["jobs"]["changelog"]["steps"] if s.get("name") == name
+    ]
     assert len(steps) == 1, f"the changelog job has {len(steps)} steps named {name!r}"
     return steps[0]
 

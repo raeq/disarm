@@ -109,10 +109,12 @@ binding has to meet.
 >   and strips the format characters it enumerates. The confusable space is larger than any
 >   table, so measure your residue with `unmapped_confusables()` rather than inferring it.
 >   [Threat model](THREAT_MODEL.md).
-> - **Not an output sanitizer.** disarm normalizes *input*. It performs no escaping —
->   `<script>alert(1)</script>` passes through unchanged, and NFKC can even *surface* ASCII
->   metacharacters from fullwidth look-alikes. Keep encoding at the output sink (framework
->   auto-escaping, DOMPurify, parameterized queries); run disarm before it.
+> - **Not an output sanitizer.** disarm normalizes *input*, and its presets do no escaping —
+>   `<script>alert(1)</script>` passes through them unchanged, and NFKC can even *surface*
+>   ASCII metacharacters from fullwidth look-alikes. Keep encoding at the output sink
+>   (framework auto-escaping, DOMPurify, parameterized queries); run disarm before it.
+>   `escape_html` and `percent_encode` are two such encoders, shipped separately for the
+>   sink; nothing in disarm calls them for you.
 > - **`transliterate()` is not a security control.** It romanizes phonetically. For
 >   homoglyph defense use `normalize_confusables()` / `strip_obfuscation()`.
 

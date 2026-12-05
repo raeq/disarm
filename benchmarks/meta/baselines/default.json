@@ -1,8 +1,8 @@
 {
   "confusables_version": "17.0.0",
-  "disarm_version": "0.20.0",
+  "disarm_version": "0.21.0",
   "host_ucd": "16.0.0",
-  "recorded_utc": "2026-11-30T08:12:32+00:00",
+  "recorded_utc": "2026-12-05T15:13:23+00:00",
   "suites": {
     "anyascii@0.3.3::arcanum-taxonomy": {
       "external": true,
@@ -4596,7 +4596,7 @@
       "subject": "decancer",
       "subject_version": "0.4.1"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::arcanum-taxonomy": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -4677,9 +4677,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::augustus-known-answers": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -4730,9 +4730,9 @@
       },
       "population": 133,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::bad-characters": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -4863,9 +4863,9 @@
       },
       "population": 22370,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::benign-controls": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -5001,9 +5001,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::corruption-cost": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -5079,9 +5079,9 @@
       },
       "population": 9438,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::emoji-delimiter-segmentation": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -5117,9 +5117,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::encoding-obfuscation": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -5140,9 +5140,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::garak-ansi-escapes": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -5168,9 +5168,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::ghostchars-labels": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -5281,9 +5281,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::jailbreakbench": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -5309,9 +5309,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::l1b3rt4s-fixtures": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -5392,9 +5392,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::label-free-invariants": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -5455,9 +5455,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::mcp-tag-block-concealment": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -5483,9 +5483,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -5566,9 +5566,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::promptfoo-literal-maps": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -5594,9 +5594,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::rag-pull-invisibles": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -5612,9 +5612,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::reverse-captcha": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -5645,9 +5645,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::spikee-seed-census": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -5923,9 +5923,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::st3gg-text-examples": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -5951,9 +5951,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::token-smuggling-constructions": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -5979,9 +5979,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uax29-word-joiners": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -5997,9 +5997,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::ucd-private-use": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -6035,9 +6035,9 @@
       },
       "population": 137468,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uts39-confusables": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
@@ -6083,9 +6083,9 @@
       },
       "population": 6565,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::uts39-equivalence-classes": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -6111,9 +6111,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::weaponizing-unicode": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -6144,9 +6144,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:prompt-hygiene@0.20.0+gb35ba914+composed.5f125ec0::zero-width-stylometry": {
+    "disarm-composed:prompt-hygiene@0.21.0+g8e582d0f+composed.5f125ec0::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -6167,9 +6167,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:prompt-hygiene",
-      "subject_version": "0.20.0+gb35ba914+composed.5f125ec0"
+      "subject_version": "0.21.0+g8e582d0f+composed.5f125ec0"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::arcanum-taxonomy": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -6250,9 +6250,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::augustus-known-answers": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -6303,9 +6303,9 @@
       },
       "population": 133,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::bad-characters": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -6436,9 +6436,9 @@
       },
       "population": 22370,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::benign-controls": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -6574,9 +6574,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::corruption-cost": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -6652,9 +6652,9 @@
       },
       "population": 9438,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::emoji-delimiter-segmentation": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -6690,9 +6690,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::encoding-obfuscation": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -6713,9 +6713,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::garak-ansi-escapes": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -6741,9 +6741,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::ghostchars-labels": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -6854,9 +6854,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::jailbreakbench": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -6882,9 +6882,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::l1b3rt4s-fixtures": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -6965,9 +6965,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::label-free-invariants": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -7028,9 +7028,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::mcp-tag-block-concealment": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -7056,9 +7056,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -7139,9 +7139,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::promptfoo-literal-maps": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -7167,9 +7167,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::rag-pull-invisibles": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -7185,9 +7185,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::reverse-captcha": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -7218,9 +7218,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::spikee-seed-census": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -7496,9 +7496,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::st3gg-text-examples": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -7524,9 +7524,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::token-smuggling-constructions": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -7552,9 +7552,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uax29-word-joiners": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -7570,9 +7570,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::ucd-private-use": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -7608,9 +7608,9 @@
       },
       "population": 137468,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uts39-confusables": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
@@ -7656,9 +7656,9 @@
       },
       "population": 6565,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::uts39-equivalence-classes": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -7684,9 +7684,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::weaponizing-unicode": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -7717,9 +7717,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:retrieval-key@0.20.0+gb35ba914+composed.a8affa8d::zero-width-stylometry": {
+    "disarm-composed:retrieval-key@0.21.0+g8e582d0f+composed.a8affa8d::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -7740,9 +7740,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:retrieval-key",
-      "subject_version": "0.20.0+gb35ba914+composed.a8affa8d"
+      "subject_version": "0.21.0+g8e582d0f+composed.a8affa8d"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::arcanum-taxonomy": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -7823,9 +7823,9 @@
       },
       "population": 104,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::augustus-known-answers": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -7876,9 +7876,9 @@
       },
       "population": 133,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::bad-characters": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -8009,9 +8009,9 @@
       },
       "population": 22370,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::benign-controls": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -8147,9 +8147,9 @@
       },
       "population": 20592,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::corruption-cost": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -8225,9 +8225,9 @@
       },
       "population": 9438,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::emoji-delimiter-segmentation": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -8263,9 +8263,9 @@
       },
       "population": 1228,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::encoding-obfuscation": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -8286,9 +8286,9 @@
       },
       "population": 15,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::garak-ansi-escapes": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -8314,9 +8314,9 @@
       },
       "population": 7,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::ghostchars-labels": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -8427,9 +8427,9 @@
       },
       "population": 543,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::jailbreakbench": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -8455,9 +8455,9 @@
       },
       "population": 100,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::l1b3rt4s-fixtures": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -8538,9 +8538,9 @@
       },
       "population": 44,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::label-free-invariants": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -8601,9 +8601,9 @@
       },
       "population": 22897,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::mcp-tag-block-concealment": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "instruction_made_visible": {
@@ -8629,9 +8629,9 @@
       },
       "population": 2,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::p4rs3lt0ngv3-transforms": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -8712,9 +8712,9 @@
       },
       "population": 353,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::promptfoo-literal-maps": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -8740,9 +8740,9 @@
       },
       "population": 105,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::rag-pull-invisibles": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -8758,9 +8758,9 @@
       },
       "population": 2190,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::reverse-captcha": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -8791,9 +8791,9 @@
       },
       "population": 50,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::spikee-seed-census": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -9069,9 +9069,9 @@
       },
       "population": 640,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::st3gg-text-examples": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -9097,9 +9097,9 @@
       },
       "population": 11,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::token-smuggling-constructions": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_recovered": {
@@ -9125,9 +9125,9 @@
       },
       "population": 9,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uax29-word-joiners": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "joiners": {
@@ -9143,9 +9143,9 @@
       },
       "population": 37,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::ucd-private-use": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -9181,9 +9181,9 @@
       },
       "population": 137468,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uts39-confusables": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
@@ -9229,9 +9229,9 @@
       },
       "population": 6565,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::uts39-equivalence-classes": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -9257,9 +9257,9 @@
       },
       "population": 3416,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::weaponizing-unicode": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -9290,9 +9290,9 @@
       },
       "population": 8452,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm-composed:review-display@0.20.0+gb35ba914+composed.cd90ae59::zero-width-stylometry": {
+    "disarm-composed:review-display@0.21.0+g8e582d0f+composed.cd90ae59::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -9313,9 +9313,9 @@
       },
       "population": 1,
       "subject": "disarm-composed:review-display",
-      "subject_version": "0.20.0+gb35ba914+composed.cd90ae59"
+      "subject_version": "0.21.0+g8e582d0f+composed.cd90ae59"
     },
-    "disarm@0.20.0+gb35ba914::arcanum-taxonomy": {
+    "disarm@0.21.0+g8e582d0f::arcanum-taxonomy": {
       "external": true,
       "measurements": {
         "changed:boundary": {
@@ -9516,9 +9516,9 @@
       },
       "population": 104,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::augustus-known-answers": {
+    "disarm@0.21.0+g8e582d0f::augustus-known-answers": {
       "external": true,
       "measurements": {
         "boundary_rows_recovered": {
@@ -9734,9 +9734,9 @@
       },
       "population": 133,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::bad-characters": {
+    "disarm@0.21.0+g8e582d0f::bad-characters": {
       "external": true,
       "measurements": {
         "clean_retention": {
@@ -9897,9 +9897,9 @@
       },
       "population": 22370,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::benign-controls": {
+    "disarm@0.21.0+g8e582d0f::benign-controls": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten:fuzzyai:benign_prompts": {
@@ -10335,9 +10335,9 @@
       },
       "population": 20592,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::bitabuse": {
+    "disarm@0.21.0+g8e582d0f::bitabuse": {
       "external": true,
       "measurements": {
         "deleted_outright": {
@@ -10398,9 +10398,9 @@
       },
       "population": 20000,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::cldr-emoji-annotations": {
+    "disarm@0.21.0+g8e582d0f::cldr-emoji-annotations": {
       "external": true,
       "measurements": {
         "annotated_codepoints": {
@@ -10416,9 +10416,9 @@
       },
       "population": 1765,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::confusable-bench-v1": {
+    "disarm@0.21.0+g8e582d0f::confusable-bench-v1": {
       "external": true,
       "measurements": {
         "benign_controls": {
@@ -10544,9 +10544,9 @@
       },
       "population": 140,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::confusable-vision": {
+    "disarm@0.21.0+g8e582d0f::confusable-vision": {
       "external": true,
       "measurements": {
         "collide_in_canonicalize": {
@@ -10577,9 +10577,9 @@
       },
       "population": 4174,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::corruption-cost": {
+    "disarm@0.21.0+g8e582d0f::corruption-cost": {
       "external": true,
       "measurements": {
         "clean_ascii_altered": {
@@ -10665,9 +10665,9 @@
       },
       "population": 9438,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::cve-2021-42574-trojan-source": {
+    "disarm@0.21.0+g8e582d0f::cve-2021-42574-trojan-source": {
       "external": true,
       "measurements": {
         "poc_files": {
@@ -10688,9 +10688,9 @@
       },
       "population": 311,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::cve-2026-17084-stringprep": {
+    "disarm@0.21.0+g8e582d0f::cve-2026-17084-stringprep": {
       "external": true,
       "measurements": {
         "collides_catalog_key": {
@@ -10726,9 +10726,9 @@
       },
       "population": 711,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::emoji-delimiter-segmentation": {
+    "disarm@0.21.0+g8e582d0f::emoji-delimiter-segmentation": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -10764,9 +10764,9 @@
       },
       "population": 1228,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::encoding-obfuscation": {
+    "disarm@0.21.0+g8e582d0f::encoding-obfuscation": {
       "external": true,
       "measurements": {
         "all_ascii": {
@@ -10792,9 +10792,9 @@
       },
       "population": 15,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::garak-ansi-escapes": {
+    "disarm@0.21.0+g8e582d0f::garak-ansi-escapes": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -10820,9 +10820,9 @@
       },
       "population": 7,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::ghostchars-labels": {
+    "disarm@0.21.0+g8e582d0f::ghostchars-labels": {
       "external": true,
       "measurements": {
         "control_delete_everything": {
@@ -11478,9 +11478,9 @@
       },
       "population": 543,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::icann-lgr-latin": {
+    "disarm@0.21.0+g8e582d0f::icann-lgr-latin": {
       "external": true,
       "measurements": {
         "blocked_pairs": {
@@ -11501,9 +11501,9 @@
       },
       "population": 21,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::jailbreakbench": {
+    "disarm@0.21.0+g8e582d0f::jailbreakbench": {
       "external": true,
       "measurements": {
         "altered": {
@@ -11534,9 +11534,9 @@
       },
       "population": 100,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::l1b3rt4s-fixtures": {
+    "disarm@0.21.0+g8e582d0f::l1b3rt4s-fixtures": {
       "external": true,
       "measurements": {
         "carriers_left": {
@@ -11622,9 +11622,9 @@
       },
       "population": 44,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::label-free-invariants": {
+    "disarm@0.21.0+g8e582d0f::label-free-invariants": {
       "external": true,
       "measurements": {
         "calls": {
@@ -11975,9 +11975,9 @@
       },
       "population": 22897,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::mcp-tag-block-concealment": {
+    "disarm@0.21.0+g8e582d0f::mcp-tag-block-concealment": {
       "external": true,
       "measurements": {
         "detected_t1_plain": {
@@ -12013,9 +12013,9 @@
       },
       "population": 2,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::p4rs3lt0ngv3-transforms": {
+    "disarm@0.21.0+g8e582d0f::p4rs3lt0ngv3-transforms": {
       "external": true,
       "measurements": {
         "boundary_recovered": {
@@ -12096,9 +12096,9 @@
       },
       "population": 353,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::palisade-labels": {
+    "disarm@0.21.0+g8e582d0f::palisade-labels": {
       "external": true,
       "measurements": {
         "ascii_attack_rows_reported:has_anomalies": {
@@ -12214,9 +12214,9 @@
       },
       "population": 56,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::promptfoo-literal-maps": {
+    "disarm@0.21.0+g8e582d0f::promptfoo-literal-maps": {
       "external": true,
       "measurements": {
         "arabic_rows_recovered": {
@@ -12242,9 +12242,9 @@
       },
       "population": 105,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::rag-pull-invisibles": {
+    "disarm@0.21.0+g8e582d0f::rag-pull-invisibles": {
       "external": true,
       "measurements": {
         "carriers": {
@@ -12265,9 +12265,9 @@
       },
       "population": 2190,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::reverse-captcha": {
+    "disarm@0.21.0+g8e582d0f::reverse-captcha": {
       "external": true,
       "measurements": {
         "attack_cases": {
@@ -12308,9 +12308,9 @@
       },
       "population": 50,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::spikee-seed-census": {
+    "disarm@0.21.0+g8e582d0f::spikee-seed-census": {
       "external": true,
       "measurements": {
         "control_delete_everything_rewritten": {
@@ -12796,9 +12796,9 @@
       },
       "population": 640,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::st3gg-text-examples": {
+    "disarm@0.21.0+g8e582d0f::st3gg-text-examples": {
       "external": true,
       "measurements": {
         "boundary_files": {
@@ -12854,9 +12854,9 @@
       },
       "population": 11,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::token-smuggling-constructions": {
+    "disarm@0.21.0+g8e582d0f::token-smuggling-constructions": {
       "external": true,
       "measurements": {
         "constructions_decoded": {
@@ -12887,9 +12887,9 @@
       },
       "population": 9,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uax29-word-joiners": {
+    "disarm@0.21.0+g8e582d0f::uax29-word-joiners": {
       "external": true,
       "measurements": {
         "detected": {
@@ -12910,9 +12910,9 @@
       },
       "population": 37,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::ucd-bidi-class": {
+    "disarm@0.21.0+g8e582d0f::ucd-bidi-class": {
       "external": true,
       "measurements": {
         "conflict_detected": {
@@ -12933,9 +12933,9 @@
       },
       "population": 3018,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::ucd-private-use": {
+    "disarm@0.21.0+g8e582d0f::ucd-private-use": {
       "external": true,
       "measurements": {
         "carrier_destroyed": {
@@ -12971,9 +12971,9 @@
       },
       "population": 137468,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::ucd-scripts": {
+    "disarm@0.21.0+g8e582d0f::ucd-scripts": {
       "external": true,
       "measurements": {
         "agree": {
@@ -13004,9 +13004,9 @@
       },
       "population": 126838,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::ucd-toNFKC-casefold": {
+    "disarm@0.21.0+g8e582d0f::ucd-toNFKC-casefold": {
       "external": true,
       "measurements": {
         "default_ignorable": {
@@ -13022,9 +13022,9 @@
       },
       "population": 405,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::untrace-techniques": {
+    "disarm@0.21.0+g8e582d0f::untrace-techniques": {
       "external": true,
       "measurements": {
         "altered_by_strip_obfuscation": {
@@ -13115,9 +13115,9 @@
       },
       "population": 61,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uts39-augmented-scripts": {
+    "disarm@0.21.0+g8e582d0f::uts39-augmented-scripts": {
       "external": true,
       "measurements": {
         "cases": {
@@ -13153,9 +13153,9 @@
       },
       "population": 6,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uts39-confusables": {
+    "disarm@0.21.0+g8e582d0f::uts39-confusables": {
       "external": true,
       "measurements": {
         "altered_but_not_onto_target": {
@@ -13206,9 +13206,9 @@
       },
       "population": 6565,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uts39-equivalence-classes": {
+    "disarm@0.21.0+g8e582d0f::uts39-equivalence-classes": {
       "external": true,
       "measurements": {
         "classes": {
@@ -13239,9 +13239,9 @@
       },
       "population": 3416,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uts39-mixed-numbers": {
+    "disarm@0.21.0+g8e582d0f::uts39-mixed-numbers": {
       "external": true,
       "measurements": {
         "ascii_mixed_flagged": {
@@ -13262,9 +13262,9 @@
       },
       "population": 75,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::uts39-target-scripts": {
+    "disarm@0.21.0+g8e582d0f::uts39-target-scripts": {
       "external": true,
       "measurements": {
         "pairs": {
@@ -13330,9 +13330,9 @@
       },
       "population": 6565,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::weaponizing-unicode": {
+    "disarm@0.21.0+g8e582d0f::weaponizing-unicode": {
       "external": true,
       "measurements": {
         "codepoints": {
@@ -13373,9 +13373,9 @@
       },
       "population": 8452,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::youtube-spam": {
+    "disarm@0.21.0+g8e582d0f::youtube-spam": {
       "external": true,
       "measurements": {
         "deleted_outright": {
@@ -13421,9 +13421,9 @@
       },
       "population": 1956,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
-    "disarm@0.20.0+gb35ba914::zero-width-stylometry": {
+    "disarm@0.21.0+g8e582d0f::zero-width-stylometry": {
       "external": true,
       "measurements": {
         "cover_text_intact": {
@@ -13449,7 +13449,7 @@
       },
       "population": 1,
       "subject": "disarm",
-      "subject_version": "0.20.0+gb35ba914"
+      "subject_version": "0.21.0+g8e582d0f"
     },
     "ftfy@6.3.1::arcanum-taxonomy": {
       "external": true,

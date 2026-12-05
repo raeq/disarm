@@ -2,8 +2,9 @@
 //!
 //! These wrap the Layer-1 algorithm modules with typed parameters and infallible
 //! signatures where the type system already rules out the error. The PyO3 shims
-//! (`src/py/`) and the planned C-ABI consume the same Layer-1 core, so this is
-//! the one place the public Rust behaviour is defined.
+//! (`src/py/`) consume the same Layer-1 core, and the Node, Ruby, Java and C ABI
+//! bindings (`bindings/`) call this API, so this is the one place the public Rust
+//! behaviour is defined.
 //!
 //! The surface is split into cohesive submodules (`safety`, `text`,
 //! `transliterate`, `presets`) whose items are all re-exported here, so every public

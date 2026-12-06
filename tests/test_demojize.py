@@ -148,6 +148,27 @@ class TestStripModifiers:
         assert demojize("😀", strip_modifiers=True) == "grinning face"
         assert demojize("😀", strip_modifiers=False) == "grinning face"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("\U0001f1fa\U0001f1f8", "flag: United States"),
+            ("1\ufe0f\u20e3", "keycap: 1"),
+            ("\U0001f44d\U0001f3fd", "thumbs up"),
+            ("\U0001f9d4\u200d\u2642\ufe0f", "man: beard"),
+            ("\U0001f468\u200d\U0001f469\u200d\U0001f467", "family: man, woman, girl"),
+            (
+                "\U0001f468\U0001f3fb\u200d\u2764\ufe0f\u200d\U0001f48b\u200d\U0001f468\U0001f3fc",
+                "kiss: man, man",
+            ),
+            ("\U0001f3c3\U0001f3fb\u200d\u27a1\ufe0f", "person running: facing right"),
+            ("\U0001f468\U0001f3fb\u200d\U0001f9b0", "man"),
+            ("\U0001f471\U0001f3fd", "person: blond hair"),
+        ],
+    )
+    def test_strip_keeps_the_parts_that_are_not_modifiers(self, text: str, expected: str) -> None:
+        """Only skin tones and hair components go; a flag keeps its country."""
+        assert demojize(text, strip_modifiers=True) == expected
+
 
 # ---------------------------------------------------------------------------
 # Error modes

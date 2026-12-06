@@ -94,9 +94,12 @@ module Disarm
     end
 
     # Replace emoji with their plain names (e.g. "👍" → "thumbs up").
-    # `strip_modifiers:` drops skin-tone / variation modifiers before naming. An emoji
-    # CLDR cannot name (a regional indicator or a Plane 14 tag character standing
-    # alone) becomes "[?]", the sentinel #transliterate writes, as in every binding.
+    # `strip_modifiers:` drops the skin tones and the hair components (red hair, curly
+    # hair, white hair, bald) from each name and keeps the rest: "flag: United States"
+    # stays whole. "blond hair" and "beard" stay, because they name base emoji
+    # (U+1F471, U+1F9D4), not a modifier. An emoji CLDR cannot name (a regional
+    # indicator or a Plane 14 tag character standing alone) becomes "[?]", the sentinel
+    # #transliterate writes, as in every binding.
     def demojize(text, strip_modifiers: false)
       translate_errors { _demojize(text, strip_modifiers) }
     end

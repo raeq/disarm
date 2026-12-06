@@ -290,15 +290,7 @@ fn push_run(run: &str, romanize: bool, lang: Option<&str>, out: &mut String) {
     if !romanize {
         out.push_str(run);
     } else if !run.is_empty() {
-        out.push_str(&transliterate::transliterate_impl(
-            run,
-            lang,
-            crate::ErrorMode::Preserve,
-            "",
-            false,
-            false,
-            false,
-        ));
+        transliterate::transliterate_append(run, lang, crate::ErrorMode::Preserve, "", out);
     }
 }
 

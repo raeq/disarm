@@ -90,10 +90,20 @@ fn percent_encode_into(text: &str, keep: fn(u8) -> bool, space_to_plus: bool, ou
             out.push(b as char);
         } else {
             out.push('%');
-            out.push(UPPER_HEX[(b >> 4) as usize] as char);
-            out.push(UPPER_HEX[(b & 0x0f) as usize] as char);
+            out.push(hex_digit(b >> 4));
+            out.push(hex_digit(b));
         }
     }
+}
+
+/// The uppercase hex digit for the low four bits of `nibble`.
+#[inline]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "masked to 0..16, and the table has 16 entries"
+)]
+fn hex_digit(nibble: u8) -> char {
+    char::from(UPPER_HEX[usize::from(nibble & 0x0f)])
 }
 
 /// Percent-encode `text` for a named URL component. Pure `&str` core (no

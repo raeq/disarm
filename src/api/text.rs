@@ -1,6 +1,19 @@
 //! Layer 2 (part of [`crate::api`]) — text measurement (width, graphemes),
 //! whitespace / zalgo / case / normalization cleanup, output encoders, and emoji.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 #[cfg(feature = "emoji")]
@@ -597,6 +610,18 @@ impl UrlComponent {
     }
 }
 
+/// The core's component for an API value: a direct mapping, not a token round-trip.
+impl From<UrlComponent> for crate::encoders::Component {
+    fn from(component: UrlComponent) -> Self {
+        match component {
+            UrlComponent::Path => Self::Path,
+            UrlComponent::Segment => Self::Segment,
+            UrlComponent::Query => Self::Query,
+            UrlComponent::Form => Self::Form,
+        }
+    }
+}
+
 impl std::fmt::Display for UrlComponent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -635,8 +660,7 @@ impl std::str::FromStr for UrlComponent {
 /// Infallible: a [`UrlComponent`] always names a known component.
 #[must_use]
 pub fn percent_encode(text: &str, component: UrlComponent) -> String {
-    crate::encoders::percent_encode_str(text, component.as_str())
-        .expect("UrlComponent always names a known component")
+    crate::encoders::percent_encode_component(text, component.into())
 }
 
 // ── Emoji ────────────────────────────────────────────────────────────────────

@@ -1,6 +1,19 @@
 //! Layer 2 (part of [`crate::api`]) — cross-script confusable folding, script /
 //! reverse / hostname analysis, and filename / encoding / log-injection safety.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::Error;
 use std::borrow::Cow;
 
@@ -491,7 +504,10 @@ pub struct MappedConfusable {
 /// ```
 #[must_use]
 pub fn find_confusables(text: &str, target: TargetScript) -> Vec<MappedConfusable> {
-    mapped_confusables(text, target, &[]).expect("an empty allowed-script list is valid")
+    crate::confusables::scan_mapped(text, target.into(), &[])
+        .into_iter()
+        .map(|(ch, offset, target)| MappedConfusable { ch, offset, target })
+        .collect()
 }
 
 /// The Layer-1 scan as [`MappedConfusable`]s, for the plain function, the builder and the

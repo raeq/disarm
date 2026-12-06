@@ -820,6 +820,16 @@ pub(crate) fn find_confusables(
     allowed_scripts: &[&str],
 ) -> Result<Vec<(char, usize, &'static str)>, crate::ErrorRepr> {
     let allowed = canonical_scripts(allowed_scripts)?;
+    Ok(scan_mapped(text, target_script, &allowed))
+}
+
+/// The scan behind [`find_confusables`], for scripts already resolved to their canonical
+/// names (an empty list allows none). It cannot fail.
+pub(crate) fn scan_mapped(
+    text: &str,
+    target_script: Target,
+    allowed: &[&'static str],
+) -> Vec<(char, usize, &'static str)> {
     let map = tables::resolve_confusable_map(target_script);
     let letters_detect = ascii_letters_detect(target_script);
 
@@ -829,7 +839,7 @@ pub(crate) fn find_confusables(
             continue;
         }
         if let Some(target) = map.get(&ch) {
-            if !allowed.is_empty() && is_allowed(ch, &allowed) {
+            if !allowed.is_empty() && is_allowed(ch, allowed) {
                 continue;
             }
             out.push((
@@ -839,7 +849,7 @@ pub(crate) fn find_confusables(
             ));
         }
     }
-    Ok(out)
+    out
 }
 
 /// Whether `ch` belongs to a script the caller declared legitimate (#900).

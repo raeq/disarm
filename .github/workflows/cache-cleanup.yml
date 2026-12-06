@@ -141,6 +141,7 @@ jobs:
             v0-rust-practitioner-sandbox-
             v0-rust-python-wheel-
             v0-rust-rust-os-
+            v0-rust-rustdoc-
             v0-rust-test-
         run: |
           set -euo pipefail

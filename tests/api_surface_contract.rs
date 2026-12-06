@@ -193,17 +193,31 @@ fn all_token_enums_roundtrip_as_str_display_fromstr() {
 
 // ── 3. Wide functions get builders (#1300) ───────────────────────────────────
 
-/// Public functions that break the wide-function rule in `docs/RUST_API.md` and are not
-/// yet deprecated. **The list may only shrink.** A function leaves it when it gets its
-/// builder and its `#[deprecated]`; the test fails on an entry that no longer breaks the
-/// rule as well as on an offender that is not listed, so a new wide function cannot land
-/// and a fixed one cannot linger here.
-const WIDE_FUNCTION_ALLOWLIST: &[&str] = &[
-    "find_confusables_with",
-    "find_key_collisions",
-    "nearest_match",
-    "normalize_confusables_with",
+/// Public functions the maintainer exempted from the wide-function rule in
+/// `docs/RUST_API.md`, each with its reason: the rule covers options and modes, not plain
+/// data parameters. An entry needs a maintainer decision and its reason in the docs. The
+/// test fails on an offender that is not listed and on an entry that no longer breaks the
+/// rule, so a new wide function cannot land and a fixed one cannot linger here.
+const WIDE_FUNCTION_EXEMPTIONS: &[(&str, &str)] = &[
+    (
+        "find_key_collisions",
+        "three data parameters (the values, the `KeyForm` to compare them by, the language) \
+         and no mode",
+    ),
+    (
+        "get_pipeline",
+        "a preset name the caller may only learn at run time; `Preset` also lists presets \
+         it cannot build",
+    ),
+    (
+        "nearest_match",
+        "three data parameters (the value, the candidates, the distance limit) and no mode",
+    ),
 ];
+
+fn is_exempt(name: &str) -> bool {
+    WIDE_FUNCTION_EXEMPTIONS.iter().any(|(n, _)| *n == name)
+}
 
 /// `&str` parameter names that select a behaviour rather than carry a value. Syntax
 /// cannot tell `preset: &str` from `separator: &str`, so the rule's `&str` half is read
@@ -211,7 +225,7 @@ const WIDE_FUNCTION_ALLOWLIST: &[&str] = &[
 fn is_mode_name(name: &str) -> bool {
     matches!(
         name,
-        "preset" | "mode" | "style" | "policy" | "scheme" | "form" | "kind"
+        "preset" | "profile" | "mode" | "style" | "policy" | "scheme" | "form" | "kind"
     ) || name.ends_with("_style")
         || name.ends_with("_mode")
         || name.ends_with("_policy")
@@ -382,7 +396,7 @@ fn wide_functions_have_builders() {
     let found = wide_function_offenders();
     let unlisted: Vec<String> = found
         .iter()
-        .filter(|(name, _)| !WIDE_FUNCTION_ALLOWLIST.contains(&name.as_str()))
+        .filter(|(name, _)| !is_exempt(name))
         .map(|(name, why)| format!("{name} ({why})"))
         .collect();
     assert!(
@@ -391,15 +405,34 @@ fn wide_functions_have_builders() {
          builder instead of a wider signature:\n{}",
         unlisted.join("\n")
     );
-    let stale: Vec<&&str> = WIDE_FUNCTION_ALLOWLIST
+    let stale: Vec<&str> = WIDE_FUNCTION_EXEMPTIONS
         .iter()
-        .filter(|name| !found.contains_key(**name))
+        .map(|(name, _)| *name)
+        .filter(|name| !found.contains_key(*name))
         .collect();
     assert!(
         stale.is_empty(),
         "these no longer break the rule (or are deprecated); remove them from \
-         WIDE_FUNCTION_ALLOWLIST, which may only shrink: {stale:?}"
+         WIDE_FUNCTION_EXEMPTIONS: {stale:?}"
     );
+}
+
+/// The exemptions are written down beside the rule, where a reader of the docs finds them.
+#[test]
+fn each_exemption_is_named_beside_the_rule() {
+    let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/RUST_API.md"))
+        .expect("read docs/RUST_API.md");
+    let section = doc
+        .split("### Wide functions get builders")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("docs/RUST_API.md states the wide-function rule");
+    for (name, reason) in WIDE_FUNCTION_EXEMPTIONS {
+        assert!(
+            section.contains(&format!("`{name}(")),
+            "docs/RUST_API.md does not give the exemption of `{name}` ({reason}) beside the rule"
+        );
+    }
 }
 
 /// The scan itself: a rule test that finds nothing proves nothing.
@@ -410,6 +443,7 @@ fn wide_function_scan_reads_each_kind_of_offence() {
     assert!(!wide_reasons("x", &[p("a", "&str"), p("b", "u8"), p("c", "u8")], "u8").is_empty());
     assert!(!wide_reasons("x", &[p("text", "&str"), p("flag", "bool")], "u8").is_empty());
     assert!(!wide_reasons("x", &[p("text", "&str"), p("preset", "&str")], "u8").is_empty());
+    assert!(!wide_reasons("x", &[p("profile", "&str")], "u8").is_empty());
     assert!(!wide_reasons("is_x", &[p("text", "&str")], "Analysis").is_empty());
     assert!(wide_reasons("x", &[p("text", "&str"), p("separator", "&str")], "u8").is_empty());
     assert!(wide_reasons("is_x", &[p("text", "&str")], "Result<bool, Error>").is_empty());

@@ -50,7 +50,6 @@ string from an event payload spliced into a shell script.
 | Registry | Workflow and job | Credential | Environment |
 |---|---|---|---|
 | PyPI (`disarm`) | `publish.yml` / `publish` | OIDC trusted publishing, `id-token: write` | `pypi` |
-| PyPI (`translit-rs` shim) | `publish-translit-rs.yml` / `publish` | OIDC trusted publishing | `pypi` |
 | crates.io | `publish.yml` / `publish-crate` | OIDC trusted publishing when configured, else the `CRATES_IO_API_TOKEN_001` secret | `crates-io` |
 | npm | `publish-node.yml` / `publish` | OIDC trusted publishing, `id-token: write` | `npm` |
 | RubyGems | `publish-ruby.yml` / `publish` | OIDC trusted publishing, `id-token: write` | `rubygems` |
@@ -67,7 +66,7 @@ read the repository and write, at most, metadata beside it: code-scanning result
 
 ## What the workflows enforce
 
-**Publish jobs build nothing.** The PyPI, RubyGems, npm and translit-rs publish jobs
+**Publish jobs build nothing.** The PyPI, RubyGems and npm publish jobs
 download artifacts that other, credential-free jobs built. `publish-crate` runs
 `cargo publish --no-verify` after a separate `verify-crate` job has built the package,
 so no dependency's build script or proc-macro runs beside the token. The npm publish
@@ -187,7 +186,6 @@ require trusted publishing for the crate, enable it.
 | Registry and project | Owner | Repository | Workflow | Environment |
 |---|---|---|---|---|
 | PyPI `disarm` | `raeq` | `disarm` | `publish.yml` | `pypi` |
-| PyPI `translit-rs` | `raeq` | `disarm` | `publish-translit-rs.yml` | `pypi` |
 | npm `disarm` | `raeq` | `disarm` | `publish-node.yml` | `npm` |
 | RubyGems `disarm` | `raeq` | `disarm` | `publish-ruby.yml` | `rubygems` |
 

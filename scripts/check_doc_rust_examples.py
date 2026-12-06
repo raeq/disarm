@@ -8,7 +8,7 @@ is their gate — the Rust analogue of the Sybil doc-test gate for Python:
 1. Extract every ```rust fenced block from docs/ (including those indented inside
    `pymdownx.tabbed` tabs).
 2. Generate a throwaway integration test (one `#[test]` per block) under tests/.
-3. `cargo test` it against the pure-Rust core.
+3. `cargo test` it against the pure-Rust core with every feature group.
 
 `#![deny(unused_must_use)]` is set so an example that *discards* a `#[must_use]`
 return (a `Result`, a `Vec`, a `Cow`) is a hard error — that forces every example
@@ -110,7 +110,16 @@ def main(argv: list[str]) -> int:
     if "--generate" in argv:
         return 0
     proc = subprocess.run(
-        ["cargo", "test", "--test", "_doc_rust_examples", "--no-default-features"],
+        # The docs show every feature group, so the examples build with all of them;
+        # `--all-features` would also ask for `embed-dicts` and `extension-module`.
+        [
+            "cargo",
+            "test",
+            "--test",
+            "_doc_rust_examples",
+            "--features",
+            "keys,emoji,fuzzy,encoding",
+        ],
         cwd=ROOT,
     )
     return proc.returncode

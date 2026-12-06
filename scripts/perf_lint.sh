@@ -94,8 +94,9 @@ fi
 read -r -a CORE <<<"$(mk "${ALLOC_LINTS[@]}" "${BYVAL_LINTS[@]}")"
 read -r -a EXT  <<<"$(mk "${ALLOC_LINTS[@]}")"
 
+# Every feature group (#1314), so the gated code is linted too; still no pyo3.
 echo "perf-lint: clippy (pure core) — $(( ${#ALLOC_LINTS[@]} + ${#BYVAL_LINTS[@]} )) lints denied"
-cargo clippy --all-targets --no-default-features -- "${CORE[@]}"
+cargo clippy --all-targets --features keys,emoji,fuzzy,encoding -- "${CORE[@]}"
 
 echo "perf-lint: clippy (pyo3 extension layer) — ${#ALLOC_LINTS[@]} allocation lints denied"
 cargo clippy --all-targets --features extension-module -- "${EXT[@]}"

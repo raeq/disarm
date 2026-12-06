@@ -98,6 +98,7 @@ fn log_injection_fallible() {
 }
 
 #[test]
+#[cfg(feature = "encoding")]
 fn encoding_fallible() {
     let latin1 = api::DecodeToUtf8::new().encoding("ISO-8859-1");
     let decoded = latin1.try_run(&[0x63, 0x61, 0x66, 0xE9]).unwrap();
@@ -167,6 +168,7 @@ fn deprecated_preset_aliases_forward_to_new_names() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn hostname() {
     let analysis = api::analyze_hostname("example.com");
     assert!(!analysis.suspicious);
@@ -177,6 +179,7 @@ fn hostname() {
 }
 
 #[test]
+#[cfg(feature = "emoji")]
 fn emoji() {
     // Built-in CLDR demojize (the custom Python provider is binding-only).
     assert_eq!(api::Demojize::new().run("hi"), "hi");

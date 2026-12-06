@@ -1,7 +1,8 @@
 name: Coverage
 
-# Line, branch and function coverage of the Rust core under the Tier-1 Rust suite
-# (`cargo test --no-default-features`), measured with cargo-llvm-cov. See
+# Line, branch and function coverage of the Rust core under the Tier-1 Rust suite with
+# every feature group (`--features keys,emoji,fuzzy,encoding`; `hostname` is a default),
+# measured with cargo-llvm-cov. See
 # docs/contributing/testing.md, "Coverage".
 #
 # REPORT ONLY. The numbers go to the job summary, lowest-covered module first, and the
@@ -65,15 +66,15 @@ jobs:
       - name: Install cargo-llvm-cov (pinned)
         run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
 
-      - name: Measure (cargo test --no-default-features)
-        run: cargo llvm-cov --no-default-features --branch --lcov --output-path lcov.info
+      - name: Measure (cargo test, every feature group)
+        run: cargo llvm-cov --features keys,emoji,fuzzy,encoding --branch --lcov --output-path lcov.info
 
       - name: Write the job summary
         run: |
           {
             echo "## Rust coverage (report only, no threshold)"
             echo
-            echo "\`cargo test --no-default-features\` on ${RUSTUP_TOOLCHAIN}, lowest-covered module first."
+            echo "\`cargo test --features keys,emoji,fuzzy,encoding\` on ${RUSTUP_TOOLCHAIN}, lowest-covered module first."
             echo
             python3 scripts/coverage_summary.py lcov.info
           } >> "$GITHUB_STEP_SUMMARY"

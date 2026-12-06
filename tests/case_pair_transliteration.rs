@@ -9,7 +9,9 @@
 //! The pairs come from the crate's own `case_folding.tsv`, the table `fold_case` (and so
 //! `search_key`) runs on, rather than from the running toolchain's Unicode version.
 
-use disarm::api::{search_key, OnUnknown, Transliterate};
+#[cfg(feature = "keys")]
+use disarm::api::search_key;
+use disarm::api::{OnUnknown, Transliterate};
 
 const CASE_FOLDING: &str = include_str!("../src/tables/data/case_folding.tsv");
 
@@ -83,6 +85,7 @@ fn both_forms_of_a_case_pair_transliterate_alike() {
 }
 
 #[test]
+#[cfg(feature = "keys")]
 fn search_key_is_ascii_wherever_transliterate_is() {
     let leaked: Vec<String> = case_pairs()
         .into_iter()
@@ -102,7 +105,9 @@ fn search_key_is_ascii_wherever_transliterate_is() {
 
 #[test]
 fn the_issue_reproduction() {
+    #[cfg(feature = "keys")]
     assert_eq!(search_key("\u{023A}BC", None).unwrap(), "abc");
+    #[cfg(feature = "keys")]
     assert_eq!(
         search_key("\u{023A}BC", None).unwrap(),
         search_key("\u{00C0}BC", None).unwrap()

@@ -1644,6 +1644,7 @@ mod tests {
             assert_poisoned(api::validate_lang("de"));
             assert_poisoned(Transliterate::new().lang("x-poison").try_run("\u{436}"));
             assert_poisoned(Transliterate::new().lang("de").try_find_untranslatable("x"));
+            #[cfg(feature = "keys")]
             assert_poisoned(api::search_key("x", Some("de")));
             assert_poisoned(api::register_lang("x-other", HashMap::new()));
             // The infallible readers see the tables the last swap left.

@@ -14,9 +14,11 @@ use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 
+use disarm::api::canonicalize;
 use disarm::api::fold_case;
+#[cfg(feature = "keys")]
+use disarm::api::search_key;
 use disarm::api::strip_accents;
-use disarm::api::{canonicalize, search_key};
 use disarm::api::{OnUnknown, Transliterate};
 
 #[path = "persona_corpus.rs"]
@@ -161,6 +163,7 @@ fn bench_presets_doc(c: &mut Criterion) {
     group.bench_function("canonicalize", |b| {
         b.iter(|| canonicalize(black_box(&doc)));
     });
+    #[cfg(feature = "keys")]
     group.bench_function("search_key", |b| {
         b.iter(|| search_key(black_box(&doc), None));
     });

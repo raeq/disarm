@@ -287,6 +287,10 @@ fn lookup_with_policy(
 /// # Errors
 /// [`crate::ErrorRepr::FoldDidNotConverge`] if the fold is still changing when its pass
 /// budget runs out.
+#[cfg_attr(
+    not(any(feature = "hostname", feature = "extension-module")),
+    allow(dead_code)
+)]
 pub(crate) fn normalize_confusables(
     text: &str,
     target_script: Target,

@@ -26,11 +26,12 @@ name = "disarm"
 crate-type = ["cdylib"]
 
 [dependencies]
-# The pure-Rust core from crates.io (default features = pyo3-free). A registry
+# The pure-Rust core from crates.io (pyo3-free). A registry
 # dep — not a path — so the gem is self-contained and the rb-sys-dock cross-gem
 # build (which mounts only this gem dir) can fetch it. Imported as `disarm_core`
 # because the package name `disarm` would otherwise clash with this crate.
-disarm_core = { package = "disarm", version = "0.21", default-features = false }
+# The features are the groups this glue exposes; it exposes nothing of `encoding`.
+disarm_core = { package = "disarm", version = "0.21", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 # magnus: ergonomic, safe Ruby<->Rust bindings over rb-sys. 0.8 supports Ruby >= 3.0
 # (the gem's required_ruby_version); rb-sys handles the platform glue.
 magnus = "0.9"

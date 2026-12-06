@@ -75,6 +75,7 @@ fn demojize_strip_modifiers() {
 /// `strip_modifiers` drops the skin tones and the hair components from a name and keeps
 /// every other part of its qualifier: a flag's country, a keycap's key, a family's members.
 #[test]
+#[cfg(feature = "emoji")]
 fn strip_modifiers_drops_only_the_modifier_parts() {
     let strip = disarm::api::Demojize::new().strip_modifiers(true);
     for (input, expected) in [

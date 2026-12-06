@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+#[cfg(feature = "emoji")]
 use crate::api::OnUnknown;
 use crate::Error;
 
@@ -357,9 +358,9 @@ pub fn fold_case(text: &str) -> Cow<'_, str> {
 /// `true` (C2 in `formal/lean/Text`).
 ///
 /// An *older* toolchain than the table is not reachable. The smallest this crate can
-/// be built on is 1.88 — the ICU4X crates `idna` pulls in set that floor, and
-/// `idna_adapter` uses edition 2024, which cargo below 1.85 cannot parse at all — and
-/// every rustc from 1.88 carries Unicode 16 or newer. Measured over Garay
+/// be built on is 1.88 — the crate's own code needs it, and so do the ICU4X crates
+/// `idna` pulls in with the default `hostname` feature — and every rustc from 1.88
+/// carries Unicode 16 or newer. Measured over Garay
 /// (`U+10D50..=U+10D65`), the bicameral block added in Unicode 16: 0 of 22 read
 /// unstable on 1.88.
 ///
@@ -533,6 +534,7 @@ pub fn is_normalized(text: &str, form: NormalizationForm) -> bool {
 /// assert!(api::is_normalized_stream_safe(&nfc, api::NormalizationForm::Nfc));
 /// ```
 #[must_use]
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 pub fn stream_safe(text: &str) -> String {
     crate::normalize::stream_safe(text)
 }
@@ -662,6 +664,7 @@ pub fn percent_encode(text: &str, component: UrlComponent) -> String {
             in 1.0"
 )]
 #[must_use]
+#[cfg(feature = "emoji")]
 pub fn demojize(text: &str, strip_modifiers: bool) -> String {
     Demojize::new().strip_modifiers(strip_modifiers).run(text)
 }
@@ -675,6 +678,7 @@ pub fn demojize(text: &str, strip_modifiers: bool) -> String {
     note = "use `Demojize::new().strip_modifiers(..).on_unknown(..).run(text)`; removed in 1.0"
 )]
 #[must_use]
+#[cfg(feature = "emoji")]
 pub fn demojize_with(text: &str, strip_modifiers: bool, on_unknown: &OnUnknown) -> String {
     // The engine directly, as before: the builder owns its `OnUnknown`, so going through
     // it would clone the replacement string on every call.
@@ -707,6 +711,7 @@ pub fn demojize_with(text: &str, strip_modifiers: bool, on_unknown: &OnUnknown) 
 /// );
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg(feature = "emoji")]
 pub struct Demojize {
     strip_modifiers: bool,
     // `None` is the default `Replace("[?]")` without allocating the sentinel, as in
@@ -714,6 +719,7 @@ pub struct Demojize {
     on_unknown: Option<OnUnknown>,
 }
 
+#[cfg(feature = "emoji")]
 impl Demojize {
     /// A new builder: modifiers kept, an unnamed emoji becomes `[?]`.
     #[must_use]
@@ -780,6 +786,7 @@ impl Demojize {
 /// and removing fuses the words an emoji separates. Which is right depends on whether
 /// the caller's emoji sit inside a word or between two, which the library cannot know.
 #[must_use]
+#[cfg(feature = "emoji")]
 pub fn replace_emoji(text: &str, replacement: &str) -> String {
     crate::emoji::demojize_rust_replace(text, replacement)
 }

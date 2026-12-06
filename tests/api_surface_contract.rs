@@ -17,6 +17,7 @@ use disarm::ErrorKind;
 // ── 1. Named-struct returns ───────────────────────────────────────────────────
 
 #[test]
+#[cfg(feature = "encoding")]
 fn detect_encoding_returns_named_struct() {
     let d: api::EncodingDetection = api::detect_encoding(b"hello world");
     // Field access pins the named-struct shape (`label: String`, `confidence: f64`).
@@ -25,6 +26,7 @@ fn detect_encoding_returns_named_struct() {
 }
 
 #[test]
+#[cfg(feature = "encoding")]
 fn decode_to_utf8_returns_named_struct() {
     let d: api::DecodedText = api::DecodeToUtf8::new()
         .min_confidence(0.0)
@@ -36,6 +38,7 @@ fn decode_to_utf8_returns_named_struct() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn analyze_hostname_returns_analysis_struct() {
     // The analysis is a named struct; the verdict is its `suspicious` field.
     let a: api::HostnameAnalysis = api::analyze_hostname("p\u{0430}ypal.com");
@@ -46,6 +49,7 @@ fn analyze_hostname_returns_analysis_struct() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn is_suspicious_hostname_is_a_predicate() {
     // The `is_` prefix promises a `bool`: the verdict, the analysis's own field.
     for host in [
@@ -142,8 +146,8 @@ macro_rules! assert_token_enum {
 #[test]
 fn all_token_enums_roundtrip_as_str_display_fromstr() {
     use api::{
-        AmbiguousWidth, EmojiStyle, NormalizationForm, OnMalformed, Platform, Preset, ReverseLang,
-        Scheme, TargetScript, UrlComponent,
+        AmbiguousWidth, EmojiStyle, NormalizationForm, Platform, Preset, ReverseLang, Scheme,
+        TargetScript, UrlComponent,
     };
     assert_token_enum!(
         TargetScript,
@@ -195,7 +199,11 @@ fn all_token_enums_roundtrip_as_str_display_fromstr() {
         [AmbiguousWidth::Narrow, AmbiguousWidth::Wide]
     );
     assert_token_enum!(EmojiStyle, [EmojiStyle::Cldr, EmojiStyle::None]);
-    assert_token_enum!(OnMalformed, [OnMalformed::Replace, OnMalformed::Fail]);
+    #[cfg(feature = "encoding")]
+    {
+        use api::OnMalformed;
+        assert_token_enum!(OnMalformed, [OnMalformed::Replace, OnMalformed::Fail]);
+    }
     for preset in Preset::ALL {
         assert_token_enum!(Preset, [*preset]);
     }

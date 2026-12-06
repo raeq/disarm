@@ -127,6 +127,7 @@ fn the_two_superscript_digits_agree_under_numeric() {
 /// Hostname analysis deliberately stays numeric — selecting TR39 there would silently
 /// change what `is_suspicious_hostname` flags, which is a security-behaviour change.
 #[test]
+#[cfg(feature = "hostname")]
 fn hostname_analysis_is_unaffected() {
     let host = "g\u{0966}\u{0966}gle.com";
     let analysis = disarm::api::analyze_hostname(host);

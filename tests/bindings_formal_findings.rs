@@ -2,7 +2,9 @@
 //! (`formal/bindings/README.md`). Each binding's own suite covers its half; these pin
 //! what every binding now inherits from the core.
 
-use disarm::api::{self, OnUnknown, Transliterate};
+#[cfg(feature = "emoji")]
+use disarm::api::OnUnknown;
+use disarm::api::{self, Transliterate};
 use disarm::ErrorKind;
 
 /// S1: `strip_accents` is per character. A character with a singleton canonical
@@ -51,6 +53,7 @@ fn b2_unknown_lang_is_invalid_argument() {
             ErrorKind::InvalidArgument
         );
         // The same message the key builders have always given.
+        #[cfg(feature = "keys")]
         assert_eq!(
             t.try_run(kyiv).unwrap_err().to_string(),
             api::search_key(kyiv, Some(bad)).unwrap_err().to_string()
@@ -107,6 +110,7 @@ fn e1_registered_replacements_reach_try_run() {
 /// D1: an emoji CLDR cannot name becomes the `[?]` sentinel, Python's documented
 /// default, and `Demojize::on_unknown` picks the policy.
 #[test]
+#[cfg(feature = "emoji")]
 fn d1_unnameable_emoji_takes_the_sentinel() {
     let lone_ri = "\u{1F1E6}";
     let with = |policy| api::Demojize::new().on_unknown(policy);

@@ -14,8 +14,8 @@ stripping, NFKC, mixed-script and hostname analysis). It makes **no guarantee** 
 class of attack is fully neutralized.
 
 disarm is a pure, in-process text-transformation library: no network access, no
-filesystem writes, no code execution. Its nine runtime dependencies, and what each is for,
-are listed in [SECURITY.md](SECURITY.md).
+filesystem writes, no code execution. Its nine runtime dependencies, three of them behind
+cargo features, and what each is for, are listed in [SECURITY.md](SECURITY.md).
 
 The opt-in `log` feature does not change this: emission is the consuming
 binding's *sink* (disarm itself still does no I/O), and records at every level,

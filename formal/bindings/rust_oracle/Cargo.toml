@@ -9,7 +9,8 @@ description = "Differential-testing oracle: the Rust core's answer for every har
 [workspace]
 
 [dependencies]
-disarm = { path = "../../..", default-features = false }
+# The groups the bindings expose, as each binding asks for them.
+disarm = { path = "../../..", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 
 [profile.release]
 debug = false

@@ -725,7 +725,7 @@ impl From<ErrorRepr> for pyo3::PyErr {
 #[derive(Debug)]
 pub struct Error(ErrorRepr);
 
-/// Coarse, stable classification of an [`Error`](crate::Error) (#38).
+/// Coarse, stable classification of an [`Error`](crate::Error).
 ///
 /// This is the part of the error contract callers may rely on. The set is
 /// `#[non_exhaustive]`: a future release may add a kind, so always include a

@@ -333,7 +333,7 @@ pub enum AnomalyKind {
     Bidi,
     /// Excessive stacked combining marks, an overlay across a word, or three marks on half the
     /// letters of a Latin word. A strike counts from half a word, an underline from every letter
-    /// of three or all but one of six (#1194, #1213).
+    /// of three or all but one of six.
     Zalgo,
     /// One token mixing Latin with Cyrillic or Greek (a Latin homoglyph).
     MixedScript,
@@ -352,7 +352,7 @@ pub enum AnomalyKind {
     /// (CVE-2023-24329). The whitespace-class controls — TAB, LF, VT, FF, CR, the
     /// information separators `U+001C`–`U+001F`, NEL — are excluded: they are real
     /// separators that [`crate::api::collapse_whitespace`] folds to a space,
-    /// so flagging them would fire on ordinary multi-line text (#612).
+    /// so flagging them would fire on ordinary multi-line text.
     Control,
     /// A lone `CR` that overwrites text a reader never saw — the *deletion* class of
     /// Boucher et al., *Bad Characters* (IEEE S&P 2022, arXiv:2106.09898) §IV-G.
@@ -369,14 +369,14 @@ pub enum AnomalyKind {
     /// space rather than deleting it, which *surfaces* the overwritten prefix instead of
     /// reproducing the rendering, and is the safer answer for a moderation filter. Only
     /// the detector was silent, because the same `is_fold_whitespace` call that spares
-    /// TAB and LF spared this too (#739).
+    /// TAB and LF spared this too.
     ///
     /// A `CR` is reported only when it can actually overwrite something: something other
     /// than more `CR`s must follow it on the line (so `CRLF`, `CR CR LF` and a trailing `CR`
     /// never fire), and one or two spaces alone count only if they blank the whole line, so
     /// the stray `CR` before a Markdown hard line break, which is two spaces and a line feed,
-    /// does not fire (#1155). Three or more always fire, since sparing every run shorter than
-    /// the line let a `CR` blank all but one cell (#1193). There must also be text between it
+    /// does not fire. Three or more always fire, since sparing every run shorter than
+    /// the line let a `CR` blank all but one cell. There must also be text between it
     /// and the start of its line — for every UAX #14 mandatory break, not just `LF`, so a `CR`
     /// after `NEL`, `LS`,
     /// `PS`, `VT` or `FF` never fires either. **Known false positive:** a classic Mac OS file,
@@ -384,7 +384,7 @@ pub enum AnomalyKind {
     /// of ordinary text. The report is a technical fact, as with `is_case_fold_stable` and
     /// `groß` — the judgement is the caller's.
     Deletion,
-    /// A run of smuggling carriers that **decodes to readable text** (#701).
+    /// A run of smuggling carriers that **decodes to readable text**.
     ///
     /// [`Invisible`](Self::Invisible) reports that a carrier is present. This reports what
     /// it says. The two are different strengths of evidence: an invisible character can
@@ -404,14 +404,14 @@ pub enum AnomalyKind {
     ///
     /// **Additive, not a replacement.** A decoding run is still reported as `invisible`
     /// too; this finding is placed first for the span so it is the one
-    /// [`AnomalyReport::reason`] names, which is the "outranks every other kind" of #701
-    /// without removing a kind a caller may already match on.
+    /// [`AnomalyReport::reason`] names: it outranks every other kind without removing a kind
+    /// a caller may already match on.
     Smuggled,
     /// A token spelled partly in a Unicode **compatibility** form and partly in ASCII —
     /// `ａdmin`, `ｅxample.com`, `＜script＞` — which NFKC folds to a different string.
     ///
     /// `canonicalize` performs that fold as its first step, so the whole class was
-    /// neutralized and reported clean (#633). The mixed spelling is the signal: nobody
+    /// neutralized and reported clean. The mixed spelling is the signal: nobody
     /// writes half a word in fullwidth. A token that is *wholly* in a compatibility form
     /// (`ｐａｙｐａｌ`, `ＮＨＫ`, `１９９５年`) is deliberately not flagged — see the
     /// branch in `classify` for why.
@@ -424,20 +424,20 @@ pub enum AnomalyKind {
     /// the aggregate detector never consulted it: `is_confusable("pɑypal")` was `true`,
     /// `canonicalize` returned `paypal`, and `has_anomalies` said `false`. The slice with
     /// no compatibility decomposition is also single-script, so
-    /// [`MixedScript`](Self::MixedScript) cannot see it either (#737).
+    /// [`MixedScript`](Self::MixedScript) cannot see it either.
     ///
-    /// It covers the punctuation half too (#719): `U+2236 RATIO` has no decomposition at
+    /// It covers the punctuation half too: `U+2236 RATIO` has no decomposition at
     /// all and reaches `:` only through the fold, so a token could gain a delimiter with
     /// nothing to report it. 232 code points reach ASCII by the fold alone, 76 of them
     /// producing one of `: = % & ? # / \`.
     ///
     /// Gated exactly as `CompatFold` is — the token must also carry an ASCII letter — so
     /// `Привет` and `Ελλάδα` do not fire. Every letter in them folds to Latin, and
-    /// flagging that is the whole-legitimate-non-Latin-web over-flagging #545 removed
-    /// from `is_suspicious_hostname`.
+    /// flagging that would flag all legitimate non-Latin text, which `is_suspicious_hostname`
+    /// stopped doing too.
     ///
     /// Also a run of regional indicators that is not a sequence of registered flags, which spells
-    /// letters and folds to nothing (#1206).
+    /// letters and folds to nothing.
     Confusable,
     /// A token whose base characters carry **enclosing marks** (`Me`) — `I⃝g⃝n⃝o⃝r⃝e⃝`.
     ///
@@ -446,13 +446,13 @@ pub enum AnomalyKind {
     /// below every threshold disarm has — `is_zalgo` fires above three and `strip_zalgo`
     /// keeps two — so the whole class was clean at every surface while `strip_obfuscation`
     /// removed it, and `canonicalize`'s accent preservation (correct for `café` and
-    /// `Việt`) preserved this too (#724).
+    /// `Việt`) preserved this too.
     ///
     /// Keycap sequences are exempt: `1️⃣` is `1` + `U+FE0F` + `U+20E3`, and the variation
     /// selector is what makes it a keycap rather than a bare enclosing mark — the same
     /// shape as the subdivision-flag allowlist. `U+FE0E` in place of `U+FE0F` is the same
-    /// keycap in a text font and is exempt too (#1282). The base has to be a digit, `#` or
-    /// `*`, so the sequence on a letter reports (#1195). The five marks of historic Cyrillic
+    /// keycap in a text font and is exempt too. The base has to be a digit, `#` or
+    /// `*`, so the sequence on a letter reports. The five marks of historic Cyrillic
     /// notation on a Cyrillic base are exempt too: `U+0488`, `U+0489`, `U+A670`-`U+A672`.
     EnclosingMark,
     /// A token drawing digits from more than one decimal numbering system — UTS #39 §5.3
@@ -468,25 +468,25 @@ pub enum AnomalyKind {
     /// A base carrying the **same stacking mark twice** — UTS #39 5.4's first
     /// optional-detection rule, *"forbid sequences of the same nonspacing mark"*.
     ///
-    /// Its own kind rather than a [`Zalgo`](Self::Zalgo) finding, for the reason #724
-    /// gave for [`EnclosingMark`](Self::EnclosingMark): a different fact, not "too many
+    /// Its own kind rather than a [`Zalgo`](Self::Zalgo) finding, for the reason given for
+    /// [`EnclosingMark`](Self::EnclosingMark): a different fact, not "too many
     /// marks" but "the same mark twice", which no count reaches — two is below
     /// `is_zalgo`'s threshold by construction.
     ///
     /// It is not removable by the cap either. `strip_zalgo` keeps up to
     /// `DEFAULT_MAX_MARKS` per position whatever the cap is set to, so a base with two
     /// acutes survives `strip_zalgo` next to the same base with one. Two spellings a
-    /// reader sees as one word, and nothing reported it (#835). The key builders now run
+    /// reader sees as one word, and nothing reported it. The key builders now run
     /// a separate step for it (`drop_repeated_marks_into`, ahead of the cap), so
     /// `canonicalize` gives `x` + two acutes and `x` + one the same key; the detector
     /// still reports the repeat, because the text that has not been through a key builder
     /// still carries two spellings.
     ///
-    /// Restricted to marks of **nonzero combining class**, which is #842's discriminator:
+    /// Restricted to marks of **nonzero combining class**:
     /// a class-0 mark is positioned by the renderer rather than stacked, and a repeated
     /// Indic matra or Thai vowel is an orthography question rather than this one. The
     /// `Me` half of the same UTS #39 rule is [`EnclosingMark`](Self::EnclosingMark),
-    /// which #724 already triggers on two.
+    /// which already triggers on two.
     DuplicateMark,
 }
 
@@ -519,7 +519,7 @@ impl AnomalyKind {
             .join(", ")
     }
 
-    /// How much a finding of this kind asks of the reader (#946).
+    /// How much a finding of this kind asks of the reader.
     ///
     /// `Smuggled` is the one [`AnomalySeverity::Error`], because it fires only on a run that
     /// decodes to readable text. `Deletion` stays a warning even though its presence is not a
@@ -569,7 +569,7 @@ impl AnomalyKind {
     }
 }
 
-/// How much a finding of some [`AnomalyKind`] asks of the reader (#946).
+/// How much a finding of some [`AnomalyKind`] asks of the reader.
 ///
 /// These are SARIF's level names. A consumer that writes SARIF can use [`Self::as_str`] as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -7,6 +7,8 @@
 
 use pyo3::prelude::*;
 
+use crate::confusables::{DigitPolicy, Target};
+
 /// Replace Unicode confusable homoglyphs with target-script equivalents.
 #[pyfunction]
 #[pyo3(signature = (text, *, target_script="latin", digit_policy="numeric"))]
@@ -15,10 +17,11 @@ pub fn _normalize_confusables(
     target_script: &str,
     digit_policy: &str,
 ) -> PyResult<String> {
+    let target_script = Target::from_token(target_script)?;
     Ok(crate::confusables::normalize_confusables(
         text,
         target_script,
-        digit_policy,
+        DigitPolicy::from_token(digit_policy)?,
     )?)
 }
 
@@ -26,7 +29,10 @@ pub fn _normalize_confusables(
 #[pyfunction]
 #[pyo3(signature = (text, *, target_script="latin"))]
 pub fn _is_confusable(text: &str, target_script: &str) -> PyResult<bool> {
-    Ok(crate::confusables::is_confusable(text, target_script)?)
+    Ok(crate::confusables::is_confusable(
+        text,
+        Target::from_token(target_script)?,
+    ))
 }
 
 /// Every upstream confusable source the bundled table does not fold (#563).
@@ -36,10 +42,12 @@ pub fn _is_confusable(text: &str, target_script: &str) -> PyResult<bool> {
 #[pyfunction]
 #[pyo3(signature = (*, target_script="latin"))]
 pub fn _unmapped_confusables(target_script: &str) -> PyResult<Vec<String>> {
-    Ok(crate::confusables::unmapped_confusables(target_script)?
-        .into_iter()
-        .map(String::from)
-        .collect())
+    Ok(
+        crate::confusables::unmapped_confusables(Target::from_token(target_script)?)
+            .into_iter()
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// TR39 sources whose prototype is in `script`, and how many the bundled tables fold (#963).
@@ -67,7 +75,7 @@ pub fn _find_confusables(
     let allowed = allowed_scripts.unwrap_or_default();
     let allowed: Vec<&str> = allowed.iter().map(String::as_str).collect();
     Ok(
-        crate::confusables::find_confusables(text, target_script, &allowed)?
+        crate::confusables::find_confusables(text, Target::from_token(target_script)?, &allowed)?
             .into_iter()
             .map(|(ch, offset, target)| (ch.to_string(), offset, target.to_string()))
             .collect(),
@@ -85,7 +93,7 @@ pub fn _find_unmapped_confusables(
     target_script: &str,
 ) -> PyResult<Vec<(String, usize)>> {
     Ok(
-        crate::confusables::find_unmapped_confusables(text, target_script)?
+        crate::confusables::find_unmapped_confusables(text, Target::from_token(target_script)?)
             .into_iter()
             .map(|(ch, offset)| (ch.to_string(), offset))
             .collect(),

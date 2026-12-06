@@ -64,7 +64,9 @@ fn reduce<'a>(value: &'a str, key: &str, lang: Option<&str>) -> Result<Cow<'a, s
         "canonicalize" => crate::presets::canonicalize(value),
         "canonicalize_strict" => crate::presets::canonicalize_strict(value),
         "normalize_confusables" => Ok(crate::confusables::normalize_confusables_fixed_cow(
-            value, "latin", "numeric",
+            value,
+            crate::confusables::Target::Latin,
+            crate::confusables::DigitPolicy::Numeric,
         )?),
         _ => Err(ErrorRepr::InvalidKeyForm {
             got: key.to_owned(),

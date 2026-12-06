@@ -45,7 +45,6 @@ pub(crate) fn apply_replacements_bounded(text: &str) -> Result<Cow<'_, str>, cra
 ///
 /// Returns `Cow::Borrowed` only when neither the pre-pass nor the engine changed a byte,
 /// so a borrowed result is the input itself.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn transliterate_after_replacements<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -58,7 +57,6 @@ pub(crate) fn transliterate_after_replacements<'a>(
     // The engine borrows from whatever it is given, so the replaced text's two shapes
     // are run separately: a borrowed pre-pass keeps the input's lifetime, an owned one
     // has to hand back an owned result.
-    #[allow(clippy::too_many_arguments)]
     fn run<'t>(
         t: &'t str,
         lang: Option<&str>,
@@ -241,6 +239,11 @@ pub(crate) fn transliterate_strict(
 /// `crate::py::transliterate::_validate_transliterate_args` wraps it.
 // Only that shim calls it; compiled for it and for the unit tests.
 #[cfg(any(feature = "extension-module", test))]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 pub(crate) fn validate_transliterate_args(
     lang: Option<&str>,
     target: Option<&str>,
@@ -538,7 +541,11 @@ pub(crate) fn find_untranslatable_impl(
 /// is pushed as `(char, byte_offset)`. All public callers go through
 /// `transliterate_impl` (collector `None`); `find_untranslatable_impl` passes a
 /// vec.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn transliterate_impl_inner<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -654,7 +661,11 @@ fn remap_composed_offset(composed_offset: usize, origin: &[(usize, usize)]) -> u
 /// control-flow signal: with `detect_compose = true` the run hit a char needing composition
 /// and bailed, leaving part of a run in `result` (the caller must cut it back and redo over
 /// the composed buffer). With `detect_compose = false` it always returns `true`.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn transliterate_dispatch(
     text: &str,
     lang: Option<&str>,
@@ -772,7 +783,11 @@ fn transliterate_dispatch(
 
 /// [`transliterate_dispatch`] with `detect_compose = false`, into a buffer of its own: a run
 /// that never bails, for the compose pass and the NFKC recovery pass.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn transliterate_total(
     text: &str,
     lang: Option<&str>,
@@ -807,7 +822,10 @@ fn transliterate_total(
 /// whole text so a registration that lands mid-text cannot give one output two tables.
 /// Out of line, so the common path's frame holds no `Arc` to drop.
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn transliterate_run_registered(
     text: &str,
     builtin_lang_map: Option<&'static phf::Map<char, &'static str>>,
@@ -890,7 +908,11 @@ fn first_non_ascii(bytes: &[u8]) -> usize {
 /// Appends to `result`, which may already hold text: nothing here reads what was there
 /// before (the Indic pop only follows a consonant this run appended). Returns `false`
 /// when `detect_compose` bails, `true` otherwise.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn transliterate_run<F>(
     text: &str,
     lookup: F,
@@ -1098,7 +1120,10 @@ where
 /// early-exit the strict single-pass on the first offender (#240).
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the transliteration options pass through the hot path as separate parameters"
+)]
 fn handle_unmapped(
     ch: char,
     byte_offset: usize,
@@ -2169,6 +2194,11 @@ mod tests {
     // #231: the conflict matrix now lives in the core. These exercise the pure
     // validator so the contract holds regardless of the (Python) binding, and
     // without needing an initialized Python interpreter in the test build.
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        reason = "mirrors `validate_transliterate_args`"
+    )]
     fn validate(
         lang: Option<&str>,
         target: Option<&str>,

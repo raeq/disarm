@@ -9,7 +9,7 @@ added stripping for.
 
 Four hand-kept lists have to agree for composition to work, and nothing compared them:
 
-1. `ProfileSpec`            (`src/pipeline.rs`)   — what a profile can ask for
+1. `ProfileSpec` and its `PipelineConfig` (`src/pipeline.rs`) — what a profile can ask for
 2. `_TextPipeline::new`     (`src/py/pipeline.rs`) — what a caller can ask for
 3. `TextPipeline.__init__`  (`python/disarm/_api.py`)
 4. the `--steps` allowlist  (`python/disarm/__main__.py`)
@@ -145,16 +145,21 @@ CORPUS = (
 
 
 def _profilespec_fields() -> list[str]:
-    """Field names of `struct ProfileSpec`, read from the Rust source.
+    """What a profile can set, read from the Rust source: the fields of `struct ProfileSpec`
+    other than `config`, and the fields of the `PipelineConfig` it carries.
 
-    Anchored to the struct rather than to a list maintained beside it: a list would
+    Anchored to the structs rather than to a list maintained beside them: a list would
     have to be edited by the same person who added the field, which is exactly what
     did not happen for `strip_pua`.
     """
     src = PIPELINE_RS.read_text(encoding="utf-8")
-    body = re.search(r"struct ProfileSpec \{(.*?)\n\}", src, re.DOTALL)
-    assert body, "could not locate `struct ProfileSpec` in src/pipeline.rs"
-    return re.findall(r"^\s{4}(\w+):\s", body.group(1), re.MULTILINE)
+    fields = []
+    for struct in (r"struct ProfileSpec", r"struct PipelineConfig<'a>"):
+        body = re.search(struct + r" \{(.*?)\n\}", src, re.DOTALL)
+        assert body, f"could not locate `{struct}` in src/pipeline.rs"
+        fields += re.findall(r"^\s{4}(?:pub\(crate\) )?(\w+):\s", body.group(1), re.MULTILINE)
+    assert "config" in fields, fields
+    return [field for field in fields if field != "config"]
 
 
 def _cli_steps() -> set[str]:

@@ -278,7 +278,7 @@ fn is_wholly_confusable_word(part: &str) -> bool {
     // redundant. Mutation testing is what showed that — deleting it left
     // every test passing, which is the only honest reason to know.
     let folds_to_letter = |c: char| {
-        crate::tables::lookup_confusable(c, "latin")
+        crate::tables::lookup_confusable(c, crate::confusables::Target::Latin)
             .is_some_and(|t| t.len() == 1 && t.chars().all(|f| f.is_ascii_alphabetic()))
     };
     if !core.iter().copied().all(folds_to_letter) {
@@ -1736,7 +1736,8 @@ fn folded_confusable(tok: &str) -> Option<(char, &'static str)> {
     fn ascii_target(c: char) -> Option<&'static str> {
         // Only a fold that *lands* in ASCII matters: the point is that the output carries
         // a character the input did not, which is what a downstream comparison sees.
-        crate::tables::lookup_confusable(c, "latin").filter(|t| t.is_ascii())
+        crate::tables::lookup_confusable(c, crate::confusables::Target::Latin)
+            .filter(|t| t.is_ascii())
     }
     // Per word, asked at most once, for the reason the CompatFold filter gives (#1246).
     let prose = std::cell::OnceCell::new();

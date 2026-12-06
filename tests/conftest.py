@@ -404,18 +404,27 @@ def _parse_steps(body: str) -> list[tuple[str, str | None]]:
         i = k
 
 
+#: A step's `confusables::Target` payload, spelled as `PRESETS` spells the target.
+_TARGETS = {
+    "Target::Latin": "latin",
+    "Target::Cyrillic": "cyrillic",
+    "Target::Arabic": "arabic",
+    "Target::Hebrew": "hebrew",
+}
+
+
 def _step_tuple(name: str, payload: str) -> tuple[str, str | None]:
     if name in _BARE_STEPS:
         return _BARE_STEPS[name]
     if name == "PolicyPreFold":
-        return ("policy_pre_fold", payload.strip('"'))
+        return ("policy_pre_fold", _TARGETS[payload])
     if name == "ConfusablesCtx":
-        return ("confusables", payload.strip('"'))
+        return ("confusables", _TARGETS[payload])
     if name == "ConfusablesNfcFixedPointCtx":
-        target = payload.strip('"')
+        target = _TARGETS[payload]
         return ("fixed_point", f"confusables({target}) -> normalize(NFC)")
     if name == "ConfusablesMarkFixedPointCtx":
-        target = payload.strip('"')
+        target = _TARGETS[payload]
         return (
             "fixed_point",
             f"fixed_point(confusables({target}) -> normalize(NFC)) -> strip_cross_script_marks",

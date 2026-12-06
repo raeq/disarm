@@ -8,7 +8,7 @@
 
 use pyo3::prelude::*;
 
-use crate::pipeline::Pipeline;
+use crate::pipeline::{Pipeline, PipelineConfig};
 
 /// Composable, pre-compiled text cleaning pipeline.
 #[pyclass]
@@ -44,7 +44,6 @@ impl _TextPipeline {
         resolve_cr=false,
         digit_policy="numeric",
     ))]
-    #[allow(clippy::too_many_arguments)]
     fn new(
         normalize: Option<&str>,
         transliterate: bool,
@@ -86,7 +85,11 @@ impl _TextPipeline {
             None => None,
         };
 
-        let inner = Pipeline::new(
+        let normalize = normalize
+            .map(crate::pipeline::parse_normalize_form)
+            .transpose()?;
+
+        let inner = Pipeline::new(PipelineConfig {
             normalize,
             transliterate,
             lang,
@@ -99,15 +102,15 @@ impl _TextPipeline {
             strip_control,
             strip_zero_width,
             demojize,
-            demojize_replacement,
+            demojize_replacement: demojize_replacement.as_deref(),
             strip_bidi,
-            zalgo_max_marks,
+            strip_zalgo: zalgo_max_marks,
             strip_pua,
             strip_plane14,
             strip_invisible_marks,
             resolve_deletions,
             resolve_cr,
-        )?
+        })?
         // #646: fixed at construction, and refused when no confusables step would run it.
         .with_digit_policy(crate::confusables::DigitPolicy::from_token(digit_policy)?)?;
         Ok(Self { inner })

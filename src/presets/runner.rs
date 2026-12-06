@@ -38,7 +38,9 @@ pub(super) fn run<'a>(
         let mask = Actionable::for_steps(steps);
         // Resolve the Latin confusable map once (it is `&'static`), not per char.
         let conf_map = if mask.confusables {
-            crate::tables::resolve_confusable_map("latin")
+            Some(crate::tables::resolve_confusable_map(
+                crate::confusables::Target::Latin,
+            ))
         } else {
             None
         };
@@ -80,7 +82,9 @@ pub(super) fn run_static<'a>(
     // tr39-only row). The fast path is the default's; a policy always runs the steps (#896).
     if guard_on && ctx.digit_policy == crate::confusables::DigitPolicy::Numeric {
         let conf_map = if mask.confusables {
-            crate::tables::resolve_confusable_map("latin")
+            Some(crate::tables::resolve_confusable_map(
+                crate::confusables::Target::Latin,
+            ))
         } else {
             None
         };

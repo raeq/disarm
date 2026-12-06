@@ -512,7 +512,7 @@ pub(crate) fn strip_modifier_suffix(name: &str, strip_modifiers: bool) -> &str {
 pub(crate) fn needs_separator_after_a_name(ch: char) -> bool {
     ch.is_alphanumeric()
         || unicode_normalization::char::is_combining_mark(ch)
-        || crate::tables::lookup_confusable(ch, "latin")
+        || crate::tables::lookup_confusable(ch, crate::confusables::Target::Latin)
             .is_some_and(|t| t.starts_with(char::is_alphanumeric))
 }
 

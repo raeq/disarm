@@ -7,6 +7,7 @@ use super::guard::Actionable;
 use super::runner::{check_growth, run_static, run_static_policy_fixed};
 use super::steps::{apply_into, static_steps, PresetCtx, Step};
 use super::{COMPARISON_STRIP, SKELETON_KEY_STRIP, SORT_KEY_STRIP};
+use crate::confusables::Target;
 use crate::transliterate;
 
 /// Library catalog key generation pipeline.
@@ -58,7 +59,7 @@ pub(crate) fn catalog_key_with<'a>(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization
             Step::Nfkc,
             // 2. Strip bidi overrides + soft hyphen + format marks (#93)
@@ -99,7 +100,7 @@ pub(crate) fn catalog_key_with<'a>(
                     mode: crate::ErrorMode::Preserve,
                     only_if_lang: false,
                 },
-                Step::ConfusablesCtx("latin"),
+                Step::ConfusablesCtx(Target::Latin),
                 Step::StripAccents,
             ]),
             // 6b. Case-fold AGAIN (#419): full transliteration can *emit* uppercase ASCII
@@ -179,7 +180,7 @@ pub(crate) fn search_key_with<'a>(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization
             Step::Nfkc,
             // 2. Strip bidi overrides + soft hyphen + format marks (#93)
@@ -402,7 +403,7 @@ pub(crate) fn sort_key_with<'a>(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization (canonical-composes accents: `é` stays one codepoint)
             Step::Nfkc,
             // 2. Strip bidi overrides + soft hyphen + format marks (#93)
@@ -538,10 +539,10 @@ pub(crate) fn sort_key_with<'a>(
 /// # Errors
 ///
 /// Propagates the confusable fold's error.
-pub(crate) fn skeleton_key<'a>(
-    text: &'a str,
-    digit_policy: &str,
-) -> Result<Cow<'a, str>, crate::ErrorRepr> {
+pub(crate) fn skeleton_key(
+    text: &str,
+    digit_policy: crate::confusables::DigitPolicy,
+) -> Result<Cow<'_, str>, crate::ErrorRepr> {
     // `const` declared before the validate prologue to satisfy
     // clippy::items_after_statements; it has no runtime effect.
     static_steps! {
@@ -575,7 +576,7 @@ pub(crate) fn skeleton_key<'a>(
             // 3. The confusable fold, under the caller's policy. This is what brings the
             //    capital-I family to `I` and every non-Latin homoglyph to its Latin
             //    prototype.
-            Step::ConfusablesCtx("latin"),
+            Step::ConfusablesCtx(Target::Latin),
             // 4. TR39's last two classes, on CASED text — the whole reason this builder
             //    exists. Six collisions here, 264 one step later.
             Step::PrototypeFold,
@@ -602,12 +603,11 @@ pub(crate) fn skeleton_key<'a>(
             //    round. Either way the key was not a fixed point, and the #522 pair
             //    U+04AA + U+0327 keyed as `c` + U+0327 while U+00E7 keyed as `c`. Found
             //    by the Lean model in `formal/lean/Confusables` (F1).
-            Step::FixedPoint(&[Step::FoldCase, Step::ConfusablesCtx("latin"), Step::Nfkc]),
+            Step::FixedPoint(&[Step::FoldCase, Step::ConfusablesCtx(Target::Latin), Step::Nfkc]),
             // 6. Whitespace (#433).
             Step::CollapseWs,
         ]
     }
-    let digit_policy = crate::confusables::DigitPolicy::from_token(digit_policy)?;
     run_static(
         MASK,
         text,

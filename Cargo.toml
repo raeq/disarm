@@ -143,9 +143,8 @@ unused_self = "allow"             # #[pymethods] require &self even when unused
 unnecessary_wraps = "allow"       # PyO3 functions must return PyResult
 implicit_hasher = "allow"         # #[pyfunction] requires concrete HashMap
 used_underscore_items = "allow"   # _prefix convention for Python-private functions
-struct_excessive_bools = "allow"  # Pipeline config structs mirror Python kwargs
-fn_params_excessive_bools = "allow"
-too_many_arguments = "allow"      # PyO3 function signatures mirror Python APIs
+# `too_many_arguments` and the two `*_excessive_bools` lints are allowed in `src/py` only,
+# where a `#[pyfunction]` signature mirrors the Python keyword arguments it takes.
 # Pedantic lints that don't add value for this codebase
 too_many_lines = "allow"
 similar_names = "allow"

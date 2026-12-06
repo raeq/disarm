@@ -7,6 +7,7 @@ use super::guard::Actionable;
 use super::runner::{check_growth, run, run_static};
 use super::steps::{apply_into, static_steps, PresetCtx, Step};
 use super::{CANONICALIZE_STRICT_STRIP, CANONICALIZE_STRIP, COMPARISON_STRIP, RENDERING_STRIP};
+use crate::confusables::Target;
 
 // ---------------------------------------------------------------------------
 // Precompiled pipeline functions
@@ -50,7 +51,7 @@ pub(crate) fn canonicalize_with(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization (collapses fullwidth, ligatures, superscripts)
             Step::Nfkc,
             // 2. Strip bidi overrides, isolates, marks, and soft hyphens
@@ -99,7 +100,7 @@ pub(crate) fn canonicalize_with(
             //    reattaches the *spare* mark, re-creating a foldable composed char the
             //    next call would consume (`c`+◌̧+◌̧ → `ç` then `c`). Looping until stable
             //    makes the preset a true fixed point (`f(f(x)) == f(x)`).
-            Step::ConfusablesNfcFixedPointCtx("latin"),
+            Step::ConfusablesNfcFixedPointCtx(Target::Latin),
             // AGAIN, after the fold. The fold does not merely reveal a repeated mark, it
             // can MANUFACTURE one: `U+1EF3` (y with grave) folds to `U+00FD` (y with
             // acute), whose NFD is `y` + acute — so `U+1EF3` followed by a combining
@@ -388,7 +389,7 @@ pub(crate) fn canonicalize_strict_with(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization
             Step::Nfkc,
             // 2. Strip invisibles FIRST (bidi/format + zero-width + non-whitespace
@@ -435,7 +436,7 @@ pub(crate) fn canonicalize_strict_with(
             //     #615, CVE-2017-7833): the zalgo cap above is a COUNT, and by count one
             //     Arabic shadda is indistinguishable from one acute accent, so no
             //     threshold removes the spoof and keeps `café`.
-            Step::ConfusablesMarkFixedPointCtx("latin"),
+            Step::ConfusablesMarkFixedPointCtx(Target::Latin),
             // 4c. Cap combining marks (#862). Runs AFTER the fold above, not before it,
             //     because `ConfusablesMarkFixedPoint` carries the #615 cross-script mark
             //     strip — and that strip DELETES marks. A cross-script mark sitting between
@@ -528,7 +529,7 @@ pub(crate) fn strip_obfuscation_with(
             // cell is, so the erase has to happen before anything else runs.
             Step::ResolveDeletions,
             // The #885 pre-pass, as a step: a no-op under the default (#896).
-            Step::PolicyPreFold("latin"),
+            Step::PolicyPreFold(Target::Latin),
             // 1. NFKC normalization (collapses fullwidth, ligatures, superscripts)
             Step::Nfkc,
             // 2. Strip ALL combining marks (max_marks=0) — removes zalgo AND accents early
@@ -562,7 +563,7 @@ pub(crate) fn strip_obfuscation_with(
             //    `\u{2019}` in "woman\u{2019}s hat" is folded, or a second pass would fold
             //    it and break idempotence — no longer applies: there are no emoji names to
             //    carry typographic punctuation into the string.
-            Step::ConfusablesCtx("latin"),
+            Step::ConfusablesCtx(Target::Latin),
             // 7. Strip accents (NFD decompose + strip combining marks)
             Step::StripAccents,
             // 8. Strip non-whitespace controls, then fold whitespace (#433: split out of

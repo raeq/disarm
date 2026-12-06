@@ -10,7 +10,6 @@
 /// call paths into one fold, one of which could not say the security-relevant thing.
 #[test]
 fn the_confusables_step_carries_and_applies_a_digit_policy() {
-    use crate::confusables::DigitPolicy;
     let ctx = PresetCtx {
         lang: None,
         strict_iso9: false,
@@ -34,8 +33,13 @@ fn the_confusables_step_carries_and_applies_a_digit_policy() {
             digit_policy: policy,
             input_len: 0,
         };
-        apply_into(Step::ConfusablesCtx("latin"), input, &ctx, &mut out)
-            .expect("the latin target is valid");
+        apply_into(
+            Step::ConfusablesCtx(crate::confusables::Target::Latin),
+            input,
+            &ctx,
+            &mut out,
+        )
+        .expect("the latin target is valid");
         assert_eq!(out, expected, "{policy:?} on U+0966");
     }
 }
@@ -90,6 +94,7 @@ use super::guard::{acts_on_nonascii, is_demojizable, Actionable};
 use super::runner::{run, without_fastpath};
 use super::steps::{apply_into, PresetCtx, Step};
 use super::text::without_fold_case;
+use crate::confusables::{DigitPolicy, Target};
 use crate::{case_fold, confusables, whitespace};
 
 /// Every preset as a `&str -> String` closure, for the #458 fast-path checks.
@@ -135,7 +140,7 @@ fn all_presets() -> Vec<(&'static str, Box<dyn Fn(&str) -> String>)> {
         // fast-path check had ever run on it.
         (
             "skeleton_key",
-            Box::new(|s| skeleton_key(s, "numeric").unwrap().into_owned()),
+            Box::new(|s| skeleton_key(s, DigitPolicy::Numeric).unwrap().into_owned()),
         ),
     ]
 }
@@ -177,7 +182,7 @@ fn fast_path_mask_covers_every_ascii_byte() {
 #[test]
 #[should_panic(expected = "only Latin confusable targets")]
 fn fast_path_rejects_non_latin_confusable_target() {
-    let _ = Actionable::for_steps(&[Step::ConfusablesCtx("cyrillic")]);
+    let _ = Actionable::for_steps(&[Step::ConfusablesCtx(crate::confusables::Target::Cyrillic)]);
 }
 
 /// L-2: the confusables fold composes base+mark clusters at lookup (#475), so it acts
@@ -187,11 +192,14 @@ fn fast_path_rejects_non_latin_confusable_target() {
 #[test]
 fn confusables_step_marks_clusters_actionable() {
     assert!(
-        Actionable::for_steps(&[Step::ConfusablesCtx("latin")]).marks,
+        Actionable::for_steps(&[Step::ConfusablesCtx(crate::confusables::Target::Latin)]).marks,
         "ConfusablesCtx step must set marks (decomposed-homoglyph bypass)"
     );
     assert!(
-        Actionable::for_steps(&[Step::ConfusablesNfcFixedPointCtx("latin")]).marks,
+        Actionable::for_steps(&[Step::ConfusablesNfcFixedPointCtx(
+            crate::confusables::Target::Latin
+        )])
+        .marks,
         "ConfusablesNfcFixedPointCtx step must set marks"
     );
 }
@@ -262,14 +270,17 @@ fn fast_path_composes_kirat_rai() {
             ("canonicalize", canonicalize(input).unwrap()),
             ("canonicalize_strict", canonicalize_strict(input).unwrap()),
             ("strip_obfuscation", strip_obfuscation(input).unwrap()),
-            ("skeleton_key", skeleton_key(input, "numeric").unwrap()),
+            (
+                "skeleton_key",
+                skeleton_key(input, DigitPolicy::Numeric).unwrap(),
+            ),
         ] {
             assert_eq!(out, composed, "{name} left {input:?} decomposed");
         }
     }
 }
 
-fn sk(text: &str, policy: &str) -> String {
+fn sk(text: &str, policy: DigitPolicy) -> String {
     skeleton_key(text, policy).unwrap().into_owned()
 }
 
@@ -298,14 +309,14 @@ fn skeleton_key_is_a_fixed_point_on_the_lean_witnesses() {
         ("I\u{FE00}\u{0301}", "\u{00ED}"),
         ("I\u{202E}\u{0301}", "\u{00ED}"),
     ];
-    for policy in ["numeric", "tr39", "preserve"] {
+    for policy in DigitPolicy::ALL {
         for (input, key) in cases {
             let once = sk(input, policy);
-            assert_eq!(once, key, "{policy}: skeleton_key({input:?})");
+            assert_eq!(once, key, "{policy:?}: skeleton_key({input:?})");
             assert_eq!(
                 sk(&once, policy),
                 once,
-                "{policy}: not a fixed point on {input:?}"
+                "{policy:?}: not a fixed point on {input:?}"
             );
         }
     }
@@ -334,9 +345,9 @@ fn skeleton_key_is_a_fixed_point_over_the_failing_classes() {
             }
         }
         for probe in probes {
-            let once = sk(&probe, "numeric");
-            if sk(&once, "numeric") != once
-                || crate::confusables::is_confusable(&once, "latin").unwrap()
+            let once = sk(&probe, DigitPolicy::Numeric);
+            if sk(&once, DigitPolicy::Numeric) != once
+                || crate::confusables::is_confusable(&once, Target::Latin)
             {
                 failures.push(probe);
             }
@@ -1207,7 +1218,7 @@ fn a_fold_that_moves_a_mark_is_still_a_fixed_point() {
     assert_eq!(canonicalize(&once).unwrap(), once);
 
     let marked = |s: &str| s.nfd().any(unicode_normalization::char::is_combining_mark);
-    let map = crate::tables::resolve_confusable_map("latin").unwrap();
+    let map = crate::tables::resolve_confusable_map(Target::Latin);
     let bases: Vec<char> = map
         .entries()
         .filter(|&(&key, &value)| marked(&key.to_string()) || marked(value))
@@ -1498,7 +1509,7 @@ fn the_pre_fold_is_the_public_fold_and_the_guard_does_not_skip_it() {
     // other steps leave `āb` alone, the inert guard used to hand the input back without
     // running the pre-fold at all — the two deltas a 290k-probe sweep found.
     for text in ["\u{0101}b", "a\u{0304}b"] {
-        let pre = confusables::normalize_confusables(text, "latin", "tr39").unwrap();
+        let pre = confusables::normalize_confusables(text, Target::Latin, Tr39).unwrap();
         let via_public = sort_key(&pre, None).unwrap().into_owned();
         assert_eq!(
             sort_key_with(text, None, Tr39).unwrap(),
@@ -1522,7 +1533,7 @@ fn the_pre_fold_step_is_a_no_op_under_the_default() {
     };
     let mut out = String::new();
     assert!(!apply_into(
-        Step::PolicyPreFold("latin"),
+        Step::PolicyPreFold(crate::confusables::Target::Latin),
         "g\u{0A66}ogle",
         &ctx,
         &mut out
@@ -1533,7 +1544,7 @@ fn the_pre_fold_step_is_a_no_op_under_the_default() {
         ..ctx
     };
     assert!(apply_into(
-        Step::PolicyPreFold("latin"),
+        Step::PolicyPreFold(crate::confusables::Target::Latin),
         "g\u{0A66}ogle",
         &ctx,
         &mut out
@@ -1548,7 +1559,7 @@ fn the_pre_fold_step_is_a_no_op_under_the_default() {
 fn the_pre_fold_contributes_nothing_to_the_guard_mask() {
     // Inert under the default and bypassed otherwise, so `search_key` / `sort_key`
     // must not start paying the guard's confusable-source scan on every call.
-    let mask = Actionable::for_steps(&[Step::PolicyPreFold("latin")]);
+    let mask = Actionable::for_steps(&[Step::PolicyPreFold(crate::confusables::Target::Latin)]);
     assert!(!mask.confusables && !mask.marks);
 }
 

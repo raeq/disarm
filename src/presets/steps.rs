@@ -7,6 +7,8 @@ use super::bidi::strip_bidi_into;
 use super::keys::transliterate_preserving_latin_into;
 use super::runner::apply_steps;
 use super::CONFUSABLE_FIXED_POINT_ITERS;
+use crate::confusables::Target;
+use crate::normalize::Form;
 use crate::{case_fold, confusables, emoji, invisibles, transliterate, whitespace, zalgo};
 
 // ---------------------------------------------------------------------------
@@ -91,7 +93,7 @@ pub(super) enum Step {
     /// existed until #951 and was constructed by nothing once the lists moved here. See
     /// the `digit_policy` field on `PresetCtx` for why the policy rides there and not
     /// on the step.
-    ConfusablesCtx(&'static str),
+    ConfusablesCtx(Target),
     /// The Python pre-pass of #885, as a step (#896): under any policy but the default,
     /// fold confusables on the raw text before the preset's own steps run; under
     /// `Numeric` do nothing at all. Rides at the head of every key builder's list.
@@ -102,18 +104,18 @@ pub(super) enum Step {
     /// text because that is where the pre-pass measured its reach: `catalog_key`
     /// transliterates before its own fold, and a policy applied after transliteration
     /// never sees the non-Latin digit it exists to read.
-    PolicyPreFold(&'static str),
+    PolicyPreFold(Target),
     /// The confusables→NFC fixed point (#416/#434), folding under the policy on
     /// [`PresetCtx`] (#896) rather than a const `Numeric` — which is what makes
     /// `preserve` hold (#949). The loop itself is
     /// [`confusables_nfc_fixed_point_into`].
-    ConfusablesNfcFixedPointCtx(&'static str),
+    ConfusablesNfcFixedPointCtx(Target),
     /// The confusables→NFC fixed point and the #615 cross-script mark strip, iterated
     /// *together* (#638). Neither is a fixed point in the presence of the other; see
     /// `canonicalize_strict` for why, and for the convergence argument. Takes its policy
     /// from [`PresetCtx`] like its neighbour; the loop is
     /// [`confusables_mark_fixed_point_into`].
-    ConfusablesMarkFixedPointCtx(&'static str),
+    ConfusablesMarkFixedPointCtx(Target),
     /// TR39's last two prototype classes — `I ≡ l` always, `1 ≡ l` and `0 ≡ O` under
     /// `Tr39` — applied on cased text (#650).
     ///
@@ -200,7 +202,7 @@ pub(super) use static_steps;
 /// dispatch to resolve the policy. It reaches the same place without the recursion.
 fn confusables_nfc_fixed_point_into(
     input: &str,
-    target: &'static str,
+    target: Target,
     digits: crate::confusables::DigitPolicy,
     out: &mut String,
 ) -> Result<bool, crate::ErrorRepr> {
@@ -224,12 +226,12 @@ fn confusables_nfc_fixed_point_into(
     let mut cur_is_nfc = false;
     let mut settled = false;
     for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
-        confusables::normalize_confusables_into(&cur, target, digits, &mut conf)?;
+        confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
         if conf == cur && cur_is_nfc {
             settled = true;
             break;
         }
-        crate::normalize::normalize_into(&conf, "NFC", &mut nxt)?;
+        crate::normalize::normalize_into(&conf, Form::Nfc, &mut nxt);
         if nxt == cur {
             settled = true;
             break;
@@ -239,7 +241,7 @@ fn confusables_nfc_fixed_point_into(
     }
     if !settled {
         // A fold cycle takes one mark a pass: `C` + U+0327 NFCs to `Ç`, which folds to `C`.
-        cur = confusables::converge_fold_then_normalize(cur, target, digits, "NFC")?;
+        cur = confusables::converge_fold_then_normalize(cur, target, digits, Form::Nfc)?;
     }
     if cur == input {
         Ok(false)
@@ -253,7 +255,7 @@ fn confusables_nfc_fixed_point_into(
 /// [`Step::ConfusablesMarkFixedPointCtx`]. Free for the same reason as its neighbour (#974).
 fn confusables_mark_fixed_point_into(
     input: &str,
-    target: &'static str,
+    target: Target,
     digits: crate::confusables::DigitPolicy,
     out: &mut String,
 ) -> Result<bool, crate::ErrorRepr> {
@@ -276,12 +278,12 @@ fn confusables_mark_fixed_point_into(
         let mut cur_is_nfc = false;
         let mut settled = false;
         for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
-            confusables::normalize_confusables_into(&cur, target, digits, &mut conf)?;
+            confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
             if conf == cur && cur_is_nfc {
                 settled = true;
                 break;
             }
-            crate::normalize::normalize_into(&conf, "NFC", &mut nxt)?;
+            crate::normalize::normalize_into(&conf, Form::Nfc, &mut nxt);
             if nxt == cur {
                 settled = true;
                 break;
@@ -290,7 +292,7 @@ fn confusables_mark_fixed_point_into(
             cur_is_nfc = true;
         }
         if !settled {
-            cur = confusables::converge_fold_then_normalize(cur, target, digits, "NFC")?;
+            cur = confusables::converge_fold_then_normalize(cur, target, digits, Form::Nfc)?;
         }
         zalgo::strip_cross_script_marks_into(&cur, &mut stripped);
         if stripped == cur {
@@ -347,18 +349,18 @@ pub(super) fn apply_into(
         // every step, because NFKC is not the only step that grows the text: see
         // `check_growth`.
         Step::Nfkc => {
-            crate::normalize::normalize_into(input, "NFKC", out)?;
+            crate::normalize::normalize_into(input, Form::Nfkc, out);
             Ok(true)
         }
         Step::Nfc => {
-            crate::normalize::normalize_into(input, "NFC", out)?;
+            crate::normalize::normalize_into(input, Form::Nfc, out);
             Ok(true)
         }
         Step::NfcIfNonAscii => {
             if input.is_ascii() {
                 Ok(false)
             } else {
-                crate::normalize::normalize_into(input, "NFC", out)?;
+                crate::normalize::normalize_into(input, Form::Nfc, out);
                 Ok(true)
             }
         }
@@ -456,7 +458,7 @@ pub(super) fn apply_into(
         }
         Step::ResolveDeletions => Ok(crate::deletions::resolve_deletions_into(input, false, out)),
         Step::ConfusablesCtx(target) => {
-            confusables::normalize_confusables_into(input, target, ctx.digit_policy, out)?;
+            confusables::normalize_confusables_into(input, target, ctx.digit_policy, out);
             Ok(true)
         }
         Step::PolicyPreFold(target) => {
@@ -467,11 +469,7 @@ pub(super) fn apply_into(
             // composes between passes — so a decomposed base + mark reaches the row keyed
             // on its composed form. The single-pass `_into` here left `a\u{304}` unfolded
             // where the pre-pass folded `ā` → `ã`, the one delta a 290k-probe sweep found.
-            match confusables::normalize_confusables_fixed_cow(
-                input,
-                target,
-                ctx.digit_policy.as_token(),
-            )? {
+            match confusables::normalize_confusables_fixed_cow(input, target, ctx.digit_policy)? {
                 Cow::Borrowed(_) => Ok(false),
                 Cow::Owned(folded) => {
                     *out = folded;

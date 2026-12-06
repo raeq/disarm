@@ -106,6 +106,10 @@ fn is_ipv6_literal(normalized: &str) -> bool {
 /// Reports factual findings; it claims nothing about absolute safety. A
 /// `suspicious == false` result is not a safety certificate (see
 /// [`is_suspicious_hostname`]).
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent findings, each reported on its own"
+)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HostnameAnalysis {
     /// Whether the hostname is flagged suspicious overall.
@@ -425,8 +429,12 @@ pub(crate) fn is_suspicious_hostname_opts(
             // "numeric" (#561): hostname analysis keeps disarm's digit reading. Selecting
             // the TR39 policy here would silently change what `is_suspicious_hostname`
             // flags, which is a security-behaviour change and belongs in its own issue.
-            let skeleton = confusables::normalize_confusables(&label, "latin", "numeric")
-                .unwrap_or_else(|_| label.clone());
+            let skeleton = confusables::normalize_confusables(
+                &label,
+                confusables::Target::Latin,
+                confusables::DigitPolicy::Numeric,
+            )
+            .unwrap_or_else(|_| label.clone());
             matches!(scripts::detect_scripts(&skeleton).as_slice(), ["Latin"])
         };
         per_label_wsc.push(label_wsc);
@@ -460,20 +468,11 @@ pub(crate) fn is_suspicious_hostname_opts(
             suspicious = true;
         }
 
-        // Check confusables in this label. Fail CLOSED (#67.1): if the check
-        // errors we cannot prove the label clean, so flag it as suspicious
-        // rather than silently degrading to "not confusable". The target
-        // ("latin") is a fixed, always-supported script, so the underlying
-        // Result is in practice always `Ok`; the `Err` arm is defensive.
-        match confusables::is_confusable(&label, "latin") {
-            Ok(true) => {
-                has_confusables = true;
-                suspicious = true;
-            }
-            Ok(false) => {}
-            Err(_) => {
-                suspicious = true;
-            }
+        // Check confusables in this label. The check cannot fail: the target is a
+        // `Target`, and every target has a table.
+        if confusables::is_confusable(&label, confusables::Target::Latin) {
+            has_confusables = true;
+            suspicious = true;
         }
     }
 
@@ -531,8 +530,12 @@ pub(crate) fn is_suspicious_hostname_opts(
     // Hostname analysis keeps the NUMERIC digit policy (#561): a spoofed label is judged
     // on what a reader sees, and a Devanagari zero reads as a zero. The TR39 skeleton
     // policy is for benchmark comparison, not for this verdict.
-    let canonical = confusables::normalize_confusables(&decoded_hostname, "latin", "numeric")
-        .unwrap_or(decoded_hostname);
+    let canonical = confusables::normalize_confusables(
+        &decoded_hostname,
+        confusables::Target::Latin,
+        confusables::DigitPolicy::Numeric,
+    )
+    .unwrap_or(decoded_hostname);
     // #562: contraction runs AFTER the cross-script fold, so a label carrying both a
     // Cyrillic homoglyph and an ASCII digraph (`аrnazon`) resolves both. Applied per
     // label so a digraph can never form across a dot — the `r` ending one label and the

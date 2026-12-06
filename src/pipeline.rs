@@ -115,45 +115,117 @@ bitflags! {
     }
 }
 
+/// One pipeline step: what [`STEP_ORDER`] lists, and what `apply_step_into` and
+/// `step_param` match on.
+///
+/// Matched exhaustively, so a step added here without an arm in either does not compile.
+/// [`PipelineSteps`] stays the set type: which steps a pipeline runs, and the subsets
+/// [`LATER_STRIPS`] and [`STRIPS_AFTER_DEMOJIZE`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    ResolveDeletions,
+    Normalize,
+    StripInvisibleMarks,
+    NormalizePost,
+    StripZalgo,
+    StripBidi,
+    StripPlane14,
+    Demojize,
+    StripAccents,
+    Transliterate,
+    Confusables,
+    FoldCase,
+    ConfusablesPost,
+    FoldCasePost,
+    StripControl,
+    StripZeroWidth,
+    StripPua,
+    CollapseWs,
+}
+
+impl Step {
+    /// The flag that turns this step on.
+    const fn flag(self) -> PipelineSteps {
+        match self {
+            Step::ResolveDeletions => PipelineSteps::RESOLVE_DELETIONS,
+            Step::Normalize => PipelineSteps::NORMALIZE,
+            Step::StripInvisibleMarks => PipelineSteps::STRIP_INVISIBLE_MARKS,
+            Step::NormalizePost => PipelineSteps::NORMALIZE_POST,
+            Step::StripZalgo => PipelineSteps::STRIP_ZALGO,
+            Step::StripBidi => PipelineSteps::STRIP_BIDI,
+            Step::StripPlane14 => PipelineSteps::STRIP_PLANE14,
+            Step::Demojize => PipelineSteps::DEMOJIZE,
+            Step::StripAccents => PipelineSteps::STRIP_ACCENTS,
+            Step::Transliterate => PipelineSteps::TRANSLITERATE,
+            Step::Confusables => PipelineSteps::CONFUSABLES,
+            Step::FoldCase => PipelineSteps::FOLD_CASE,
+            Step::ConfusablesPost => PipelineSteps::CONFUSABLES_POST,
+            Step::FoldCasePost => PipelineSteps::FOLD_CASE_POST,
+            Step::StripControl => PipelineSteps::STRIP_CONTROL,
+            Step::StripZeroWidth => PipelineSteps::STRIP_ZERO_WIDTH,
+            Step::StripPua => PipelineSteps::STRIP_PUA,
+            Step::CollapseWs => PipelineSteps::COLLAPSE_WS,
+        }
+    }
+
+    /// The name `steps()` reports. A second pass reports the name of the step it repeats.
+    const fn name(self) -> &'static str {
+        match self {
+            Step::ResolveDeletions => "resolve_deletions",
+            Step::Normalize | Step::NormalizePost => "normalize",
+            Step::StripInvisibleMarks => "strip_invisible_marks",
+            Step::StripZalgo => "strip_zalgo",
+            Step::StripBidi => "strip_bidi",
+            Step::StripPlane14 => "strip_plane14",
+            Step::Demojize => "demojize",
+            Step::StripAccents => "strip_accents",
+            Step::Transliterate => "transliterate",
+            Step::Confusables | Step::ConfusablesPost => "confusables",
+            Step::FoldCase | Step::FoldCasePost => "fold_case",
+            Step::StripControl => "strip_control",
+            Step::StripZeroWidth => "strip_zero_width",
+            Step::StripPua => "strip_pua",
+            Step::CollapseWs => "collapse_whitespace",
+        }
+    }
+}
+
 /// The single source of truth for pipeline step ordering (#174).
 ///
 /// BOTH `process()` (execution) and `steps()` (introspection/`__repr__`) iterate
 /// this one list, so the order a pipeline *reports* can never diverge from the
 /// order it *runs* — structurally preventing the #141-class bug where reported
 /// and executed positions drifted apart. To add a step: add its flag here in the
-/// correct position and handle it in `Pipeline::apply_step_into`. Do not encode order
-/// anywhere else.
+/// correct position and add a [`Step`] for it; the compiler then asks for its arms. Do not
+/// encode order anywhere else.
 ///
 /// Transliterate runs BEFORE confusables so non-Latin scripts are fully
 /// romanized before confusable normalization; running confusables first on
 /// Cyrillic/Greek text creates mixed-script gibberish because only some
 /// characters have Latin confusables.
-const STEP_ORDER: &[(PipelineSteps, &str)] = &[
+const STEP_ORDER: &[Step] = &[
     // FIRST, and before `normalize` rather than merely before `strip_control` (#937).
     // The renderer saw the code points as written, so every earlier step changes what the
     // preceding cell is: `ﬁ` + BS erases to nothing, and to `f` once NFKC has split it.
     // It must also precede `strip_control`, which deletes BS and DEL outright, and
     // `collapse_whitespace`, which folds the CR this step may need to read.
-    (PipelineSteps::RESOLVE_DELETIONS, "resolve_deletions"),
-    (PipelineSteps::NORMALIZE, "normalize"),
+    Step::ResolveDeletions,
+    Step::Normalize,
     // After `normalize`, because NFKC can replace a registered base and leave its selector
     // after a letter (`U+2122` becomes `TM`). Before `strip_zalgo`, so that a mark count does
     // not include what this removes.
-    (
-        PipelineSteps::STRIP_INVISIBLE_MARKS,
-        "strip_invisible_marks",
-    ),
-    (PipelineSteps::NORMALIZE_POST, "normalize"),
-    (PipelineSteps::STRIP_ZALGO, "strip_zalgo"),
-    (PipelineSteps::STRIP_BIDI, "strip_bidi"),
+    Step::StripInvisibleMarks,
+    Step::NormalizePost,
+    Step::StripZalgo,
+    Step::StripBidi,
     // Before `demojize`, deliberately: the TAG block is a concealment carrier, and a
     // carrier should be removed before any step is given the chance to gloss it into
     // words. It is also the order that keeps the six profiles which strip it today via
     // `demojize`/`transliterate` byte-identical (#914).
-    (PipelineSteps::STRIP_PLANE14, "strip_plane14"),
-    (PipelineSteps::DEMOJIZE, "demojize"),
-    (PipelineSteps::STRIP_ACCENTS, "strip_accents"),
-    (PipelineSteps::TRANSLITERATE, "transliterate"),
+    Step::StripPlane14,
+    Step::Demojize,
+    Step::StripAccents,
+    Step::Transliterate,
     // #834: `NORMALIZE` runs first, so the fold here sees an NFKC image rather than the
     // input as written, and 67 code points get a different answer than
     // `normalize_confusables` gives standalone (5 for the Cyrillic target). That is the
@@ -165,21 +237,38 @@ const STEP_ORDER: &[(PipelineSteps, &str)] = &[
     // both orders shipped as public API. `docs/limitations.md` lists the shadowed rows
     // rather than subtracting them, for the same reason it refuses to filter the coverage
     // report.
-    (PipelineSteps::CONFUSABLES, "confusables"),
-    (PipelineSteps::FOLD_CASE, "fold_case"),
+    Step::Confusables,
+    Step::FoldCase,
     // The fold again, after the case fold: see the `CONFUSABLES_POST` flag for why.
-    (PipelineSteps::CONFUSABLES_POST, "confusables"),
+    Step::ConfusablesPost,
     // #751: the pass above can EMIT an uppercase letter — ten Cherokee small letters fold
     // to one — and there was no case fold after it, so the profile returned `B` on the
     // first pass and `b` on the second. This is the closing half of #852's opening one.
-    (PipelineSteps::FOLD_CASE_POST, "fold_case"),
-    (PipelineSteps::STRIP_CONTROL, "strip_control"),
-    (PipelineSteps::STRIP_ZERO_WIDTH, "strip_zero_width"),
+    Step::FoldCasePost,
+    Step::StripControl,
+    Step::StripZeroWidth,
     // Beside the zero-width strip and after it: both remove what is not text, and the
     // PUA strip must not run before the confusable fold, which has PUA source rows.
-    (PipelineSteps::STRIP_PUA, "strip_pua"),
-    (PipelineSteps::COLLAPSE_WS, "collapse_whitespace"),
+    Step::StripPua,
+    Step::CollapseWs,
 ];
+
+// `STEP_ORDER` lists every flag exactly once, checked when the crate compiles. A flag it
+// left out would be neither run nor reported, and one it listed twice would run twice.
+const _: () = {
+    let mut seen = 0;
+    let mut i = 0;
+    while i < STEP_ORDER.len() {
+        let bit = STEP_ORDER[i].flag().bits();
+        assert!(seen & bit == 0, "STEP_ORDER lists a step twice");
+        seen |= bit;
+        i += 1;
+    }
+    assert!(
+        seen == PipelineSteps::all().bits(),
+        "STEP_ORDER leaves out a step"
+    );
+};
 
 /// The strips that run after [`PipelineSteps::STRIP_INVISIBLE_MARKS`] and remove a character
 /// wherever it stands (#1279).
@@ -226,15 +315,85 @@ fn removed_later(later: PipelineSteps, ch: char) -> bool {
         || (later.contains(PipelineSteps::STRIP_PUA) && crate::invisibles::is_pua(ch))
 }
 
+/// The script both confusable passes fold toward. No constructor takes a target: every
+/// profile and every `TextPipeline` folds toward Latin.
+const TARGET: confusables::Target = confusables::Target::Latin;
+
+/// The form a caller's `normalize` token names, or
+/// [`ErrorRepr::InvalidPipelineNormForm`]: the error that names the pipeline's parameter
+/// rather than `normalize()`'s. Only the Python constructor takes a form as a token.
+#[cfg(any(feature = "extension-module", test))]
+pub(crate) fn parse_normalize_form(token: &str) -> Result<normalize::Form, ErrorRepr> {
+    normalize::Form::from_token(token).ok_or_else(|| ErrorRepr::InvalidPipelineNormForm {
+        got: token.to_owned(),
+    })
+}
+
+/// What [`Pipeline::new`] builds from: which steps run, and their parameters.
+///
+/// No `Default`, so every construction site writes the whole struct and a field it leaves
+/// out does not compile. Adding a step therefore makes every site decide whether it runs,
+/// which is why `strip_pua` became a parameter rather than a post-hoc flag (#911).
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one switch per optional step, and each is independent of the others"
+)]
+#[derive(Clone, Copy)]
+pub(crate) struct PipelineConfig<'a> {
+    /// The form for the `normalize` step, or `None` to skip it.
+    pub(crate) normalize: Option<normalize::Form>,
+    pub(crate) transliterate: bool,
+    pub(crate) lang: Option<&'a str>,
+    pub(crate) strict_iso9: bool,
+    pub(crate) gost7034: bool,
+    pub(crate) confusables: bool,
+    pub(crate) strip_accents: bool,
+    pub(crate) fold_case: bool,
+    pub(crate) collapse_whitespace: bool,
+    /// `None` follows `collapse_whitespace`; `Some` sets the step on its own.
+    pub(crate) strip_control: Option<bool>,
+    /// `None` follows `collapse_whitespace`; `Some` sets the step on its own.
+    pub(crate) strip_zero_width: Option<bool>,
+    pub(crate) demojize: bool,
+    /// What the `demojize` step writes in place of each emoji, or `None` to name it (#972).
+    ///
+    /// Separate from the `demojize` flag rather than folded into an enum: the two answer
+    /// different questions, whether the step runs and what it does when it does. A
+    /// replacement turns the step on by itself.
+    pub(crate) demojize_replacement: Option<&'a str>,
+    pub(crate) strip_bidi: bool,
+    /// `Some(n)` strips zalgo with cap `n`, `None` skips the step. The binding layer
+    /// rejects a negative signed value before it gets here.
+    pub(crate) strip_zalgo: Option<usize>,
+    /// Strip the Private Use Area (#814). A parameter rather than a flag set on the built
+    /// pipeline (#911), so every construction site decides.
+    pub(crate) strip_pua: bool,
+    /// Strip the Plane 14 TAG block (#914). Before that, reachable only as a side effect of
+    /// `demojize` or `transliterate`.
+    pub(crate) strip_plane14: bool,
+    /// Remove variation selectors and `U+034F` (#1137). No profile sets it: those that want
+    /// these marks gone take them with `strip_zalgo(0)` or `strip_accents`.
+    pub(crate) strip_invisible_marks: bool,
+    /// Resolve the deletion class rather than only report it (#937).
+    pub(crate) resolve_deletions: bool,
+    /// Widen `resolve_deletions` to a lone overwriting `CR`. Does nothing on its own.
+    pub(crate) resolve_cr: bool,
+}
+
 /// Composable, pre-compiled text cleaning pipeline (pure core).
 ///
 /// Built via [`Pipeline::new`]; the PyO3 `_TextPipeline` shim (`src/py/pipeline.rs`)
 /// owns one of these and forwards `process` / `steps` / `__repr__`. The Layer-2
 /// `api::Pipeline` handle (#404) wraps one and forwards `process`.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "step parameters (`resolve_cr`, the two Cyrillic schemes) and the profile \
+              switch, not a state machine"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct Pipeline {
     steps: PipelineSteps,
-    normalize_form: Option<String>,
+    normalize_form: Option<normalize::Form>,
     zalgo_max_marks: Option<usize>,
     /// Whether `RESOLVE_DELETIONS` also resolves a lone overwriting `CR` (#937).
     ///
@@ -324,63 +483,40 @@ pub(crate) struct Pipeline {
 }
 
 impl Pipeline {
-    /// Build a pipeline from the (already-typed) configuration flags.
+    /// Build a pipeline from its configuration.
     ///
-    /// `zalgo_max_marks` is `Some(n)` to enable strip-zalgo with cap `n`, `None`
-    /// to skip it — the binding layer is responsible for rejecting a negative
-    /// signed value before calling here. Fails ([`ErrorRepr`]) on an unknown
-    /// `normalize` form or a `strict_iso9`/`gost7034` conflict.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        normalize: Option<&str>,
-        transliterate: bool,
-        lang: Option<&str>,
-        strict_iso9: bool,
-        gost7034: bool,
-        confusables: bool,
-        strip_accents: bool,
-        fold_case: bool,
-        collapse_whitespace: bool,
-        strip_control: Option<bool>,
-        strip_zero_width: Option<bool>,
-        demojize: bool,
-        // #972: what the `demojize` step writes in place of each emoji, or `None` to
-        // name it. Separate from the `demojize` flag rather than folded into an enum
-        // because every construction site already passes the flag, and the two answer
-        // different questions: whether the step runs, and what it does when it does.
-        demojize_replacement: Option<String>,
-        strip_bidi: bool,
-        zalgo_max_marks: Option<usize>,
-        // Taken here rather than set on the built `Pipeline` afterwards (#911). It was a
-        // post-hoc `pipeline.steps |= STRIP_PUA` in `ProfileSpec::build`, reachable only
-        // from that one call site, so the PyO3 constructor could not express it and no
-        // composed pipeline stripped the PUA. A parameter makes every construction site
-        // decide.
-        strip_pua: bool,
-        // #914, the same shape and for the same reason: reachable only as a side effect
-        // of `demojize` or `transliterate` before this.
-        strip_plane14: bool,
-        // #1137: the same shape again. No profile sets it: those that want these marks gone
-        // take them with `strip_zalgo(0)` or `strip_accents`.
-        strip_invisible_marks: bool,
-        // #937: resolve the deletion class rather than only reporting it. `resolve_cr`
-        // widens the same step; it does nothing on its own.
-        resolve_deletions: bool,
-        resolve_cr: bool,
-    ) -> Result<Self, ErrorRepr> {
+    /// Fails ([`ErrorRepr::MutuallyExclusivePipeline`]) when both `strict_iso9` and
+    /// `gost7034` are set.
+    pub(crate) fn new(config: PipelineConfig<'_>) -> Result<Self, ErrorRepr> {
+        let PipelineConfig {
+            normalize,
+            transliterate,
+            lang,
+            strict_iso9,
+            gost7034,
+            confusables,
+            strip_accents,
+            fold_case,
+            collapse_whitespace,
+            strip_control,
+            strip_zero_width,
+            demojize,
+            demojize_replacement,
+            strip_bidi,
+            strip_zalgo,
+            strip_pua,
+            strip_plane14,
+            strip_invisible_marks,
+            resolve_deletions,
+            resolve_cr,
+        } = config;
         let mut steps = PipelineSteps::empty();
 
         if resolve_deletions {
             steps |= PipelineSteps::RESOLVE_DELETIONS;
         }
 
-        if let Some(form) = normalize {
-            // Validate the form
-            if !matches!(form, "NFC" | "NFD" | "NFKC" | "NFKD") {
-                return Err(ErrorRepr::InvalidPipelineNormForm {
-                    got: form.to_owned(),
-                });
-            }
+        if normalize.is_some() {
             steps |= PipelineSteps::NORMALIZE;
         }
         if transliterate {
@@ -432,7 +568,7 @@ impl Pipeline {
             steps |= PipelineSteps::STRIP_BIDI;
         }
 
-        if zalgo_max_marks.is_some() {
+        if strip_zalgo.is_some() {
             steps |= PipelineSteps::STRIP_ZALGO;
         }
 
@@ -460,7 +596,7 @@ impl Pipeline {
             // produces — #614's failure mode, on the surface the docs point callers at
             // when no profile fits.
             emoji_name_policy: emoji::NamePolicy::PIPELINE_BASELINE,
-            demojize_replacement,
+            demojize_replacement: demojize_replacement.map(str::to_owned),
             fixed_point: false,
             steps,
             // Only meaningful alongside the step it parameterises; recording it without
@@ -468,8 +604,8 @@ impl Pipeline {
             resolve_cr: resolve_deletions && resolve_cr,
             digit_policy: confusables::DigitPolicy::Numeric,
             purpose: "",
-            normalize_form: normalize.map(std::borrow::ToOwned::to_owned),
-            zalgo_max_marks,
+            normalize_form: normalize,
+            zalgo_max_marks: strip_zalgo,
             lang: lang.map(std::borrow::ToOwned::to_owned),
             strict_iso9,
             gost7034,
@@ -520,8 +656,8 @@ impl Pipeline {
     pub(crate) fn steps(&self) -> Vec<(String, Option<String>)> {
         STEP_ORDER
             .iter()
-            .filter(|(flag, _)| self.steps.contains(*flag))
-            .map(|(flag, name)| ((*name).to_owned(), self.step_param(*flag)))
+            .filter(|step| self.steps.contains(step.flag()))
+            .map(|&step| (step.name().to_owned(), self.step_param(step)))
             .collect()
     }
 
@@ -591,8 +727,8 @@ impl Pipeline {
         // intermediate size, later steps reuse them with no further allocation.
         let mut cur = text.to_owned();
         let mut scratch = String::new();
-        for (flag, _name) in STEP_ORDER {
-            if self.steps.contains(*flag) && self.apply_step_into(*flag, &cur, &mut scratch)? {
+        for &step in STEP_ORDER {
+            if self.steps.contains(step.flag()) && self.apply_step_into(step, &cur, &mut scratch)? {
                 std::mem::swap(&mut cur, &mut scratch);
             }
         }
@@ -604,229 +740,244 @@ impl Pipeline {
     /// caller swaps it in) or `false` for a no-op (input unchanged, `out` left
     /// untouched as a spare buffer).
     ///
-    /// Called only with single-flag values from [`STEP_ORDER`]: `process()` owns
-    /// the *ordering* (by iterating that one list), this owns the *per-step
-    /// transform*. Every flag in `STEP_ORDER` must be handled here — an
-    /// unhandled flag would silently no-op, which
-    /// `every_step_in_order_is_actually_applied` guards against.
+    /// `process()` owns the *ordering* (by iterating [`STEP_ORDER`]), this owns the
+    /// *per-step transform*. The `match` is exhaustive, so a step without an arm does not
+    /// compile.
     fn apply_step_into(
         &self,
-        step: PipelineSteps,
+        step: Step,
         input: &str,
         out: &mut String,
     ) -> Result<bool, ErrorRepr> {
-        if step == PipelineSteps::NORMALIZE || step == PipelineSteps::NORMALIZE_POST {
-            match self.normalize_form {
-                Some(ref form) => {
-                    normalize::normalize_into(input, form, out)?;
+        match step {
+            Step::Normalize | Step::NormalizePost => match self.normalize_form {
+                Some(form) => {
+                    normalize::normalize_into(input, form, out);
                     Ok(true)
                 }
                 None => Ok(false),
+            },
+            Step::StripInvisibleMarks => {
+                // A selector's base is read past what a later strip of this pipeline removes
+                // (#1279). With none of them on, nothing is skipped.
+                let later = self.steps & LATER_STRIPS;
+                crate::invisibles::strip_invisible_marks_into(
+                    input,
+                    |ch| removed_later(later, ch),
+                    out,
+                );
+                Ok(true)
             }
-        } else if step == PipelineSteps::STRIP_INVISIBLE_MARKS {
-            // A selector's base is read past what a later strip of this pipeline removes
-            // (#1279). With none of them on, nothing is skipped.
-            let later = self.steps & LATER_STRIPS;
-            crate::invisibles::strip_invisible_marks_into(
-                input,
-                |ch| removed_later(later, ch),
-                out,
-            );
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_ZALGO {
-            zalgo::strip_zalgo_into(input, self.zalgo_max_marks.unwrap_or(0), out);
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_BIDI {
-            crate::presets::strip_bidi_into(input, out);
-            Ok(true)
-        } else if step == PipelineSteps::DEMOJIZE {
-            // Every pipeline, hand-composed or a named profile, skips the 326 CLDR rows
-            // carrying neither `Emoji` nor `Extended_Pictographic`; naming those is what
-            // turned `film\u{2019}s` into `film right apostrophe s` (#757). Since #918
-            // there is one policy, `PIPELINE_BASELINE`, set in `Pipeline::new`; the field
-            // doc on `emoji_name_policy` has the history. Standalone `demojize()` still
-            // names every row.
-            // #972: replacing and naming are separate functions rather than a flag
-            // inside one, because they read different tables and the replacement path
-            // must be reachable without the CLDR name trie.
-            //
-            // This branch does not deliver that on its own: `Pipeline` resolves its
-            // steps at runtime, so a build that links this step links both arms — the
-            // same property #695 needed `static_steps!` to escape for the presets. What
-            // the separation buys is that `demojize_rust_replace` is callable without
-            // the names at all, which `wasm_size_probe`'s `demojize_replace` surface
-            // asserts.
-            //
-            // A keycap is read past what a later strip of this pipeline removes (#1286): the
-            // characters inside it go here instead, which changes nothing else, since those
-            // strips remove them wherever they stand.
-            let later = self.steps & STRIPS_AFTER_DEMOJIZE;
-            let mut closed = String::new();
-            let input = if !later.is_empty()
-                && emoji::close_keycaps_into(input, |ch| removed_later(later, ch), &mut closed)
-            {
-                closed.as_str()
-            } else {
-                input
-            };
-            match self.demojize_replacement.as_deref() {
-                Some(replacement) => emoji::demojize_rust_replace_into(input, replacement, out),
-                None => emoji::demojize_rust_into(input, false, self.emoji_name_policy, out),
+            Step::StripZalgo => {
+                zalgo::strip_zalgo_into(input, self.zalgo_max_marks.unwrap_or(0), out);
+                Ok(true)
             }
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_ACCENTS {
-            transliterate::strip_accents_into(input, out);
-            Ok(true)
-        } else if step == PipelineSteps::TRANSLITERATE {
-            // #236 item 5: only reallocate when transliterate actually changed
-            // the text. On a borrowed (ASCII / no-op) result, signal no-op so the
-            // pipeline keeps `cur` unchanged. On an owned result, move its buffer
-            // into `out` (no copy) for the caller to swap in.
-            match transliterate::transliterate_impl(
-                input,
-                self.lang.as_deref(),
-                ErrorMode::Ignore,
-                "",
-                self.strict_iso9,
-                self.gost7034,
-                false,
-            ) {
-                Cow::Borrowed(_) => Ok(false),
-                Cow::Owned(s) => {
-                    *out = s;
+            Step::StripBidi => {
+                crate::presets::strip_bidi_into(input, out);
+                Ok(true)
+            }
+            Step::Demojize => {
+                // Every pipeline, hand-composed or a named profile, skips the 326 CLDR rows
+                // carrying neither `Emoji` nor `Extended_Pictographic`; naming those is what
+                // turned `film\u{2019}s` into `film right apostrophe s` (#757). Since #918
+                // there is one policy, `PIPELINE_BASELINE`, set in `Pipeline::new`; the field
+                // doc on `emoji_name_policy` has the history. Standalone `demojize()` still
+                // names every row.
+                // #972: replacing and naming are separate functions rather than a flag
+                // inside one, because they read different tables and the replacement path
+                // must be reachable without the CLDR name trie.
+                //
+                // This branch does not deliver that on its own: `Pipeline` resolves its
+                // steps at runtime, so a build that links this step links both arms — the
+                // same property #695 needed `static_steps!` to escape for the presets. What
+                // the separation buys is that `demojize_rust_replace` is callable without
+                // the names at all, which `wasm_size_probe`'s `demojize_replace` surface
+                // asserts.
+                //
+                // A keycap is read past what a later strip of this pipeline removes (#1286): the
+                // characters inside it go here instead, which changes nothing else, since those
+                // strips remove them wherever they stand.
+                let later = self.steps & STRIPS_AFTER_DEMOJIZE;
+                let mut closed = String::new();
+                let input = if !later.is_empty()
+                    && emoji::close_keycaps_into(input, |ch| removed_later(later, ch), &mut closed)
+                {
+                    closed.as_str()
+                } else {
+                    input
+                };
+                match self.demojize_replacement.as_deref() {
+                    Some(replacement) => emoji::demojize_rust_replace_into(input, replacement, out),
+                    None => emoji::demojize_rust_into(input, false, self.emoji_name_policy, out),
+                }
+                Ok(true)
+            }
+            Step::StripAccents => {
+                transliterate::strip_accents_into(input, out);
+                Ok(true)
+            }
+            Step::Transliterate => {
+                // #236 item 5: only reallocate when transliterate actually changed
+                // the text. On a borrowed (ASCII / no-op) result, signal no-op so the
+                // pipeline keeps `cur` unchanged. On an owned result, move its buffer
+                // into `out` (no copy) for the caller to swap in.
+                match transliterate::transliterate_impl(
+                    input,
+                    self.lang.as_deref(),
+                    ErrorMode::Ignore,
+                    "",
+                    self.strict_iso9,
+                    self.gost7034,
+                    false,
+                ) {
+                    Cow::Borrowed(_) => Ok(false),
+                    Cow::Owned(s) => {
+                        *out = s;
+                        Ok(true)
+                    }
+                }
+            }
+            Step::Confusables | Step::ConfusablesPost => {
+                // Under `self.digit_policy`, which a caller sets on a `TextPipeline` and through
+                // `get_pipeline`; `Numeric` unless one does.
+                //
+                // Iterated to a fixed point against the pipeline's OWN form when it normalizes
+                // (#886) — `NFKC` for every profile that configures one, not the `NFC` the
+                // preset loop uses, which is why this is a sibling of
+                // `Step::ConfusablesNfcFixedPoint` rather than a call to it. `canonicalize`
+                // has done the equivalent since #416/#434; the profiles never did. TR39 skeletoning is not normalization-stable: it drops
+                // the diacritic on a *composed* accented letter (`\u{e7}` -> `c`) but never on
+                // the decomposed form, and it can *emit* a decomposed skeleton. A single pass
+                // therefore leaves output whose next pass differs — `normalize_web_input`
+                // was not a fixed point on 6,410 (base, mark) pairs.
+                //
+                // Only when a form is configured: with nothing to normalize toward there is
+                // no composed form to converge on, and a bare `confusables` pipeline stays
+                // the single pass a caller asked for.
+                let Some(form) = self.normalize_form else {
+                    confusables::normalize_confusables_into(input, TARGET, self.digit_policy, out);
+                    return Ok(true);
+                };
+                // Same shape as `presets::Step::ConfusablesNfcFixedPoint`, including the
+                // reused buffers: a fresh `String` per iteration showed up in the preset
+                // allocation gate and this runs on the same hot paths.
+                let mut cur = input.to_owned();
+                let mut conf = String::new();
+                let mut nxt = String::new();
+                let mut cur_is_normal = false;
+                let mut settled = false;
+                for _ in 0..confusables::pass_budget(crate::presets::CONFUSABLE_FIXED_POINT_ITERS) {
+                    confusables::normalize_confusables_into(
+                        &cur,
+                        TARGET,
+                        self.digit_policy,
+                        &mut conf,
+                    );
+                    if conf == cur && cur_is_normal {
+                        settled = true;
+                        break;
+                    }
+                    normalize::normalize_into(&conf, form, &mut nxt);
+                    if nxt == cur {
+                        settled = true;
+                        break;
+                    }
+                    std::mem::swap(&mut cur, &mut nxt);
+                    cur_is_normal = true;
+                }
+                if !settled {
+                    // A fold cycle takes one mark a pass (`C` + U+0327, `Ç`, `C`, ...).
+                    cur = confusables::converge_fold_then_normalize(
+                        cur,
+                        TARGET,
+                        self.digit_policy,
+                        form,
+                    )?;
+                }
+                if cur == input {
+                    Ok(false)
+                } else {
+                    *out = cur;
                     Ok(true)
                 }
             }
-        } else if step == PipelineSteps::CONFUSABLES || step == PipelineSteps::CONFUSABLES_POST {
-            // Under `self.digit_policy`, which a caller sets on a `TextPipeline` and through
-            // `get_pipeline`; `Numeric` unless one does.
-            //
-            // Iterated to a fixed point against the pipeline's OWN form when it normalizes
-            // (#886) — `NFKC` for every profile that configures one, not the `NFC` the
-            // preset loop uses, which is why this is a sibling of
-            // `Step::ConfusablesNfcFixedPoint` rather than a call to it. `canonicalize`
-            // has done the equivalent since #416/#434; the profiles never did. TR39 skeletoning is not normalization-stable: it drops
-            // the diacritic on a *composed* accented letter (`\u{e7}` -> `c`) but never on
-            // the decomposed form, and it can *emit* a decomposed skeleton. A single pass
-            // therefore leaves output whose next pass differs — `normalize_web_input`
-            // was not a fixed point on 6,410 (base, mark) pairs.
-            //
-            // Only when a form is configured: with nothing to normalize toward there is
-            // no composed form to converge on, and a bare `confusables` pipeline stays
-            // the single pass a caller asked for.
-            let Some(ref form) = self.normalize_form else {
-                confusables::normalize_confusables_into(input, "latin", self.digit_policy, out)?;
-                return Ok(true);
-            };
-            // Same shape as `presets::Step::ConfusablesNfcFixedPoint`, including the
-            // reused buffers: a fresh `String` per iteration showed up in the preset
-            // allocation gate and this runs on the same hot paths.
-            let mut cur = input.to_owned();
-            let mut conf = String::new();
-            let mut nxt = String::new();
-            let mut cur_is_normal = false;
-            let mut settled = false;
-            for _ in 0..confusables::pass_budget(crate::presets::CONFUSABLE_FIXED_POINT_ITERS) {
-                confusables::normalize_confusables_into(
-                    &cur,
-                    "latin",
-                    self.digit_policy,
-                    &mut conf,
-                )?;
-                if conf == cur && cur_is_normal {
-                    settled = true;
-                    break;
-                }
-                normalize::normalize_into(&conf, form, &mut nxt)?;
-                if nxt == cur {
-                    settled = true;
-                    break;
-                }
-                std::mem::swap(&mut cur, &mut nxt);
-                cur_is_normal = true;
-            }
-            if !settled {
-                // A fold cycle takes one mark a pass (`C` + U+0327, `Ç`, `C`, ...).
-                cur = confusables::converge_fold_then_normalize(
-                    cur,
-                    "latin",
-                    self.digit_policy,
-                    form,
-                )?;
-            }
-            if cur == input {
-                Ok(false)
-            } else {
-                *out = cur;
+            Step::FoldCase | Step::FoldCasePost => {
+                case_fold::fold_case_into(input, out);
                 Ok(true)
             }
-        } else if step == PipelineSteps::FOLD_CASE || step == PipelineSteps::FOLD_CASE_POST {
-            case_fold::fold_case_into(input, out);
-            Ok(true)
-        } else if step == PipelineSteps::RESOLVE_DELETIONS {
-            Ok(crate::deletions::resolve_deletions_into(
+            Step::ResolveDeletions => Ok(crate::deletions::resolve_deletions_into(
                 input,
                 self.resolve_cr,
                 out,
-            ))
-        } else if step == PipelineSteps::STRIP_CONTROL {
-            whitespace::strip_control_chars_into(input, out);
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_ZERO_WIDTH {
-            whitespace::strip_zero_width_chars_into(input, out);
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_PLANE14 {
-            // Nothing to do unless a TAG character is actually present, which is the
-            // common case for the six profiles that enable this step. Returning `false`
-            // keeps the caller on the same buffer instead of swapping for an identical
-            // copy (#924 review).
-            if !input.chars().any(crate::invisibles::is_tag) {
-                return Ok(false);
+            )),
+            Step::StripControl => {
+                whitespace::strip_control_chars_into(input, out);
+                Ok(true)
             }
-            // Move the result in rather than `push_str` it: `strip_tags` already built
-            // the String, and copying it into `out` would allocate a second time.
-            *out = crate::invisibles::strip_tags(input);
-            Ok(true)
-        } else if step == PipelineSteps::STRIP_PUA {
-            out.clear();
-            // `filter`'s `size_hint` lower bound is 0, so `extend` cannot pre-size the
-            // buffer — the same reason `strip_zero_width_chars_into` reserves (review M-P5).
-            out.reserve(input.len());
-            out.extend(input.chars().filter(|&c| !crate::invisibles::is_pua(c)));
-            Ok(true)
-        } else if step == PipelineSteps::COLLAPSE_WS {
-            // Fold whitespace only (#433) — STRIP_CONTROL / STRIP_ZERO_WIDTH are
-            // their own steps, so any control or zero-width character a caller did
-            // not enable those steps for is preserved here; this folds solely the
-            // whitespace runs.
-            whitespace::collapse_whitespace_into(input, out);
-            Ok(true)
-        } else {
-            Ok(false)
+            Step::StripZeroWidth => {
+                whitespace::strip_zero_width_chars_into(input, out);
+                Ok(true)
+            }
+            Step::StripPlane14 => {
+                // Nothing to do unless a TAG character is actually present, which is the
+                // common case for the six profiles that enable this step. Returning `false`
+                // keeps the caller on the same buffer instead of swapping for an identical
+                // copy (#924 review).
+                if !input.chars().any(crate::invisibles::is_tag) {
+                    return Ok(false);
+                }
+                // Move the result in rather than `push_str` it: `strip_tags` already built
+                // the String, and copying it into `out` would allocate a second time.
+                *out = crate::invisibles::strip_tags(input);
+                Ok(true)
+            }
+            Step::StripPua => {
+                out.clear();
+                // `filter`'s `size_hint` lower bound is 0, so `extend` cannot pre-size the
+                // buffer — the same reason `strip_zero_width_chars_into` reserves (review M-P5).
+                out.reserve(input.len());
+                out.extend(input.chars().filter(|&c| !crate::invisibles::is_pua(c)));
+                Ok(true)
+            }
+            Step::CollapseWs => {
+                // Fold whitespace only (#433) — STRIP_CONTROL / STRIP_ZERO_WIDTH are
+                // their own steps, so any control or zero-width character a caller did
+                // not enable those steps for is preserved here; this folds solely the
+                // whitespace runs.
+                whitespace::collapse_whitespace_into(input, out);
+                Ok(true)
+            }
         }
     }
 
     /// The parameter shown for `step` in `steps()` / `__repr__`, or `None`.
-    fn step_param(&self, step: PipelineSteps) -> Option<String> {
-        if step == PipelineSteps::NORMALIZE || step == PipelineSteps::NORMALIZE_POST {
-            self.normalize_form.clone()
-        } else if step == PipelineSteps::STRIP_ZALGO {
-            self.zalgo_max_marks.map(|m| m.to_string())
-        } else if step == PipelineSteps::RESOLVE_DELETIONS {
+    fn step_param(&self, step: Step) -> Option<String> {
+        match step {
+            Step::Normalize | Step::NormalizePost => {
+                self.normalize_form.map(|form| form.as_token().to_owned())
+            }
+            Step::StripZalgo => self.zalgo_max_marks.map(|m| m.to_string()),
             // Reported only when on, so the default reads as a bare step name and the
             // non-default is visible without the caller knowing to look for it (#937).
-            self.resolve_cr.then(|| "cr".to_owned())
-        } else if step == PipelineSteps::CONFUSABLES || step == PipelineSteps::CONFUSABLES_POST {
+            Step::ResolveDeletions => self.resolve_cr.then(|| "cr".to_owned()),
             // The target script always; the digit policy only when it is not the default,
             // for the reason `resolve_cr` is reported that way (#646).
-            Some(match self.digit_policy {
-                confusables::DigitPolicy::Numeric => "latin".to_owned(),
-                other => format!("latin,{}", other.as_token()),
-            })
-        } else if step == PipelineSteps::TRANSLITERATE {
-            self.lang.clone()
-        } else {
-            None
+            Step::Confusables | Step::ConfusablesPost => Some(match self.digit_policy {
+                confusables::DigitPolicy::Numeric => TARGET.as_token().to_owned(),
+                other => format!("{},{}", TARGET.as_token(), other.as_token()),
+            }),
+            Step::Transliterate => self.lang.clone(),
+            Step::StripInvisibleMarks
+            | Step::StripBidi
+            | Step::StripPlane14
+            | Step::Demojize
+            | Step::StripAccents
+            | Step::FoldCase
+            | Step::FoldCasePost
+            | Step::StripControl
+            | Step::StripZeroWidth
+            | Step::StripPua
+            | Step::CollapseWs => None,
         }
     }
 }
@@ -838,9 +989,7 @@ impl Pipeline {
 // duplicating pipeline knowledge that only the Rust core executes; defining it
 // here means every binding shares one definition (#179).
 
-/// A named profile's [`Pipeline`] configuration. Field names and defaults
-/// mirror [`Pipeline::new`].
-#[derive(Default)]
+/// A named profile: what it is for, and the [`Pipeline`] it builds.
 struct ProfileSpec {
     /// What the profile is *for*, in one sentence (#860).
     ///
@@ -855,90 +1004,47 @@ struct ProfileSpec {
     /// Held to `docs/policy-templates.md` by `tests/test_profile_purpose.py`: every
     /// sentence here appears on that page verbatim, so the two cannot drift.
     purpose: &'static str,
-    /// Resolve `BS`/`DEL` before anything else runs (#937), as a terminal draws them.
+    /// The pipeline, written out in full for every profile. Of its switches:
+    ///
+    /// `resolve_deletions` resolves `BS`/`DEL` before anything else runs (#937), as a
+    /// terminal draws them.
     ///
     /// `true` for a profile whose reader is a terminal, where a run rendering as `paypal`
     /// and reducing to `pXaXyXpXaXlX` defeats every comparison built on the output.
     /// `false` for `llm_guardrail` and `rag_ingest`, whose output a person reviews where a
     /// `BS` draws nothing (#1252), and for `code_context`, where a literal `\b` in source is
     /// data — the same carve-out `strip_pua` and `strip_plane14` make for it.
-    resolve_deletions: bool,
-    /// Also resolve a lone overwriting `CR` (#937). `false` everywhere.
     ///
-    /// A `CR` that is not part of a `CRLF` is a rendering overwrite in a terminal and a
-    /// classic Mac OS line ending in a file from before 2001, and the two are
-    /// byte-identical. No profile makes that call for the caller.
-    resolve_cr: bool,
-    normalize: Option<&'static str>,
-    transliterate: bool,
-    strict_iso9: bool,
-    confusables: bool,
-    strip_accents: bool,
-    fold_case: bool,
-    collapse_whitespace: bool,
-    strip_control: Option<bool>,
-    strip_zero_width: Option<bool>,
-    demojize: bool,
-    /// What this profile's `demojize` step writes in place of each emoji (#972).
+    /// `resolve_cr` also resolves a lone overwriting `CR` (#937), and is `false`
+    /// everywhere. A `CR` that is not part of a `CRLF` is a rendering overwrite in a
+    /// terminal and a classic Mac OS line ending in a file from before 2001, and the two
+    /// are byte-identical. No profile makes that call for the caller.
     ///
-    /// `None` on every shipped profile, and deliberately: #910 measured both defaults
-    /// and neither survives contact with the other's text. Naming writes attacker-chosen
-    /// English into screened input — 1,272 distinct words over `Emoji_Presentation`.
-    /// Removing fuses the words an emoji separates: `stop<emoji>now` became `stopnow`
-    /// 144 of 144 times. The field exists so a caller whose text is the intra-word case
-    /// can say so; changing a shipped default is a separate decision that has to answer
-    /// that measurement.
-    demojize_replacement: Option<&'static str>,
-    strip_bidi: bool,
-    strip_zalgo: Option<usize>,
-    /// Strip the Private Use Area (#814).
+    /// `demojize_replacement` is `None` on every profile, and deliberately: #910 measured
+    /// both defaults and neither survives contact with the other's text. Naming writes
+    /// attacker-chosen English into screened input — 1,272 distinct words over
+    /// `Emoji_Presentation`. Removing fuses the words an emoji separates: `stop<emoji>now`
+    /// became `stopnow` 144 of 144 times. Changing a shipped default is a separate decision
+    /// that has to answer that measurement.
     ///
-    /// `true` for every profile whose job is comparison, storage or screening — which is
-    /// #413's rule for the presets, applied to the profiles for the first time. `false`
-    /// only for `code_context`, the one profile that exists to preserve its input: PUA
-    /// rendering as an icon-font glyph is exactly the case #413 carved `strip_format`
-    /// out for.
-    strip_pua: bool,
-    /// Strip the Plane 14 TAG block (#914).
+    /// `strip_pua` (#814) is `true` for every profile whose job is comparison, storage or
+    /// screening, which is #413's rule for the presets applied to the profiles. `false` only
+    /// for `code_context`, the one profile that exists to preserve its input: PUA rendering
+    /// as an icon-font glyph is exactly the case #413 carved `strip_format` out for.
     ///
-    /// `true` for the six profiles that already strip it as a side effect of `demojize`
-    /// or `transliterate`, so none of them changes behaviour. `false` for `code_context`,
-    /// which exists to preserve its input, and for `normalize_web_input`, which never
-    /// stripped it. #1123 kept that: the profile also keeps bidi controls and zalgo marks,
-    /// its page sends adversarial input to `canonicalize_strict`, and removing a carrier
-    /// here would move a shipped profile without making it a screen.
-    strip_plane14: bool,
+    /// `strip_plane14` (#914) is `true` for the six profiles that already stripped the TAG
+    /// block as a side effect of `demojize` or `transliterate`, so none of them changed
+    /// behaviour. `false` for `code_context`, which exists to preserve its input, and for
+    /// `normalize_web_input`, which never stripped it. #1123 kept that: the profile also
+    /// keeps bidi controls and zalgo marks, its page sends adversarial input to
+    /// `canonicalize_strict`, and removing a carrier here would move a shipped profile
+    /// without making it a screen.
+    config: PipelineConfig<'static>,
 }
 
 impl ProfileSpec {
     fn build(&self) -> Result<Pipeline, ErrorRepr> {
-        let mut pipeline = Pipeline::new(
-            self.normalize,
-            self.transliterate,
-            None, // lang
-            self.strict_iso9,
-            false, // gost7034
-            self.confusables,
-            self.strip_accents,
-            self.fold_case,
-            self.collapse_whitespace,
-            self.strip_control,
-            self.strip_zero_width,
-            self.demojize,
-            self.demojize_replacement.map(str::to_owned),
-            self.strip_bidi,
-            self.strip_zalgo,
-            self.strip_pua,
-            self.strip_plane14,
-            false, // strip_invisible_marks: see the parameter on `Pipeline::new` (#1137)
-            self.resolve_deletions,
-            self.resolve_cr,
-        )?;
-        // Redundant since #918 — `Pipeline::new` sets the same policy — and kept as the
-        // explicit statement that a profile takes it. Assigning here is what let the two
-        // drift in the first place, so the value is now a shared constant rather than a
-        // literal spelled out twice.
-        pipeline.emoji_name_policy = emoji::NamePolicy::PIPELINE_BASELINE;
+        let mut pipeline = Pipeline::new(self.config)?;
         pipeline.purpose = self.purpose;
         // Every profile, not a field of the spec: a profile that is not a fixed point is
         // a defect, not a configuration. See the field's doc comment.
@@ -963,66 +1069,128 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
     Some(match name {
         "scholarly_cyrillic_iso9" => ProfileSpec {
             purpose: "Academic publishing, linguistic research, library cataloging of Cyrillic texts.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            transliterate: true,
-            strict_iso9: true,
-            fold_case: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: true,
+                lang: None,
+                strict_iso9: true,
+                gost7034: false,
+                confusables: false,
+                strip_accents: false,
+                fold_case: true,
+                collapse_whitespace: true,
+                strip_control: None,
+                strip_zero_width: None,
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: false,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         "library_catalog_key_eu" => ProfileSpec {
             purpose: "European public library catalog deduplication, bibliographic key generation.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            transliterate: true,
-            confusables: true,
-            strip_accents: true,
-            fold_case: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: true,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: true,
+                strip_accents: true,
+                fold_case: true,
+                collapse_whitespace: true,
+                strip_control: None,
+                strip_zero_width: None,
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: false,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         "normalize_web_input" => ProfileSpec {
             purpose: "Lightweight Unicode normalization of web form input (NFKC + confusable-folding).",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            confusables: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: false,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: true,
+                strip_accents: false,
+                fold_case: false,
+                collapse_whitespace: true,
+                strip_control: None,
+                strip_zero_width: None,
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: false,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: false,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         "ml_corpus_normalize" => ProfileSpec {
             purpose: "NLP/ML text preprocessing, corpus normalization, embedding preparation.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            demojize: true,
-            strip_accents: true,
-            fold_case: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: false,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: false,
+                strip_accents: true,
+                fold_case: true,
+                collapse_whitespace: true,
+                strip_control: None,
+                strip_zero_width: None,
+                demojize: true,
+                demojize_replacement: None,
+                strip_bidi: false,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         "search_index" => ProfileSpec {
             purpose: "Full-text search index generation, cross-language search keys.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            transliterate: true,
-            strip_accents: true,
-            fold_case: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: true,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: false,
+                strip_accents: true,
+                fold_case: true,
+                collapse_whitespace: true,
+                strip_control: None,
+                strip_zero_width: None,
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: false,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         // #746: the only STRUCTURE-PRESERVING entry point. Every other profile and every
         // preset ends in `collapse_whitespace`, which folds LF to a space by design
@@ -1049,10 +1217,28 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         // source text. `inspect_anomalies` reports a run of tags or selectors as `smuggled`.
         "code_context" => ProfileSpec {
             purpose: "Screening source code without rewriting it: the homoglyph class is reported rather than folded, because line structure, indentation and case are the contract.",
-            strip_bidi: true,
-            strip_zero_width: Some(true),
-            strip_control: Some(true),
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: None,
+                transliterate: false,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: false,
+                strip_accents: false,
+                fold_case: false,
+                collapse_whitespace: false,
+                strip_control: Some(true),
+                strip_zero_width: Some(true),
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: true,
+                strip_zalgo: None,
+                strip_pua: false,
+                strip_plane14: false,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         // #910: `demojize` is OFF here, and that is the whole point of the profile.
         //
@@ -1084,21 +1270,28 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         // `TextPipeline(resolve_deletions=True)` first.
         "llm_guardrail" => ProfileSpec {
             purpose: "Screening untrusted text before it reaches a model prompt, folding homoglyphs onto the term they imitate.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            strip_zalgo: Some(0),
-            strip_bidi: true,
-            strip_zero_width: Some(true),
-            strip_control: Some(true),
-            demojize: false,
-            confusables: true,
-            strip_accents: true,
-            fold_case: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: false,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: true,
+                strip_accents: true,
+                fold_case: true,
+                collapse_whitespace: true,
+                strip_control: Some(true),
+                strip_zero_width: Some(true),
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: true,
+                strip_zalgo: Some(0),
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         // rag_ingest canonicalizes by phonetic *romanization* (transliterate),
         // NOT visual homoglyph folding (#258). Because STEP_ORDER runs
@@ -1114,18 +1307,28 @@ fn profile_spec(name: &str) -> Option<ProfileSpec> {
         // goes to a model and is reviewed where a `BS` draws nothing.
         "rag_ingest" => ProfileSpec {
             purpose: "Normalizing retrieved documents for a RAG index, romanizing legitimate non-Latin text rather than folding homoglyphs onto Latin.",
-            normalize: Some("NFKC"),
-            resolve_deletions: false,
-            resolve_cr: false,
-            strip_bidi: true,
-            strip_control: Some(true),
-            strip_zero_width: Some(true),
-            transliterate: true,
-            strip_accents: true,
-            collapse_whitespace: true,
-            strip_pua: true,
-            strip_plane14: true,
-            ..ProfileSpec::default()
+            config: PipelineConfig {
+                normalize: Some(normalize::Form::Nfkc),
+                transliterate: true,
+                lang: None,
+                strict_iso9: false,
+                gost7034: false,
+                confusables: false,
+                strip_accents: true,
+                fold_case: false,
+                collapse_whitespace: true,
+                strip_control: Some(true),
+                strip_zero_width: Some(true),
+                demojize: false,
+                demojize_replacement: None,
+                strip_bidi: true,
+                strip_zalgo: None,
+                strip_pua: true,
+                strip_plane14: true,
+                strip_invisible_marks: false,
+                resolve_deletions: false,
+                resolve_cr: false,
+            },
         },
         _ => return None,
     })
@@ -1150,12 +1353,13 @@ pub(crate) fn profile_names() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::normalize::Form;
 
     // ── Helper to build a pipeline from bitflags ────────────────────
-    fn pipeline(steps: PipelineSteps, normalize_form: Option<&str>) -> Pipeline {
+    fn pipeline(steps: PipelineSteps, normalize_form: Option<Form>) -> Pipeline {
         Pipeline {
             steps,
-            normalize_form: normalize_form.map(ToOwned::to_owned),
+            normalize_form,
             zalgo_max_marks: None,
             resolve_cr: false,
             digit_policy: confusables::DigitPolicy::Numeric,
@@ -1289,7 +1493,7 @@ mod tests {
         // a strip across the step fails here rather than reading a removed character twice or
         // not at all. `later_strips_run_after_the_marks_step` holds `removed_later` to each
         // strip's real output.
-        let position = |flag| STEP_ORDER.iter().position(|(f, _)| *f == flag).unwrap();
+        let position = |flag| STEP_ORDER.iter().position(|s| s.flag() == flag).unwrap();
         let demojize = position(PipelineSteps::DEMOJIZE);
         let after = LATER_STRIPS
             .iter()
@@ -1354,13 +1558,14 @@ mod tests {
 
     #[test]
     fn later_strips_run_after_the_marks_step() {
-        let position = |flag| STEP_ORDER.iter().position(|(f, _)| *f == flag).unwrap();
+        let position = |flag| STEP_ORDER.iter().position(|s| s.flag() == flag).unwrap();
         let marks = position(PipelineSteps::STRIP_INVISIBLE_MARKS);
-        for (flag, name) in STEP_ORDER {
-            if LATER_STRIPS.contains(*flag) {
+        for step in STEP_ORDER {
+            if LATER_STRIPS.contains(step.flag()) {
                 assert!(
-                    position(*flag) > marks,
-                    "{name} runs before strip_invisible_marks"
+                    position(step.flag()) > marks,
+                    "{} runs before strip_invisible_marks",
+                    step.name()
                 );
             }
         }
@@ -1418,115 +1623,29 @@ mod tests {
         }
     }
 
-    #[test]
-    fn step_order_lists_every_flag_exactly_once() {
-        // If a new PipelineSteps flag is added but not registered in STEP_ORDER,
-        // it would be neither executed nor reported. This fails loudly instead.
-        //
-        // `CONFUSABLES_POST` is its own flag rather than a second `CONFUSABLES` entry, and
-        // `FOLD_CASE_POST` likewise, so this stays an exactly-once check.
-        let mut seen = PipelineSteps::empty();
-        for (flag, _name) in STEP_ORDER {
-            assert!(
-                !seen.contains(*flag),
-                "STEP_ORDER lists {flag:?} more than once"
-            );
-            seen |= *flag;
-        }
-        assert_eq!(
-            seen,
-            PipelineSteps::all(),
-            "STEP_ORDER must list every PipelineSteps flag exactly once"
-        );
-    }
-
-    #[test]
-    fn every_step_in_order_is_actually_applied() {
-        // For each step, a pipeline with ONLY that step enabled must change a
-        // witness input — proving `apply_step_into` has a real branch for the flag
-        // rather than silently falling through to the `else { Ok(false) }` arm. A new
-        // step added to STEP_ORDER without a witness here panics, forcing the
-        // author to exercise its branch.
-        for (flag, name) in STEP_ORDER {
-            let (form, input): (Option<&str>, &str) = if *flag == PipelineSteps::NORMALIZE
-                || *flag == PipelineSteps::NORMALIZE_POST
-            {
-                // Both run the same normalization; `NORMALIZE_POST` differs only in when.
-                (Some("NFC"), "e\u{0301}") // e + combining acute → é
-            } else if *flag == PipelineSteps::STRIP_INVISIBLE_MARKS {
-                (None, "a\u{FE01}b")
-            } else if *flag == PipelineSteps::STRIP_ZALGO {
-                (None, "a\u{0301}\u{0301}\u{0301}\u{0301}b")
-            } else if *flag == PipelineSteps::STRIP_BIDI {
-                (None, "a\u{202e}b")
-            } else if *flag == PipelineSteps::DEMOJIZE {
-                (None, "\u{2615}") // ☕
-            } else if *flag == PipelineSteps::STRIP_ACCENTS {
-                (None, "é")
-            } else if *flag == PipelineSteps::TRANSLITERATE {
-                (None, "Москва")
-            } else if *flag == PipelineSteps::CONFUSABLES
-                || *flag == PipelineSteps::CONFUSABLES_POST
-            {
-                // Both run the same fold; `CONFUSABLES_POST` differs only in when (#852).
-                (None, "\u{0410}pple") // Cyrillic А
-            } else if *flag == PipelineSteps::FOLD_CASE || *flag == PipelineSteps::FOLD_CASE_POST {
-                // Both run the same fold; `FOLD_CASE_POST` differs only in when (#751).
-                (None, "ABC")
-            } else if *flag == PipelineSteps::STRIP_CONTROL {
-                (None, "a\u{0000}b")
-            } else if *flag == PipelineSteps::STRIP_ZERO_WIDTH {
-                (None, "a\u{200b}b")
-            } else if *flag == PipelineSteps::STRIP_PLANE14 {
-                (None, "a\u{e0041}b")
-            } else if *flag == PipelineSteps::RESOLVE_DELETIONS {
-                // BS erases the `X`, so the step changes this and the gate can see it.
-                (None, "aX\u{8}b")
-            } else if *flag == PipelineSteps::STRIP_PUA {
-                (None, "a\u{e000}b")
-            } else if *flag == PipelineSteps::COLLAPSE_WS {
-                (None, "a  b")
-            } else {
-                panic!(
-                    "no witness for new step '{name}'; add one so apply_step_into coverage stays gated"
-                );
-            };
-            // strip_zalgo needs its cap set for the witness to fire.
-            let mut p = pipeline(*flag, form);
-            if *flag == PipelineSteps::STRIP_ZALGO {
-                p.zalgo_max_marks = Some(0);
-            }
-            let out = p.process(input).unwrap();
-            assert_ne!(
-                out, input,
-                "step '{name}' left its witness unchanged — apply_step_into may be missing a branch"
-            );
-        }
-    }
-
     /// The strips that remove a character wherever it stands, which the marks step and
     /// `demojize` read past when one of them runs later in the same pipeline (#1279, #1286).
     /// Written out here rather than read from `LATER_STRIPS`, so the oracle does not share
     /// the pipeline's constant; which of them run later it derives from [`STEP_ORDER`].
-    const ORACLE_REMOVAL_STRIPS: [PipelineSteps; 5] = [
-        PipelineSteps::STRIP_BIDI,
-        PipelineSteps::STRIP_PLANE14,
-        PipelineSteps::STRIP_CONTROL,
-        PipelineSteps::STRIP_ZERO_WIDTH,
-        PipelineSteps::STRIP_PUA,
+    const ORACLE_REMOVAL_STRIPS: [Step; 5] = [
+        Step::StripBidi,
+        Step::StripPlane14,
+        Step::StripControl,
+        Step::StripZeroWidth,
+        Step::StripPua,
     ];
 
     /// One step of `p`, through the returning functions and a fresh `String` each time.
     ///
-    /// Every step has a branch, and a flag without one panics rather than passing the text
-    /// through. Each branch follows the pipeline's own parameters: `demojize` names under
+    /// The `match` is exhaustive, so a step without a branch does not compile. Each branch
+    /// follows the pipeline's own parameters: `demojize` names under
     /// `p.emoji_name_policy` and reads a keycap past a later strip, the marks step reads its
     /// base past one, and the confusable fold iterates with `p`'s form to a fixed point.
-    fn oracle_step(p: &Pipeline, flag: PipelineSteps, s: &str) -> Result<String, ErrorRepr> {
-        let position = |f| STEP_ORDER.iter().position(|(g, _)| *g == f).unwrap();
-        let later: Vec<PipelineSteps> = ORACLE_REMOVAL_STRIPS
+    fn oracle_step(p: &Pipeline, step: Step, s: &str) -> Result<String, ErrorRepr> {
+        let position = |f| STEP_ORDER.iter().position(|&g| g == f).unwrap();
+        let later: Vec<Step> = ORACLE_REMOVAL_STRIPS
             .into_iter()
-            .filter(|&f| p.steps.contains(f) && position(f) > position(flag))
+            .filter(|&f| p.steps.contains(f.flag()) && position(f) > position(step))
             .collect();
         // Whether a later strip removes `ch`: ask each one for its output on `ch` alone.
         let removed = |ch: char| {
@@ -1538,33 +1657,31 @@ mod tests {
         };
         let fold = |t: &str| -> Result<String, ErrorRepr> {
             let mut out = String::new();
-            confusables::normalize_confusables_into(t, "latin", p.digit_policy, &mut out)?;
+            confusables::normalize_confusables_into(t, TARGET, p.digit_policy, &mut out);
             Ok(out)
         };
-        Ok(
-            if flag == PipelineSteps::NORMALIZE || flag == PipelineSteps::NORMALIZE_POST {
-                match p.normalize_form {
-                    Some(ref form) => normalize::normalize(s, form)?,
-                    None => s.to_owned(),
-                }
-            } else if flag == PipelineSteps::RESOLVE_DELETIONS {
+        Ok(match step {
+            Step::Normalize | Step::NormalizePost => match p.normalize_form {
+                Some(form) => normalize::normalize(s, form),
+                None => s.to_owned(),
+            },
+            Step::ResolveDeletions => {
                 let mut out = String::new();
                 if crate::deletions::resolve_deletions_into(s, p.resolve_cr, &mut out) {
                     out
                 } else {
                     s.to_owned()
                 }
-            } else if flag == PipelineSteps::STRIP_INVISIBLE_MARKS {
+            }
+            Step::StripInvisibleMarks => {
                 let mut out = String::new();
                 crate::invisibles::strip_invisible_marks_into(s, removed, &mut out);
                 out
-            } else if flag == PipelineSteps::STRIP_ZALGO {
-                zalgo::strip_zalgo(s, p.zalgo_max_marks.unwrap_or(0))
-            } else if flag == PipelineSteps::STRIP_BIDI {
-                crate::presets::strip_bidi(s)
-            } else if flag == PipelineSteps::STRIP_PLANE14 {
-                crate::invisibles::strip_tags(s)
-            } else if flag == PipelineSteps::DEMOJIZE {
+            }
+            Step::StripZalgo => zalgo::strip_zalgo(s, p.zalgo_max_marks.unwrap_or(0)),
+            Step::StripBidi => crate::presets::strip_bidi(s),
+            Step::StripPlane14 => crate::invisibles::strip_tags(s),
+            Step::Demojize => {
                 let mut closed = String::new();
                 let s = if emoji::close_keycaps_into(s, removed, &mut closed) {
                     closed.as_str()
@@ -1578,29 +1695,27 @@ mod tests {
                     emoji::demojize_rust_into(s, false, p.emoji_name_policy, &mut out);
                     out
                 }
-            } else if flag == PipelineSteps::STRIP_ACCENTS {
-                transliterate::strip_accents(s)
-            } else if flag == PipelineSteps::TRANSLITERATE {
-                transliterate::transliterate_impl(
-                    s,
-                    p.lang.as_deref(),
-                    ErrorMode::Ignore,
-                    "",
-                    p.strict_iso9,
-                    p.gost7034,
-                    false,
-                )
-                .into_owned()
-            } else if flag == PipelineSteps::CONFUSABLES || flag == PipelineSteps::CONFUSABLES_POST
-            {
+            }
+            Step::StripAccents => transliterate::strip_accents(s),
+            Step::Transliterate => transliterate::transliterate_impl(
+                s,
+                p.lang.as_deref(),
+                ErrorMode::Ignore,
+                "",
+                p.strict_iso9,
+                p.gost7034,
+                false,
+            )
+            .into_owned(),
+            Step::Confusables | Step::ConfusablesPost => {
                 match p.normalize_form {
                     None => fold(s)?,
                     // The fixed point of the fold and then the pipeline's form.
-                    Some(ref form) => {
+                    Some(form) => {
                         let mut cur = s.to_owned();
                         let mut passes = 0;
                         loop {
-                            let next = normalize::normalize(&fold(&cur)?, form)?;
+                            let next = normalize::normalize(&fold(&cur)?, form);
                             if next == cur {
                                 break cur;
                             }
@@ -1610,20 +1725,13 @@ mod tests {
                         }
                     }
                 }
-            } else if flag == PipelineSteps::FOLD_CASE || flag == PipelineSteps::FOLD_CASE_POST {
-                case_fold::fold_case_impl(s)
-            } else if flag == PipelineSteps::STRIP_CONTROL {
-                whitespace::strip_control_chars(s)
-            } else if flag == PipelineSteps::STRIP_ZERO_WIDTH {
-                whitespace::strip_zero_width_chars(s)
-            } else if flag == PipelineSteps::STRIP_PUA {
-                crate::invisibles::strip_pua(s)
-            } else if flag == PipelineSteps::COLLAPSE_WS {
-                whitespace::collapse_whitespace(s)
-            } else {
-                panic!("the oracle has no branch for {flag:?}")
-            },
-        )
+            }
+            Step::FoldCase | Step::FoldCasePost => case_fold::fold_case_impl(s),
+            Step::StripControl => whitespace::strip_control_chars(s),
+            Step::StripZeroWidth => whitespace::strip_zero_width_chars(s),
+            Step::StripPua => crate::invisibles::strip_pua(s),
+            Step::CollapseWs => whitespace::collapse_whitespace(s),
+        })
     }
 
     /// Independent oracle: apply each active step through [`oracle_step`] (the pre-#236-item-7
@@ -1635,13 +1743,13 @@ mod tests {
         changed: &mut PipelineSteps,
     ) -> Result<String, ErrorRepr> {
         let mut s = text.to_owned();
-        for (flag, _name) in STEP_ORDER {
-            if !p.steps.contains(*flag) {
+        for &step in STEP_ORDER {
+            if !p.steps.contains(step.flag()) {
                 continue;
             }
-            let next = oracle_step(p, *flag, &s)?;
+            let next = oracle_step(p, step, &s)?;
             if next != s {
-                *changed |= *flag;
+                *changed |= step.flag();
             }
             s = next;
         }
@@ -1681,7 +1789,7 @@ mod tests {
             "g\u{A66}ogle",                // a digit row, for the policy
         ];
 
-        let mut all = pipeline(PipelineSteps::all(), Some("NFKC"));
+        let mut all = pipeline(PipelineSteps::all(), Some(Form::Nfkc));
         all.lang = Some("ru".to_owned());
         all.zalgo_max_marks = Some(0);
 
@@ -1689,7 +1797,7 @@ mod tests {
         // and the PUA strip nothing to do; this list runs them on what it would consume.
         let mut untransliterated = pipeline(
             PipelineSteps::all() & !PipelineSteps::TRANSLITERATE,
-            Some("NFKC"),
+            Some(Form::Nfkc),
         );
         untransliterated.zalgo_max_marks = Some(0);
 
@@ -1700,7 +1808,7 @@ mod tests {
                 - PipelineSteps::TRANSLITERATE
                 - PipelineSteps::STRIP_ZALGO
                 - PipelineSteps::STRIP_ACCENTS,
-            Some("NFC"),
+            Some(Form::Nfc),
         );
 
         let mut disarm = pipeline(
@@ -1709,7 +1817,7 @@ mod tests {
                 | PipelineSteps::STRIP_ACCENTS
                 | PipelineSteps::FOLD_CASE
                 | PipelineSteps::COLLAPSE_WS,
-            Some("NFKC"),
+            Some(Form::Nfkc),
         );
         disarm.lang = Some("ru".to_owned());
 
@@ -1718,7 +1826,7 @@ mod tests {
                 | PipelineSteps::CONFUSABLES
                 | PipelineSteps::STRIP_BIDI
                 | PipelineSteps::COLLAPSE_WS,
-            Some("NFKC"),
+            Some(Form::Nfkc),
         );
 
         // The single-pass fold, with no form to iterate against, under the other policy.
@@ -1746,8 +1854,8 @@ mod tests {
         let empty = pipeline(PipelineSteps::empty(), None);
 
         // Each step on its own, so a step a later one masks is still compared.
-        let single = STEP_ORDER.iter().map(|(flag, _)| {
-            let mut p = pipeline(*flag, Some("NFC"));
+        let single = STEP_ORDER.iter().map(|step| {
+            let mut p = pipeline(step.flag(), Some(Form::Nfc));
             p.zalgo_max_marks = Some(0);
             p
         });
@@ -1791,13 +1899,13 @@ mod tests {
         // steps() must report in the same order process() runs. With every step
         // enabled, the reported names must equal STEP_ORDER's names in order —
         // both derive from the one list, so this pins that they keep doing so.
-        let mut p = pipeline(PipelineSteps::all(), Some("NFKC"));
+        let mut p = pipeline(PipelineSteps::all(), Some(Form::Nfkc));
         // strict_iso9/gost7034 are mutually exclusive and unrelated to ordering.
         p.lang = Some("ru".to_owned());
         let reported: Vec<String> = p.steps().into_iter().map(|(name, _)| name).collect();
         let expected: Vec<String> = STEP_ORDER
             .iter()
-            .map(|(_, name)| (*name).to_owned())
+            .map(|step| step.name().to_owned())
             .collect();
         assert_eq!(reported, expected);
     }
@@ -1839,7 +1947,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_normalize_only() {
-        let p = pipeline(PipelineSteps::NORMALIZE, Some("NFC"));
+        let p = pipeline(PipelineSteps::NORMALIZE, Some(Form::Nfc));
         // NFD e + combining accent → NFC é
         let result = p.process("caf\u{0065}\u{0301}").unwrap();
         assert_eq!(result, "caf\u{00e9}");
@@ -1977,7 +2085,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_all_steps_ordering() {
-        let p = pipeline(PipelineSteps::all(), Some("NFKC"));
+        let p = pipeline(PipelineSteps::all(), Some(Form::Nfkc));
         // ﬁ (Latin ligature fi) → NFKC → fi → ... → fi
         let result = p.process("\u{FB01}").unwrap();
         assert_eq!(result, "fi");
@@ -1985,7 +2093,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_steps_list_matches_execution_order() {
-        let p = pipeline(PipelineSteps::all(), Some("NFC"));
+        let p = pipeline(PipelineSteps::all(), Some(Form::Nfc));
         let step_names: Vec<String> = p.steps().iter().map(|(name, _)| name.clone()).collect();
         assert_eq!(
             step_names,
@@ -2027,7 +2135,7 @@ mod tests {
     fn test_pipeline_repr_format() {
         let p = pipeline(
             PipelineSteps::NORMALIZE | PipelineSteps::FOLD_CASE,
-            Some("NFC"),
+            Some(Form::Nfc),
         );
         let repr = p.repr();
         assert!(repr.starts_with("TextPipeline("), "repr: {repr:?}");
@@ -2035,26 +2143,41 @@ mod tests {
         assert!(repr.contains("fold_case"), "repr: {repr:?}");
     }
 
-    // ── Constructor tests (via Pipeline::new signature semantics) ─────
+    // ── Constructor tests ────────────────────────────────────────────
+
+    /// Every step off. A test names the fields it turns on; the construction sites in
+    /// the crate write the whole struct.
+    const OFF: PipelineConfig<'static> = PipelineConfig {
+        normalize: None,
+        transliterate: false,
+        lang: None,
+        strict_iso9: false,
+        gost7034: false,
+        confusables: false,
+        strip_accents: false,
+        fold_case: false,
+        collapse_whitespace: false,
+        strip_control: None,
+        strip_zero_width: None,
+        demojize: false,
+        demojize_replacement: None,
+        strip_bidi: false,
+        strip_zalgo: None,
+        strip_pua: false,
+        strip_plane14: false,
+        strip_invisible_marks: false,
+        resolve_deletions: false,
+        resolve_cr: false,
+    };
 
     #[test]
     fn test_constructor_collapse_ws_implies_strip() {
         // collapse_whitespace=True with default strip_control/strip_zero_width (None)
         // should auto-enable both strip flags
-        let p = Pipeline::new(
-            None, false, None, false, false, false, false, false, true,  // collapse_whitespace
-            None,  // strip_control (defaults to collapse_whitespace=true)
-            None,  // strip_zero_width (defaults to collapse_whitespace=true)
-            false, // demojize
-            None,  // demojize_replacement (#972)
-            false, // strip_bidi
-            None,  // strip_zalgo
-            false, // strip_pua (#911)
-            false, // strip_plane14 (#914)
-            false, // strip_invisible_marks (#1137)
-            false, // resolve_deletions (#937)
-            false, // resolve_cr (#937)
-        )
+        let p = Pipeline::new(PipelineConfig {
+            collapse_whitespace: true,
+            ..OFF
+        })
         .unwrap();
         assert!(p.steps.contains(PipelineSteps::COLLAPSE_WS));
         assert!(p.steps.contains(PipelineSteps::STRIP_CONTROL));
@@ -2064,28 +2187,12 @@ mod tests {
     #[test]
     fn test_constructor_collapse_ws_with_explicit_false() {
         // collapse_whitespace=True but strip_control=False explicitly
-        let p = Pipeline::new(
-            None,
-            false,
-            None,
-            false,
-            false,
-            false,
-            false,
-            false,
-            true,        // collapse_whitespace
-            Some(false), // strip_control=False
-            Some(false), // strip_zero_width=False
-            false,       // demojize
-            None,        // demojize_replacement (#972)
-            false,       // strip_bidi
-            None,        // strip_zalgo
-            false,       // strip_pua (#911)
-            false,       // strip_plane14 (#914)
-            false,       // strip_invisible_marks (#1137)
-            false,       // resolve_deletions (#937)
-            false,       // resolve_cr (#937)
-        )
+        let p = Pipeline::new(PipelineConfig {
+            collapse_whitespace: true,
+            strip_control: Some(false),
+            strip_zero_width: Some(false),
+            ..OFF
+        })
         .unwrap();
         assert!(p.steps.contains(PipelineSteps::COLLAPSE_WS));
         assert!(!p.steps.contains(PipelineSteps::STRIP_CONTROL));
@@ -2095,28 +2202,10 @@ mod tests {
     #[test]
     fn test_constructor_standalone_strip_control() {
         // strip_control=True without collapse_whitespace
-        let p = Pipeline::new(
-            None,
-            false,
-            None,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,      // collapse_whitespace
-            Some(true), // strip_control
-            None,       // strip_zero_width (defaults to collapse_whitespace=false)
-            false,      // demojize
-            None,       // demojize_replacement (#972)
-            false,      // strip_bidi
-            None,       // strip_zalgo
-            false,      // strip_pua (#911)
-            false,      // strip_plane14 (#914)
-            false,      // strip_invisible_marks (#1137)
-            false,      // resolve_deletions (#937)
-            false,      // resolve_cr (#937)
-        )
+        let p = Pipeline::new(PipelineConfig {
+            strip_control: Some(true),
+            ..OFF
+        })
         .unwrap();
         assert!(!p.steps.contains(PipelineSteps::COLLAPSE_WS));
         assert!(p.steps.contains(PipelineSteps::STRIP_CONTROL));
@@ -2125,75 +2214,31 @@ mod tests {
 
     #[test]
     fn test_constructor_empty() {
-        // Default constructor — no steps
-        let p = Pipeline::new(
-            None, false, None, false, false, false, false, false, false, None, None, false,
-            None, // demojize_replacement (#972)
-            false, None, false, // strip_pua (#911)
-            false, // strip_plane14 (#914)
-            false, // strip_invisible_marks (#1137)
-            false, // resolve_deletions (#937)
-            false, // resolve_cr (#937)
-        )
-        .unwrap();
+        let p = Pipeline::new(OFF).unwrap();
         assert!(p.steps.is_empty());
     }
 
     #[test]
     fn test_constructor_invalid_norm_form() {
-        // Match on the Result variant (the error path) directly.
-        let res = Pipeline::new(
-            Some("BOGUS"),
-            false,
-            None,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            false,
-            None, // demojize_replacement (#972)
-            false,
-            None,
-            false, // strip_pua (#911)
-            false, // strip_plane14 (#914)
-            false, // strip_invisible_marks (#1137)
-            false, // resolve_deletions (#937)
-            false, // resolve_cr (#937)
-        );
+        // The form is parsed at the boundary, with the error that names `normalize`.
         assert!(matches!(
-            res,
+            parse_normalize_form("BOGUS"),
             Err(ErrorRepr::InvalidPipelineNormForm { .. })
         ));
+        for form in Form::ALL {
+            assert_eq!(parse_normalize_form(form.as_token()).ok(), Some(form));
+        }
     }
 
     #[test]
     fn test_constructor_mutually_exclusive_schemes() {
-        let res = Pipeline::new(
-            Some("NFKC"),
-            true,
-            None,
-            true, // strict_iso9
-            true, // gost7034
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            false,
-            None, // demojize_replacement (#972)
-            false,
-            None,
-            false, // strip_pua (#911)
-            false, // strip_plane14 (#914)
-            false, // strip_invisible_marks (#1137)
-            false, // resolve_deletions (#937)
-            false, // resolve_cr (#937)
-        );
+        let res = Pipeline::new(PipelineConfig {
+            normalize: Some(Form::Nfkc),
+            transliterate: true,
+            strict_iso9: true,
+            gost7034: true,
+            ..OFF
+        });
         assert!(matches!(res, Err(ErrorRepr::MutuallyExclusivePipeline)));
     }
 
@@ -2279,28 +2324,10 @@ mod tests {
             "c"
         );
 
-        let replace = Pipeline::new(
-            None,
-            false,
-            None,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            false,
-            Some("\u{1F600}\u{1F600}".to_owned()),
-            false,
-            None,
-            false,
-            false,
-            false,
-            false,
-            false,
-        )
+        let replace = Pipeline::new(PipelineConfig {
+            demojize_replacement: Some("\u{1F600}\u{1F600}"),
+            ..OFF
+        })
         .unwrap();
         assert_eq!(replace.process("\u{1F600}").unwrap(), "\u{1F600}\u{1F600}");
     }
@@ -2317,13 +2344,13 @@ mod tests {
 
     #[test]
     fn test_pipeline_all_steps_empty_input() {
-        let p = pipeline(PipelineSteps::all(), Some("NFC"));
+        let p = pipeline(PipelineSteps::all(), Some(Form::Nfc));
         assert_eq!(p.process("").unwrap(), "");
     }
 
     #[test]
     fn test_pipeline_all_steps_ascii_input() {
-        let p = pipeline(PipelineSteps::all(), Some("NFC"));
+        let p = pipeline(PipelineSteps::all(), Some(Form::Nfc));
         assert_eq!(p.process("hello").unwrap(), "hello");
     }
 
@@ -2334,7 +2361,7 @@ mod tests {
         use proptest::prelude::*;
 
         fn all_steps_pipeline() -> Pipeline {
-            let mut p = pipeline(PipelineSteps::all(), Some("NFKC"));
+            let mut p = pipeline(PipelineSteps::all(), Some(Form::Nfkc));
             p.zalgo_max_marks = Some(0);
             p
         }
@@ -2346,7 +2373,7 @@ mod tests {
         fn idempotent_steps_pipeline() -> Pipeline {
             let mut p = pipeline(
                 PipelineSteps::all() & !PipelineSteps::CONFUSABLES,
-                Some("NFKC"),
+                Some(Form::Nfkc),
             );
             p.zalgo_max_marks = Some(0);
             p

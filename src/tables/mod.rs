@@ -486,7 +486,10 @@ pub fn lookup_registered(lang: &str, ch: char) -> Option<Cow<'static, str>> {
 /// Returns the Latin prototype string if the character is a known confusable.
 /// Multi-character targets are supported (e.g. some confusables map to "rn").
 #[inline]
-pub fn lookup_confusable(ch: char, target_script: &str) -> Option<&'static str> {
+pub(crate) fn lookup_confusable(
+    ch: char,
+    target_script: crate::confusables::Target,
+) -> Option<&'static str> {
     confusables_data::lookup(ch, target_script)
 }
 
@@ -494,7 +497,9 @@ pub fn lookup_confusable(ch: char, target_script: &str) -> Option<&'static str> 
 /// loop can probe the map directly instead of re-dispatching `target_script`
 /// every character (#236 / #233 review item).
 #[inline]
-pub fn resolve_confusable_map(target_script: &str) -> Option<confusables_data::ConfusableMap> {
+pub(crate) fn resolve_confusable_map(
+    target_script: crate::confusables::Target,
+) -> confusables_data::ConfusableMap {
     confusables_data::resolve_map(target_script)
 }
 
@@ -525,8 +530,8 @@ pub fn is_upstream_confusable_source(ch: char) -> bool {
 }
 
 /// Every upstream confusable source the `target_script` table does not map, sorted
-/// (#563). Empty for an unknown script.
-pub fn unmapped_confusable_sources(target_script: &str) -> Vec<char> {
+/// (#563).
+pub(crate) fn unmapped_confusable_sources(target_script: crate::confusables::Target) -> Vec<char> {
     confusables_data::unmapped_sources(target_script)
 }
 
@@ -1343,14 +1348,14 @@ mod tests {
     #[test]
     fn test_lookup_confusable() {
         // Cyrillic 'а' (U+0430) is confusable with Latin 'a'
-        let result = lookup_confusable('\u{0430}', "latin");
+        let result = lookup_confusable('\u{0430}', crate::confusables::Target::Latin);
         assert_eq!(result, Some("a"));
     }
 
     #[test]
     fn test_lookup_confusable_non_latin_target() {
         // Should return None for non-latin target scripts
-        assert!(lookup_confusable('\u{0430}', "cyrillic").is_none());
+        assert!(lookup_confusable('\u{0430}', crate::confusables::Target::Cyrillic).is_none());
     }
 
     #[test]

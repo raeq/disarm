@@ -30,9 +30,6 @@ pub enum TargetScript {
 
 impl TargetScript {
     /// Every variant, in declaration order.
-    ///
-    /// `validate_target_script` matches on string literals rather than on this type, so
-    /// the two lists can drift. Tests iterate this to hold them together.
     pub const ALL: &'static [TargetScript] = &[
         TargetScript::Latin,
         TargetScript::Cyrillic,
@@ -40,38 +37,34 @@ impl TargetScript {
         TargetScript::Hebrew,
     ];
 
-    /// The accepted tokens, quoted and comma-joined, for the `InvalidTargetScript`
-    /// message (#888).
-    ///
-    /// The message used to be the literal `"must be 'latin' or 'cyrillic'"`, and it
-    /// stayed that way when #792 added Arabic and Hebrew — so it named two of the four
-    /// values it accepts, and a caller who trusted it could not discover the two targets
-    /// that cycle existed to add. The doc comment on [`TargetScript::ALL`] already warns
-    /// that these lists drift; the error string was a third copy nobody had wired in.
-    ///
-    /// Derived here rather than written out, so a fifth target updates the message by
-    /// construction.
-    /// `pub(crate)`, not `pub`: its only caller is the `InvalidTargetScript` message in
-    /// `src/error.rs`, and a formatting helper for an internal error does not need to be
-    /// carried under semver forever (#891 review).
-    #[must_use]
-    pub(crate) fn accepted_tokens() -> String {
-        Self::ALL
-            .iter()
-            .map(|s| format!("'{}'", s.as_str()))
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-
     /// The canonical string token for this value: the lowercase token the underlying
     /// tables are keyed by, the inverse of its `FromStr`, and what `Display` prints.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        match self {
-            TargetScript::Latin => "latin",
-            TargetScript::Cyrillic => "cyrillic",
-            TargetScript::Arabic => "arabic",
-            TargetScript::Hebrew => "hebrew",
+        crate::confusables::Target::from(self).as_token()
+    }
+}
+
+/// The core's target for an API value. The core holds the one list of targets and their
+/// tokens; this enum and its `FromStr` read them from there.
+impl From<TargetScript> for crate::confusables::Target {
+    fn from(target: TargetScript) -> Self {
+        match target {
+            TargetScript::Latin => Self::Latin,
+            TargetScript::Cyrillic => Self::Cyrillic,
+            TargetScript::Arabic => Self::Arabic,
+            TargetScript::Hebrew => Self::Hebrew,
+        }
+    }
+}
+
+impl From<crate::confusables::Target> for TargetScript {
+    fn from(target: crate::confusables::Target) -> Self {
+        match target {
+            crate::confusables::Target::Latin => Self::Latin,
+            crate::confusables::Target::Cyrillic => Self::Cyrillic,
+            crate::confusables::Target::Arabic => Self::Arabic,
+            crate::confusables::Target::Hebrew => Self::Hebrew,
         }
     }
 }
@@ -87,15 +80,7 @@ impl std::str::FromStr for TargetScript {
 
     /// Parse `"latin"` / `"cyrillic"` / `"arabic"` / `"hebrew"`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "latin" => Ok(Self::Latin),
-            "cyrillic" => Ok(Self::Cyrillic),
-            "arabic" => Ok(Self::Arabic),
-            "hebrew" => Ok(Self::Hebrew),
-            _ => Err(Error::from(crate::ErrorRepr::InvalidTargetScript {
-                got: s.to_owned(),
-            })),
-        }
+        Ok(crate::confusables::Target::from_token(s)?.into())
     }
 }
 
@@ -194,11 +179,7 @@ impl DigitPolicy {
     /// The canonical token (`"numeric"` / `"tr39"`) the bindings pass across the boundary.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        match self {
-            DigitPolicy::Numeric => "numeric",
-            DigitPolicy::Tr39 => "tr39",
-            DigitPolicy::Preserve => "preserve",
-        }
+        crate::confusables::DigitPolicy::from(self).as_token()
     }
 }
 
@@ -213,19 +194,22 @@ impl From<DigitPolicy> for crate::confusables::DigitPolicy {
     }
 }
 
+impl From<crate::confusables::DigitPolicy> for DigitPolicy {
+    fn from(policy: crate::confusables::DigitPolicy) -> Self {
+        match policy {
+            crate::confusables::DigitPolicy::Numeric => Self::Numeric,
+            crate::confusables::DigitPolicy::Tr39 => Self::Tr39,
+            crate::confusables::DigitPolicy::Preserve => Self::Preserve,
+        }
+    }
+}
+
 impl std::str::FromStr for DigitPolicy {
     type Err = Error;
 
     /// Parse `"numeric"` / `"tr39"` / `"preserve"`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "numeric" => Ok(Self::Numeric),
-            "tr39" => Ok(Self::Tr39),
-            "preserve" => Ok(Self::Preserve),
-            _ => Err(Error::from(crate::ErrorRepr::InvalidDigitPolicy {
-                got: s.to_owned(),
-            })),
-        }
+        Ok(crate::confusables::DigitPolicy::from_token(s)?.into())
     }
 }
 
@@ -267,21 +251,16 @@ pub fn normalize_confusables_with(
     target: TargetScript,
     digit_policy: DigitPolicy,
 ) -> Result<Cow<'_, str>, Error> {
-    // The Layer-1 fn fails on an unsupported target or policy *string*, which neither enum
-    // can produce, and on a fold that does not settle within its pass budget, which no
-    // known input reaches.
+    // The Layer-1 fn fails only on a fold that does not settle within its pass budget,
+    // which no known input reaches.
     //
     // #586: the *fixed-point* form, not the single-pass `_cow`. Folding and canonical
     // composition expose work for each other, so one pass can return output that
     // `is_confusable` still flags — and every non-Python binding reaches the API through
     // here, so a single pass made the same call answer differently per language. Borrows
     // on a no-op exactly as `_cow` does, so the common case still never allocates.
-    crate::confusables::normalize_confusables_fixed_cow(
-        text,
-        target.as_str(),
-        digit_policy.as_str(),
-    )
-    .map_err(Error::from)
+    crate::confusables::normalize_confusables_fixed_cow(text, target.into(), digit_policy.into())
+        .map_err(Error::from)
 }
 
 /// True if `text` contains any character confusable with a `target`-script
@@ -311,8 +290,7 @@ pub fn normalize_confusables_with(
 /// ```
 #[must_use]
 pub fn is_confusable(text: &str, target: TargetScript) -> bool {
-    crate::confusables::is_confusable(text, target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    crate::confusables::is_confusable(text, target.into())
 }
 
 // ── Coverage introspection (#563) ────────────────────────────────────────────
@@ -367,9 +345,7 @@ pub struct UnmappedConfusable {
 /// have. Filter on your own threat model at the call site.
 #[must_use]
 pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
-    // A `TargetScript` value can never name an unsupported script.
-    crate::confusables::unmapped_confusables(target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    crate::confusables::unmapped_confusables(target.into())
 }
 
 /// Scan `text` for characters upstream marks as confusable that disarm's `target`
@@ -396,8 +372,7 @@ pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
 /// ```
 #[must_use]
 pub fn find_unmapped_confusables(text: &str, target: TargetScript) -> Vec<UnmappedConfusable> {
-    crate::confusables::find_unmapped_confusables(text, target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    crate::confusables::find_unmapped_confusables(text, target.into())
         .into_iter()
         .map(|(ch, offset)| UnmappedConfusable { ch, offset })
         .collect()
@@ -497,7 +472,7 @@ pub fn find_confusables_with(
     allowed_scripts: &[&str],
 ) -> Result<Vec<MappedConfusable>, Error> {
     Ok(
-        crate::confusables::find_confusables(text, target.as_str(), allowed_scripts)?
+        crate::confusables::find_confusables(text, target.into(), allowed_scripts)?
             .into_iter()
             .map(|(ch, offset, target)| MappedConfusable { ch, offset, target })
             .collect(),
@@ -800,6 +775,10 @@ pub fn inspect_auto_lang(text: &str) -> AutoLangInspection {
 /// Reports factual findings; it claims nothing about absolute safety. A
 /// `suspicious == false` result is **not** a safety certificate (see
 /// [`is_suspicious_hostname`]).
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent findings, each reported on its own"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct HostnameAnalysis {

@@ -142,7 +142,7 @@ def test_java_runs_on_every_os() -> None:
 
 def _gradle_cache_step() -> dict:
     steps = _jobs()["java"]["steps"]
-    (step,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")]
+    (step,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache/restore@")]
     gradle = [i for i, s in enumerate(steps) if "./gradlew" in str(s.get("run", ""))]
     assert gradle and steps.index(step) < gradle[0], "the cache must be restored before Gradle runs"
     return step

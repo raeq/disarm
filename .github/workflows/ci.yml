@@ -167,7 +167,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy, rustfmt
+      # Saved on `main` only, by the weekly run, where every pull request reads it
+      # (cache-cleanup.yml keeps it there). With each pull request saving its own, one
+      # pull request's runs saved about 2.4 GB, Gradle's included; four open pull
+      # requests passed GitHub's 10 GB limit, and least-recently-used eviction then
+      # removed whatever nobody had read for about 25 minutes, `main`'s entries too.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust format
         run: cargo fmt --all -- --check
@@ -426,7 +433,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
         run: cargo test --no-default-features
@@ -579,7 +589,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the abi3 wheel
         # --release for the reason the `test` job gives: the suite runs ~7x slower on a
@@ -656,7 +669,10 @@ jobs:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
         run: cargo test --no-default-features
@@ -688,7 +704,10 @@ jobs:
           package-manager-cache: false
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build wheel and install
         # `tests/conftest.py` imports disarm, so these tests need it installed even
@@ -766,7 +785,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build wheel and install
         run: |
@@ -820,7 +842,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install maturin
         run: pip install maturin[patchelf]
@@ -983,8 +1008,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/node
 
       - name: Allocation lint gate (napi glue, #456)
@@ -1062,8 +1089,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/java/rust
 
       - name: Allocation lint gate (JNI glue)
@@ -1086,10 +1115,12 @@ jobs:
       # Compiling both modules and the Javadoc locally took 102 downloads and 54s from an
       # empty Gradle home, and none and 10s from a warm one (about 250 MB). Keyed on the
       # files that choose them, per OS, so both JDK legs share one entry. A pull request
-      # reads the default branch's entry, which the weekly run saves, and saves its own
-      # only on a miss, as when it changes the build files.
+      # reads the entry the weekly run saves on `main` (cache-cleanup.yml keeps it) and
+      # saves none: each Java run saved about 670 MB, one entry per OS, which helped
+      # push the repository past GitHub's 10 GB limit and evict the `main` entry.
       - name: Restore Gradle's downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
             ~/.gradle/caches/modules-2
@@ -1130,6 +1161,17 @@ jobs:
           -PtestJdk="$TEST_JDK"
           -Porg.gradle.java.installations.fromEnv="JAVA_HOME_${TEST_JDK}_${RUNNER_ARCH}"
 
+      - name: Save Gradle's downloads for pull requests
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
 
   cabi:
     name: C ABI (safer-ffi)
@@ -1150,8 +1192,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/cabi
 
       - name: Clippy (C-ABI glue)

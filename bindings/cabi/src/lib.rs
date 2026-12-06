@@ -89,9 +89,10 @@ fn to_c_json(value: &Value) -> char_p::Box {
 ///
 /// A panic in the Rust under a call does not unwind into C. A function that returns a
 /// `DisarmResult` returns its `error` half, with a message that starts
-/// `disarm panicked:`; one that returns a bare `char *` returns NULL; and
-/// `disarm_is_canonical` returns `-1`. A function that returns a `bool` or a number has
-/// no error value, so a panic in one still aborts the process.
+/// `disarm panicked:`; one that returns a bare `char *` returns NULL; and one that returns
+/// an `int8_t` or an `int64_t` returns `-1`. The two functions with no error value cannot
+/// panic: `disarm_key_schema_version` returns a constant, and `disarm_string_free` only
+/// drops a string.
 #[derive_ReprC]
 #[repr(C)]
 pub struct DisarmResult {
@@ -126,8 +127,9 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
 
 /// Run an export's body, and turn a panic in it into the `error` half of a
 /// [`DisarmResult`]. A panic cannot unwind out of an `extern "C"` function, so without
-/// this Rust aborts the process. Every export that has an error value runs its body
-/// inside this, [`guard_ptr`] or [`guard_or`].
+/// this Rust aborts the process. Every export but [`disarm_key_schema_version`] and
+/// [`disarm_string_free`], which cannot panic, runs its body inside this, [`guard_ptr`],
+/// [`guard_or`], [`guard_bool`] or [`guard_count`].
 fn guard(body: impl FnOnce() -> DisarmResult) -> DisarmResult {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|payload| {
         DisarmResult {
@@ -148,6 +150,17 @@ fn guard_or<T>(on_panic: T, body: impl FnOnce() -> T) -> T {
 /// [`guard_or`] for a function that returns a bare string: NULL if the body panics.
 fn guard_ptr(body: impl FnOnce() -> char_p::Box) -> Option<char_p::Box> {
     guard_or(None, || Some(body()))
+}
+
+/// [`guard_or`] for a predicate: `1` for true, `0` for false, `-1` if the body panics.
+fn guard_bool(body: impl FnOnce() -> bool) -> i8 {
+    guard_or(-1, || i8::from(body()))
+}
+
+/// [`guard_or`] for a count: the count as an `int64_t`, or `-1` if the body panics or the
+/// count does not fit.
+fn guard_count(body: impl FnOnce() -> usize) -> i64 {
+    guard_or(-1, || i64::try_from(body()).unwrap_or(-1))
 }
 
 /// Decode a C string argument, replacing any byte sequence that is not UTF-8 with
@@ -340,9 +353,12 @@ fn disarm_fold_case(text: char_p::Ref<'_>) -> Option<char_p::Box> {
 
 /// Whether case folding and simple lowercasing agree, so `text` is a stable
 /// identity key ("groß.txt" is not; "gross.txt" is).
+///
+/// Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+/// `-1` as "unknown", never as either answer.
 #[ffi_export]
-fn disarm_is_case_fold_stable(text: char_p::Ref<'_>) -> bool {
-    api::is_case_fold_stable(&arg(text))
+fn disarm_is_case_fold_stable(text: char_p::Ref<'_>) -> i8 {
+    guard_bool(|| api::is_case_fold_stable(&arg(text)))
 }
 
 /// Replace emoji with their plain names; `strip_modifiers` drops the skin tones and the
@@ -673,9 +689,12 @@ fn disarm_skeleton_key(text: char_p::Ref<'_>, digit_policy: char_p::Ref<'_>) -> 
 
 /// Levenshtein edit distance between `a` and `b`, in characters (#894). The one class of
 /// registry spoofing the confusable tables deliberately do not model: `paypa1`, `adm1n`.
+///
+/// Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+/// distance.
 #[ffi_export]
-fn disarm_edit_distance(a: char_p::Ref<'_>, b: char_p::Ref<'_>) -> usize {
-    api::edit_distance(&arg(a), &arg(b))
+fn disarm_edit_distance(a: char_p::Ref<'_>, b: char_p::Ref<'_>) -> i64 {
+    guard_count(|| api::edit_distance(&arg(a), &arg(b)))
 }
 
 /// The candidate closest to `value`, or `null` beyond `max_distance` (#894).
@@ -720,11 +739,11 @@ fn disarm_nearest_match(
 /// Whether `text` is already its own canonical form under `preset` (#730).
 ///
 /// Returns `1` for canonical, `0` for not, and `-1` when the question could not be
-/// answered: `preset` names neither a preset nor a profile, or running the preset hit a
-/// resource limit (an input whose normalized form exceeds the output cap, #768). A
-/// tri-state rather than a `bool`, because every other predicate here is infallible and
-/// this one can fail — answering `0` would report "not canonical" for a question that was
-/// never answered. Treat `-1` as "unknown", never as either answer; the preset functions
+/// answered: `preset` names neither a preset nor a profile, running the preset hit a
+/// resource limit (an input whose normalized form exceeds the output cap, #768), or the
+/// call panicked. A tri-state rather than a `bool`, because answering `0` would report
+/// "not canonical" for a question that was never answered. Test `== 1`, and treat `-1`
+/// as "unknown", never as either answer; the preset functions
 /// (`disarm_canonicalize` and the rest) return the reason in their `DisarmResult`.
 ///
 /// `-1` used to be documented as the unknown-preset case alone (`formal/bindings`, E3).
@@ -745,21 +764,30 @@ fn disarm_is_canonical(text: char_p::Ref<'_>, preset: char_p::Ref<'_>) -> i8 {
 }
 
 /// Whether the hostname looks like a mixed-script / confusable / bidi IDN spoof.
+///
+/// Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+/// `-1` as "unknown", never as either answer.
 #[ffi_export]
-fn disarm_is_suspicious_hostname(host: char_p::Ref<'_>) -> bool {
-    api::is_suspicious_hostname(&arg(host))
+fn disarm_is_suspicious_hostname(host: char_p::Ref<'_>) -> i8 {
+    guard_bool(|| api::is_suspicious_hostname(&arg(host)))
 }
 
 /// Whether `text` mixes characters from more than one script.
+///
+/// Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+/// `-1` as "unknown", never as either answer.
 #[ffi_export]
-fn disarm_is_mixed_script(text: char_p::Ref<'_>) -> bool {
-    api::is_mixed_script(&arg(text))
+fn disarm_is_mixed_script(text: char_p::Ref<'_>) -> i8 {
+    guard_bool(|| api::is_mixed_script(&arg(text)))
 }
 
 /// Whether `text` mixes strong LTR and strong RTL characters ("BiDi Swap").
+///
+/// Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+/// `-1` as "unknown", never as either answer.
 #[ffi_export]
-fn disarm_has_bidi_conflict(text: char_p::Ref<'_>) -> bool {
-    api::has_bidi_conflict(&arg(text))
+fn disarm_has_bidi_conflict(text: char_p::Ref<'_>) -> i8 {
+    guard_bool(|| api::has_bidi_conflict(&arg(text)))
 }
 
 /// All twelve UAX #9 explicit formatting characters, uncontexted (#778).
@@ -767,31 +795,42 @@ fn disarm_has_bidi_conflict(text: char_p::Ref<'_>) -> bool {
 /// blind to these; the two are disjoint. The anomaly detector's `bidi` kind reports nine
 /// of the twelve, holding back LRM, RLM and ALM because a lone directional mark is
 /// ordinary in right-to-left text.
+///
+/// Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+/// `-1` as "unknown", never as either answer.
 #[ffi_export]
-fn disarm_has_bidi_control(text: char_p::Ref<'_>) -> bool {
-    api::has_bidi_control(&arg(text))
+fn disarm_has_bidi_control(text: char_p::Ref<'_>) -> i8 {
+    guard_bool(|| api::has_bidi_control(&arg(text)))
 }
 
 // ── Measurements (infallible) ───────────────────────────────────────────────────
 
 /// Number of grapheme clusters (user-perceived characters) in `text`.
+///
+/// Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+/// length.
 #[ffi_export]
-fn disarm_grapheme_len(text: char_p::Ref<'_>) -> u64 {
-    api::grapheme_len(&arg(text)) as u64
+fn disarm_grapheme_len(text: char_p::Ref<'_>) -> i64 {
+    guard_count(|| api::grapheme_len(&arg(text)))
 }
 
 /// Total terminal display width of `text` (`ambiguous_wide` treats ambiguous
 /// East-Asian width characters as wide).
+///
+/// Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+/// width.
 #[ffi_export]
-fn disarm_terminal_width(text: char_p::Ref<'_>, ambiguous_wide: bool) -> u64 {
-    let width = if ambiguous_wide {
-        api::AmbiguousWidth::Wide
-    } else {
-        api::AmbiguousWidth::Narrow
-    };
-    api::TerminalWidth::new()
-        .ambiguous_width(width)
-        .run(&arg(text)) as u64
+fn disarm_terminal_width(text: char_p::Ref<'_>, ambiguous_wide: bool) -> i64 {
+    guard_count(|| {
+        let width = if ambiguous_wide {
+            api::AmbiguousWidth::Wide
+        } else {
+            api::AmbiguousWidth::Narrow
+        };
+        api::TerminalWidth::new()
+            .ambiguous_width(width)
+            .run(&arg(text))
+    })
 }
 
 // ── Structured reports (JSON transport, #553) ───────────────────────────────────

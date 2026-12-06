@@ -181,19 +181,22 @@ def test_the_threat_model_states_what_the_script_checks() -> None:
 
 # Where each binding's exports are, and how to find their names: Node's `#[napi]` items,
 # Ruby's methods (the functions `init` registers) and the C ABI's `#[ffi_export]`
-# functions that have an error value to return. Each export's body must run inside one of
-# the binding's guards, which turn a panic into the binding's error.
+# functions. Each export's body must run inside one of the binding's guards, which turn a
+# panic into the binding's error.
 GUARDED_EXPORTS = {
     "node": ("bindings/node/src/lib.rs", "napi"),
     "ruby": ("bindings/ruby/ext/disarm/src/lib.rs", "registered"),
     "c": ("bindings/cabi/src/lib.rs", "ffi"),
 }
-GUARDS = ("guard(", "guard_ok(", "guard_ptr(", "guard_or(")
+GUARDS = ("guard(", "guard_ok(", "guard_ptr(", "guard_or(", "guard_bool(", "guard_count(")
 NAPI_ATTRIBUTE = re.compile(r"\s*#\[napi(\((constructor|getter)\))?\]")
 FN = re.compile(r"\s*(?:pub )?fn (\w+)")
-# A C export that returns a `bool`, a number or nothing has no error value, so a panic in
-# one still aborts (THREAT_MODEL.md); every other return type has one.
-C_ERROR_VALUE = re.compile(r"-> (DisarmResult|Option<char_p::Box>|char_p::Box|i8) \{$")
+# The C exports that run outside the guard: neither has an error value to return, and
+# neither can panic. Each maps to its whole body, which the test holds it to, and the reason.
+C_CANNOT_PANIC = {
+    "disarm_key_schema_version": ("api::KEY_SCHEMA_VERSION", "it returns a constant"),
+    "disarm_string_free": ("drop(string);", "it only drops the string it is given"),
+}
 
 
 def _exports(lines: list[str], kind: str) -> list[str]:
@@ -212,24 +215,21 @@ def _exports(lines: list[str], kind: str) -> list[str]:
         while lines[j].lstrip().startswith("#["):
             j += 1
         found = FN.match(lines[j])
-        if not found:
-            continue
-        end = j
-        while not lines[end].rstrip().endswith("{"):
-            end += 1
-        if kind == "napi" or C_ERROR_VALUE.search(lines[end].rstrip()):
+        if found:
             names.append(found.group(1))
     return names
 
 
-def _first_body_line(lines: list[str], name: str) -> str:
-    """The first line of the body of the function `name`."""
+def _body(lines: list[str], name: str) -> list[str]:
+    """The stripped lines of the body of the function `name`, up to its closing brace."""
     at = [i for i, line in enumerate(lines) if (m := FN.match(line)) and m.group(1) == name]
     assert len(at) == 1, f"expected one fn {name}, found {len(at)}"
     i = at[0]
     while not lines[i].rstrip().endswith("{"):
         i += 1
-    return lines[i + 1].strip()
+    indent = lines[at[0]][: len(lines[at[0]]) - len(lines[at[0]].lstrip())]
+    end = next(k for k in range(i + 1, len(lines)) if lines[k].rstrip() == indent + "}")
+    return [line.strip() for line in lines[i + 1 : end]]
 
 
 def test_every_export_runs_inside_the_panic_guard() -> None:
@@ -237,5 +237,24 @@ def test_every_export_runs_inside_the_panic_guard() -> None:
         lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
         names = _exports(lines, kind)
         assert len(names) > 40, f"{binding}: found only {len(names)} exports in {rel}"
-        bare = [n for n in names if not _first_body_line(lines, n).startswith(GUARDS)]
+        exempt = C_CANNOT_PANIC if binding == "c" else {}
+        bare = [n for n in names if n not in exempt and not _body(lines, n)[0].startswith(GUARDS)]
         assert not bare, f"{binding}: these exports run outside the panic guard: {bare}"
+
+
+def test_the_c_exports_outside_the_guard_cannot_panic() -> None:
+    """Each exemption is an export whose body is still the one line that cannot panic, and
+    the threat model names it."""
+    rel, kind = GUARDED_EXPORTS["c"]
+    lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+    names = _exports(lines, kind)
+    threat_model = (ROOT / "THREAT_MODEL.md").read_text(encoding="utf-8")
+    row = re.search(r"^\| C \|.*$", threat_model, re.M)
+    assert row, "THREAT_MODEL.md has no row for C"
+    for name, (body, reason) in C_CANNOT_PANIC.items():
+        assert name in names, f"{name} is exempt from the guard but is not a C export"
+        assert _body(lines, name) == [body], (
+            f"{name} runs outside the guard because {reason}; its body is now "
+            f"{_body(lines, name)}, so run it inside the guard instead"
+        )
+        assert f"`{name}`" in row.group(0), f"THREAT_MODEL.md's C row does not name {name}"

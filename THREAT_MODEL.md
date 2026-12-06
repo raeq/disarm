@@ -228,7 +228,7 @@ process, and the script fails a binding unless that call succeeds. Measured:
 | Node | throws `DisarmError` from the call | `raised DisarmError: disarm panicked: disarm panic probe` |
 | Ruby | raises `Disarm::Error`, a `StandardError`, from the call | `raised Disarm::Error (a StandardError): disarm panicked: disarm panic probe` |
 | Java | throws `java.lang.RuntimeException` from the call | `raised java.lang.RuntimeException` |
-| C | returns an error: the `error` half of a `DisarmResult`, `NULL` from a function that returns a bare `char *`, `-1` from `disarm_is_canonical`. A function that returns a `bool` or a number has no error value, and a panic in one still ends the process | `returned value=NULL error=disarm panicked: disarm panic probe` |
+| C | returns an error: the `error` half of a `DisarmResult`, `NULL` from a function that returns a bare `char *`, `-1` from one that returns an `int8_t` or an `int64_t`. Every C function that can panic returns an error value. The two with none, `disarm_key_schema_version` and `disarm_string_free`, cannot panic | `returned value=NULL error=disarm panicked: disarm panic probe` |
 
 **Registries.** Registration is process-wide. Every thread and every caller in the process
 shares one copy of each registry, and only the Python package exposes the calls that write

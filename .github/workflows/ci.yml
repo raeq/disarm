@@ -518,7 +518,7 @@ jobs:
         # the serial tier itself. The next step runs it.
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short --cov=disarm --cov-report=xml --cov-report=term-missing
+        run: pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short -rs --cov=disarm --cov-report=xml --cov-report=term-missing
 
       - name: Python coverage to the job summary (report only)
         # The measurement the step above already took, rendered where a reviewer sees it
@@ -553,7 +553,7 @@ jobs:
         # `not serial`: this `-m` replaces the one in `addopts` too, and a Hypothesis
         # module can hold a wall-clock test. The serial step above runs it, on a box with
         # no other workers on it (tests/test_serial_tier.py).
-        run: pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile -q --tb=short
+        run: pytest -m "hypothesis and not serial" --hypothesis-profile=pr -n auto --dist loadfile -q --tb=short -rs
 
       - name: The keycap table is current (#1280, #1281)
         # `src/tables/data/keycap_later_steps.tsv` is measured from the presets. A confusables,
@@ -569,7 +569,7 @@ jobs:
       - name: Run doctests
         run: |
           DISARM_DIR=$(python -c "import disarm, os; print(os.path.dirname(disarm.__file__))")
-          pytest --doctest-modules "$DISARM_DIR/__init__.py" "$DISARM_DIR/_compat.py" -q
+          pytest --doctest-modules "$DISARM_DIR/__init__.py" "$DISARM_DIR/_compat.py" -q -rs
 
       - name: Upload coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -668,7 +668,7 @@ jobs:
       - name: Run tests
         # The `test` job's selection. A test whose figure reads the host's `unicodedata`
         # says which UCD it holds for and skips on the others (docs/contributing/testing.md).
-        run: python -m pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short
+        run: python -m pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short -rs
 
   # The Rust core is fully supported too, and a crate builds wherever its consumer does.
   # The `test` job runs `cargo test` on Linux; this runs it on the other two.

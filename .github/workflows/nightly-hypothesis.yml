@@ -97,7 +97,7 @@ jobs:
           SEED=$(python -c 'import secrets; print(secrets.randbelow(2**32))')
           echo "seed=$SEED" >> "$GITHUB_OUTPUT"
           echo "Hypothesis seed: $SEED" | tee hypothesis.log
-          pytest -m "hypothesis and not serial" --hypothesis-profile=nightly --hypothesis-seed="$SEED" --tb=short -q 2>&1 | tee -a hypothesis.log
+          pytest -m "hypothesis and not serial" --hypothesis-profile=nightly --hypothesis-seed="$SEED" --tb=short -q -rs 2>&1 | tee -a hypothesis.log
           exit "${PIPESTATUS[0]}"
 
       - name: Upload the log

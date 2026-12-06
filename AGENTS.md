@@ -10,7 +10,7 @@ disarm is a Unicode canonicalization and UTS-39 confusable-analysis library:
 building blocks for text-security pipelines (homoglyph / bidi / zalgo /
 invisible-character handling) plus standards-based transliteration.
 
-This is a **monorepo**: a single pure-Rust core (`_disarm`) plus five language
+This is a **monorepo**: a single pure-Rust core (the `disarm` crate) plus five language
 bindings that live alongside it: Python (a PyO3 extension exposing the `disarm`
 package), Node.js, Ruby, Java and Kotlin, and a C ABI.
 Keeping the core and all bindings in one repo is a deliberate choice to stop the
@@ -307,7 +307,7 @@ hand-edit dictionary files. All outputs (`data/corpora/`, `data/*_dict.bin`,
 
 ## Code conventions
 
-- Crate name: `_disarm` (PyO3 cdylib + lib)
+- Crate name: `disarm` (cdylib + lib); the Python extension module is `disarm._core`
 - `default = ["hostname"]` is the pure Rust core (no pyo3) plus the hostname check; the
   utility groups `keys`, `emoji`, `fuzzy`, `encoding` are opt-in (#1314, #1330); the
   Python extension is the `extension-module` feature (links libpython — build via

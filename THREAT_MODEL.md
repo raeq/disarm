@@ -149,8 +149,8 @@ and the detector reports the control. A caller whose reviewers read in a termina
 - After `normalize_confusables(text, target)`, the output contains no code point that the
   **bundled** table maps to `target`.
 - Transliteration output is ASCII (enforced at compile time).
-- A panic on any input is a bug. Tests look for one; no lint holds the core to it yet
-  (see [Panics and shared state](#panics-and-shared-state)). The confusable /
+- A panic on any input is a bug. Tests look for one, and the no-panic lints are denied in
+  the core (see [Panics and shared state](#panics-and-shared-state)). The confusable /
   normalization / bidi-stripping transforms are table-driven and linear-time (no regex).
   `unsafe` is forbidden crate-wide (`unsafe_code = "forbid"`).
 
@@ -209,7 +209,8 @@ command (0.16.0 to 0.19.0).
 A panic on any input is a bug. Three test tiers look for one: the fuzz targets in
 `fuzz/fuzz_targets/` (on a pull request that touches `src/`, and nightly), the proptests in
 the core's unit and integration tests (`cargo test`), and the Hypothesis tier
-(`pytest -m hypothesis`, nightly). The no-panic lints (`clippy::panic`, `unwrap_used`,
+(`pytest -m hypothesis`: a derandomized pass of at most 50 examples per test on every pull
+request, and the full budget with a fresh seed nightly). The no-panic lints (`clippy::panic`, `unwrap_used`,
 `expect_used`, `indexing_slicing` and others) also hold the code to it. They are denied outside
 tests in the core, which includes the Python binding, and in the Node, Ruby, Java and C ABI
 shims. Where a bound is a proven invariant, the item carries an `#[expect]` that names it.

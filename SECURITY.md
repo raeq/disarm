@@ -4,7 +4,7 @@ disarm provides **building blocks for adversarial-text defense** — it is a
 defense-in-depth layer, **not a complete control**. Before relying on it in a security
 context, and before reporting a "bypass," please read the
 **[Threat Model](THREAT_MODEL.md)**: it defines precisely what these mechanisms do, what
-is **out of scope by design**, and how we distinguish a **vulnerability** from a **known
+is **out of scope by design**, and how a **vulnerability** differs from a **known
 limitation**.
 
 ## Supported versions
@@ -48,19 +48,19 @@ output) and points at the **specific** documented invariant or mechanism in the
 AI tools are fine for finding and writing this up — but please **run the reproduction
 yourself before submitting** and confirm it holds against the latest release. A
 speculative "there may be a buffer overflow / use-after-free here" with no reproduction,
-no triggering input, and an author who can't answer follow-up questions is not a report
-we can act on, and we will close it without an extended back-and-forth. This library
-forbids `unsafe` crate-wide, and no-panic and linear-time behaviour are covered by
-property-based tests: 166 `proptest` properties on every pull request, 23 Hypothesis
-fuzz tests over arbitrary text and bytes nightly, and 19 falsifying examples pinned
-across 6 committed regression corpora. So memory-safety claims in particular need a
-concrete trigger.
+no triggering input, and an author who can't answer follow-up questions is not
+actionable, and the maintainer will close it without an extended back-and-forth. This
+library forbids `unsafe` crate-wide and denies the no-panic lints in its core, and
+property-based tests cover no-panic and linear-time behaviour on every pull request and,
+at a larger budget, nightly (the Threat Model's
+[Panics and shared state](THREAT_MODEL.md#panics-and-shared-state) lists the tiers). So
+memory-safety claims in particular need a concrete trigger.
 
 If you're not sure whether your finding is a vulnerability or an out-of-scope
-limitation, that's fine — say so, and lean toward reporting. We would rather triage a
-known limitation than miss a real invariant failure.
+limitation, that's fine — say so, and lean toward reporting. Triaging a known limitation
+costs less than missing a real invariant failure.
 
-## What we treat as a vulnerability
+## What counts as a vulnerability
 
 A case where disarm fails to do what the [Threat Model](THREAT_MODEL.md) says it does —
 for example a documented invariant failing (`normalize_confusables` emitting a code point

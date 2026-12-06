@@ -285,7 +285,10 @@ fn normalize_confusables(
 ) -> Result<String, Error> {
     let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
     let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
-    api::normalize_confusables_with(&text, target, digit_policy)
+    api::NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(digit_policy)
+        .try_run(&text)
         .map(std::borrow::Cow::into_owned)
         .map_err(|e| map_err(&e))
 }

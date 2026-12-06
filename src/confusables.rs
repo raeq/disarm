@@ -1643,7 +1643,11 @@ mod tests {
                 api::DigitPolicy::Tr39,
                 api::DigitPolicy::Preserve,
             ] {
-                public(|| api::normalize_confusables_with(STACK, TargetScript::Latin, policy));
+                public(|| {
+                    api::NormalizeConfusables::new()
+                        .digit_policy(policy)
+                        .try_run(STACK)
+                });
             }
             public(|| STACK.normalize_confusables(TargetScript::Latin));
         }

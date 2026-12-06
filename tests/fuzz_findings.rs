@@ -10,9 +10,9 @@
 //! no code, so none of those five has a section here.
 
 use disarm::api::{
-    find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables,
-    normalize_confusables_with, search_key, CatalogKey, DigitPolicy, OnUnknown, Platform,
-    SanitizeFilename, Scheme, SearchKey, SortKey, TargetScript, Transliterate,
+    find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables, search_key,
+    CatalogKey, DigitPolicy, NormalizeConfusables, OnUnknown, Platform, SanitizeFilename, Scheme,
+    SearchKey, SortKey, TargetScript, Transliterate,
 };
 
 // -- 2. The locators report a character of the input, at its own offset -------------
@@ -293,7 +293,11 @@ fn a_fold_cycle_takes_every_mark_however_many() {
                 DigitPolicy::Tr39,
                 DigitPolicy::Preserve,
             ] {
-                let once = normalize_confusables_with(&text, TargetScript::Latin, policy).unwrap();
+                let once = NormalizeConfusables::new()
+                    .target(TargetScript::Latin)
+                    .digit_policy(policy)
+                    .try_run(&text)
+                    .unwrap();
                 assert_eq!(once, base, "{base} + {n} marks ({policy})");
             }
             assert!(!is_confusable(

@@ -150,6 +150,7 @@ nav:
       - Changelog:
           - Recent releases: CHANGELOG.md
           - Archive: changelog/index.md
+          - 0.21.x: changelog/0.21.md
           - 0.20.x: changelog/0.20.md
           - 0.19.x: changelog/0.19.md
           - 0.18.x: changelog/0.18.md

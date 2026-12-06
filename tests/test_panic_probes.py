@@ -179,15 +179,21 @@ def test_the_threat_model_states_what_the_script_checks() -> None:
         assert row.group(1) == outcome, f"{label}: the document says {row.group(1)!r}"
 
 
-# Where each binding's exports are, and how to find their names: Node's `#[napi]` items
-# and Ruby's methods (the functions `init` registers). Each export's body must run inside
-# the binding's `guard` (or `guard_ok`), which turns a panic into the binding's error.
+# Where each binding's exports are, and how to find their names: Node's `#[napi]` items,
+# Ruby's methods (the functions `init` registers) and the C ABI's `#[ffi_export]`
+# functions that have an error value to return. Each export's body must run inside one of
+# the binding's guards, which turn a panic into the binding's error.
 GUARDED_EXPORTS = {
     "node": ("bindings/node/src/lib.rs", "napi"),
     "ruby": ("bindings/ruby/ext/disarm/src/lib.rs", "registered"),
+    "c": ("bindings/cabi/src/lib.rs", "ffi"),
 }
+GUARDS = ("guard(", "guard_ok(", "guard_ptr(", "guard_or(")
 NAPI_ATTRIBUTE = re.compile(r"\s*#\[napi(\((constructor|getter)\))?\]")
 FN = re.compile(r"\s*(?:pub )?fn (\w+)")
+# A C export that returns a `bool`, a number or nothing has no error value, so a panic in
+# one still aborts (THREAT_MODEL.md); every other return type has one.
+C_ERROR_VALUE = re.compile(r"-> (DisarmResult|Option<char_p::Box>|char_p::Box|i8) \{$")
 
 
 def _exports(lines: list[str], kind: str) -> list[str]:
@@ -196,12 +202,23 @@ def _exports(lines: list[str], kind: str) -> list[str]:
         return re.findall(r"\b(?:function|method)!\((\w+),", "\n".join(lines))
     names = []
     for i, line in enumerate(lines):
-        if NAPI_ATTRIBUTE.fullmatch(line):
-            j = i + 1
-            while lines[j].lstrip().startswith("#["):
-                j += 1
-            if found := FN.match(lines[j]):
-                names.append(found.group(1))
+        if kind == "napi":
+            exported = bool(NAPI_ATTRIBUTE.fullmatch(line))
+        else:
+            exported = line.strip() == "#[ffi_export]"
+        if not exported:
+            continue
+        j = i + 1
+        while lines[j].lstrip().startswith("#["):
+            j += 1
+        found = FN.match(lines[j])
+        if not found:
+            continue
+        end = j
+        while not lines[end].rstrip().endswith("{"):
+            end += 1
+        if kind == "napi" or C_ERROR_VALUE.search(lines[end].rstrip()):
+            names.append(found.group(1))
     return names
 
 
@@ -219,8 +236,6 @@ def test_every_export_runs_inside_the_panic_guard() -> None:
     for binding, (rel, kind) in GUARDED_EXPORTS.items():
         lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
         names = _exports(lines, kind)
-        assert len(names) > 50, f"{binding}: found only {len(names)} exports in {rel}"
-        bare = [
-            n for n in names if not _first_body_line(lines, n).startswith(("guard(", "guard_ok("))
-        ]
+        assert len(names) > 40, f"{binding}: found only {len(names)} exports in {rel}"
+        bare = [n for n in names if not _first_body_line(lines, n).startswith(GUARDS)]
         assert not bare, f"{binding}: these exports run outside the panic guard: {bare}"

@@ -17,7 +17,7 @@ mod transliteration;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use std::sync::LazyLock;
 
@@ -49,13 +49,18 @@ const HANGUL_SYLLABLE_COUNT: usize = 11_172;
 include!(concat!(env!("OUT_DIR"), "/hangul_table.rs"));
 const _: () = assert!(HANGUL_OFFSETS.len() == HANGUL_SYLLABLE_COUNT + 1);
 
-/// Global user-registered language tables protected by RwLock.
-/// Reads (lookups) take a read lock — zero contention.
-/// Writes (registration) take a write lock — rare, only during setup.
-static LANG_TABLES: LazyLock<RwLock<HashMap<String, HashMap<char, String>>>> =
-    LazyLock::new(|| RwLock::new(HashMap::new()));
+/// The registries' names, as a poisoned lock's error reports them.
+const LANGS: &str = "registered languages";
+const REPLACEMENTS_NAME: &str = "registered replacements";
+const GATE: &str = "registration gate";
 
-static GLOBAL_REPLACEMENTS: LazyLock<RwLock<HashMap<String, String>>> =
+/// The user-registered language tables, by code.
+///
+/// Each table is shared, so a transliteration takes one for the whole text
+/// ([`registered_lang_map`]) and a registration that lands mid-text cannot give one
+/// output two tables. [`register_lang`] is the only writer: it builds a new map and
+/// swaps it in (`crate::lock::swap`), so a reader sees the old map or the new one.
+static LANG_TABLES: LazyLock<RwLock<HashMap<String, Arc<HashMap<char, String>>>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// A compiled longest-match replacement automaton plus the replacement value for
@@ -69,11 +74,28 @@ struct ReplacementAutomaton {
     values: Vec<String>,
 }
 
-/// The longest-match automaton for [`GLOBAL_REPLACEMENTS`], rebuilt by every
-/// mutator while it holds the table write lock so the two never diverge. `None`
-/// when the table is empty. Read (only) by [`apply_replacements`].
-static GLOBAL_REPLACEMENTS_AC: LazyLock<RwLock<Option<ReplacementAutomaton>>> =
-    LazyLock::new(|| RwLock::new(None));
+/// The registered replacements and the longest-match automaton built from them.
+///
+/// Built whole outside the lock and swapped in as one value, so the table and its
+/// automaton never disagree and a reader sees the old pair or the new one.
+#[derive(Default)]
+struct Replacements {
+    map: HashMap<String, String>,
+    /// `None` when `map` has no non-empty key.
+    automaton: Option<ReplacementAutomaton>,
+}
+
+impl Replacements {
+    fn new(map: HashMap<String, String>) -> Self {
+        let automaton = build_replacement_automaton(&map);
+        Self { map, automaton }
+    }
+}
+
+/// Read by [`apply_registered_replacements`]; written only by the replacement
+/// mutators below, each of which swaps in a new [`Replacements`].
+static REPLACEMENTS: LazyLock<RwLock<Replacements>> =
+    LazyLock::new(|| RwLock::new(Replacements::default()));
 
 /// Build a `LeftmostLongest` replacement automaton from `map`, or `None` if the
 /// map has no non-empty keys. Patterns are sorted for a deterministic,
@@ -90,16 +112,6 @@ fn build_replacement_automaton(map: &HashMap<String, String>) -> Option<Replacem
         .expect("replacement keys are valid aho-corasick patterns");
     let values = keys.iter().map(|k| map[*k].clone()).collect();
     Some(ReplacementAutomaton { ac, values })
-}
-
-/// Rebuild [`GLOBAL_REPLACEMENTS_AC`] from `map`. Call while holding the
-/// `GLOBAL_REPLACEMENTS` write lock (the consistent lock order: table then
-/// automaton) so the automaton stays in sync with the table.
-fn rebuild_replacement_automaton(map: &HashMap<String, String>) {
-    let built = build_replacement_automaton(map);
-    let mut slot =
-        crate::lock::recover_lock(GLOBAL_REPLACEMENTS_AC.write(), "GLOBAL_REPLACEMENTS_AC");
-    *slot = built;
 }
 
 /// Fast "is the replacement table non-empty?" flag. Lets `apply_replacements`
@@ -120,56 +132,60 @@ static HAS_REPLACEMENTS: AtomicBool = AtomicBool::new(false);
 /// Kept in sync by [`register_lang`] (the only `LANG_TABLES` mutator).
 static HAS_REGISTERED_LANGS: AtomicBool = AtomicBool::new(false);
 
-/// Once sealed, the registration tables (langs + replacements) are frozen so an
-/// application can configure registrations at startup and then prevent any later
-/// code (a request handler, an imported library) from mutating the
-/// process-global canonicalization that every caller shares (#64). One-way latch.
+/// Serialises the registry writers with each other and with [`seal_registrations`],
+/// and holds the seal: `true` once sealed (#64), a one-way latch that freezes the
+/// registrations every caller in the process shares.
 ///
-/// Enforcement note: this flag is the *state*; rejection of register/remove/
-/// clear is performed one layer up, by `unsealed_gate` in `transliterate.rs`, which
-/// the Rust API and the PyO3 entry points both go through and which holds
-/// [`REGISTRATION_GATE`] for the whole mutation. The `tables::` mutators themselves
-/// do **not** consult this flag — do not assume sealing is enforced at this layer.
-static REGISTRATIONS_SEALED: AtomicBool = AtomicBool::new(false);
+/// A writer copies the registry it changes, edits the copy, and swaps it in, so two
+/// writers at once would each edit a copy of the same table and the second swap would
+/// drop the first one's change; every writer therefore takes a [`Gate`]. The seal check,
+/// the language cap and the swap all happen under one hold of the gate, so a
+/// registration either completes before a seal or fails after it, and two registrations
+/// cannot both take the last language slot. A TLA+ model found both races when each
+/// check took its own lock (`formal/tla/Concurrency`, `Registration_rust.cfg`).
+///
+/// No Python code runs under the gate: the emoji setter drops the provider it replaced
+/// only after releasing it.
+static REGISTRATION_GATE: Mutex<bool> = Mutex::new(false);
 
-/// Serialises every registration mutation with [`seal_registrations`].
-///
-/// The seal check, the language-cap check and the write each took and released their
-/// own lock or atomic, so a registration that had passed the seal check could land
-/// after `seal_registrations()` returned, and two registrations racing for the last
-/// language slot could both take it. A TLA+ model found both
-/// (`formal/tla/Concurrency`, `Registration_rust.cfg`); the Python binding never saw
-/// them because it holds the GIL across the whole call, which the Rust API does not.
-/// Every mutator now holds this gate from its seal check to the end of its write (see
-/// `transliterate::unsealed_gate`), and sealing takes it too, so a seal either
-/// precedes a mutation, which then fails, or follows it completely.
-///
-/// It guards no data, so a poisoned gate is simply taken: there is nothing it could
-/// have left half-written. No Python code runs under it: the emoji setter drops the
-/// provider it replaced only after releasing the gate.
-static REGISTRATION_GATE: Mutex<()> = Mutex::new(());
-
-/// Take [`REGISTRATION_GATE`].
-pub(crate) fn registration_gate() -> MutexGuard<'static, ()> {
-    REGISTRATION_GATE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+/// A held [`REGISTRATION_GATE`] on unsealed registries. Every registry writer takes
+/// one, so none runs while another does or after the seal.
+pub(crate) struct Gate {
+    _held: MutexGuard<'static, bool>,
 }
 
-/// Seal the global registration tables: subsequent register/remove/clear calls
-/// fail. Idempotent and irreversible (by design — sealing is a security latch).
+/// Take the registration gate for the mutation `op`.
+///
+/// # Errors
+///
+/// `Sealed` once [`seal_registrations`] has run, and `RegistryPoisoned` if a writer
+/// panicked while holding the gate.
+pub(crate) fn unsealed_gate(op: &str) -> Result<Gate, crate::ErrorRepr> {
+    let held = crate::lock::lock_mutex(&REGISTRATION_GATE, GATE)?;
+    if *held {
+        return Err(crate::ErrorRepr::Sealed { op: op.to_owned() });
+    }
+    Ok(Gate { _held: held })
+}
+
+/// Seal the registries: every later register/remove/clear call fails. Idempotent and
+/// irreversible (by design — sealing is a security latch).
 ///
 /// Takes [`REGISTRATION_GATE`], so a mutation in progress finishes first and none
-/// starts after this returns.
+/// starts after this returns. A poisoned gate is taken anyway: a seal that could fail
+/// would leave the registries open, the one outcome it exists to prevent.
 pub(crate) fn seal_registrations() {
-    let _gate = registration_gate();
-    REGISTRATIONS_SEALED.store(true, Ordering::Release);
+    *REGISTRATION_GATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = true;
     tl_info!("registrations sealed");
 }
 
 /// True if [`seal_registrations`] has been called.
 pub(crate) fn registrations_sealed() -> bool {
-    REGISTRATIONS_SEALED.load(Ordering::Acquire)
+    *REGISTRATION_GATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 // Resource limits live in `crate::limits` (#256); re-exported here so the
@@ -180,12 +196,36 @@ pub use crate::limits::{MAX_REGISTERED_LANGS, MAX_REPLACEMENTS};
 
 /// Return the number of user-registered language profiles.
 pub fn registered_lang_count() -> usize {
-    crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES").len()
+    crate::lock::read_last_swap(&LANG_TABLES, LANGS).len()
 }
 
 /// True if the given language code has been user-registered.
 pub fn has_registered_lang(code: &str) -> bool {
-    crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES").contains_key(code)
+    crate::lock::read_last_swap(&LANG_TABLES, LANGS).contains_key(code)
+}
+
+/// Fail if the registered-language lock is poisoned. Every fallible entry point with a
+/// `lang` calls this (through `validate_lang`) before the engine reads the tables.
+///
+/// Until a language is registered this is one atomic load: [`register_lang`] sets
+/// [`HAS_REGISTERED_LANGS`] before its swap, so no lock can be poisoned while it reads
+/// `false`, and the lock is never touched (or first built) on that path.
+pub(crate) fn check_registered_langs() -> Result<(), crate::ErrorRepr> {
+    if !HAS_REGISTERED_LANGS.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    crate::lock::check(&LANG_TABLES, LANGS)
+}
+
+/// The registered table for `lang`, taken once for a whole text. `None` when `lang` is
+/// not registered; a single atomic load, and no lock, when no language is.
+pub(crate) fn registered_lang_map(lang: &str) -> Option<Arc<HashMap<char, String>>> {
+    if !HAS_REGISTERED_LANGS.load(Ordering::Acquire) {
+        return None;
+    }
+    crate::lock::read_last_swap(&LANG_TABLES, LANGS)
+        .get(lang)
+        .cloned()
 }
 
 /// Accepted BCP-47 language aliases that resolve to a built-in table but are not
@@ -431,19 +471,13 @@ pub fn resolve_lang_map(lang: &str) -> Option<&'static phf::Map<char, &'static s
 
 /// Look up `ch` in the user-registered table for `lang`, if any.
 ///
-/// Gated behind `HAS_REGISTERED_LANGS`: when no language has been registered
-/// (the common case) this is a single Acquire atomic load and **never** touches
-/// `LANG_TABLES.read()`, so the per-character hot path pays no lock. When a
-/// language *is* registered the string is cloned (not leaked), so memory stays
-/// bounded regardless of how many distinct characters are looked up.
+/// When no language has been registered (the common case) this is a single atomic
+/// load (`registered_lang_map`). The string is cloned (not leaked), so memory stays
+/// bounded regardless of how many distinct characters are looked up. The engine takes
+/// the table once per text instead of calling this per character.
 #[inline]
 pub fn lookup_registered(lang: &str, ch: char) -> Option<Cow<'static, str>> {
-    if !HAS_REGISTERED_LANGS.load(Ordering::Acquire) {
-        return None;
-    }
-    let table = crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
-    table
-        .get(lang)
+    registered_lang_map(lang)
         .and_then(|char_map| char_map.get(&ch).cloned())
         .map(Cow::Owned)
 }
@@ -504,7 +538,7 @@ pub fn list_langs() -> Vec<String> {
     // key can only collide with a builtin — BUILTIN_LANGS is sorted (guarded by
     // `builtin_langs_is_sorted`), so binary-search it: O(log n) per key, no
     // per-call allocation, vs the former O(builtins) linear scan (#252 O5.5).
-    let table = crate::lock::recover_lock(LANG_TABLES.read(), "LANG_TABLES");
+    let table = crate::lock::read_last_swap(&LANG_TABLES, LANGS);
     for key in table.keys() {
         if BUILTIN_LANGS.binary_search(&key.as_str()).is_err() {
             langs.push(key.clone());
@@ -515,43 +549,34 @@ pub fn list_langs() -> Vec<String> {
     langs
 }
 
-/// Register a custom language mapping.
+/// Register a custom language mapping, replacing any table already registered for
+/// `code`.
 ///
-/// Returns `Err` if any mapping key is not exactly one Unicode scalar value.
-/// Valid keys must contain exactly one `char`; multi-character strings (e.g.
-/// grapheme clusters written as two or more codepoints) and empty strings are
-/// rejected so that callers receive an explicit diagnostic rather than having
-/// their entry silently discarded.
+/// # Errors
 ///
-/// # Thread Safety
+/// `RegisterLangLimit` when `code` is new and [`MAX_REGISTERED_LANGS`] are registered;
+/// `RegisterLangBadKeys` when a key is not exactly one Unicode scalar value (an empty
+/// key or a multi-character cluster), so the caller hears about it instead of having
+/// the entry silently dropped; `RegistryPoisoned` if the table's lock is poisoned. On
+/// any error nothing is written.
 ///
-/// This function is safe to call from multiple threads.  It acquires a write
-/// lock on `LANG_TABLES` for the duration of the insert.  Reads via
-/// `lookup_lang()` acquire a separate read lock and are wait-free when no
-/// write is in progress.
+/// # Concurrency
 ///
-/// After this call returns, all subsequent `lookup_lang()` calls for the
-/// given language code will see the new mappings.
-///
-/// # Seal
-///
-/// This mutator does **not** consult `REGISTRATIONS_SEALED`.  Seal
-/// enforcement is the **caller's responsibility**: the entry points in
-/// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
-/// the seal cannot overtake it between the check and the write. (#123)
-///
-/// # Concurrency — poison recovery (#117/#251)
-///
-/// The write lock is *recovered*, not propagated, if a thread previously
-/// panicked while holding it (`recover_lock`). A panic *mid-write* can therefore
-/// leave a partially-applied registration visible to later readers — recovery
-/// deliberately favours availability over aborting the process (#64/#117). Once
-/// configuration is complete, seal the registrations (the `_seal_registrations`
-/// entry point) to freeze a known-good table and reject further mutations.
+/// The new table is built outside the lock and swapped in, so a reader sees the old
+/// tables or the new ones. `gate` keeps other writers and the seal out from the cap
+/// check to the swap.
 pub(crate) fn register_lang(
+    _gate: &Gate,
     code: &str,
     mappings: HashMap<String, String>,
-) -> Result<(), Vec<String>> {
+) -> Result<(), crate::ErrorRepr> {
+    let mut tables = crate::lock::read(&LANG_TABLES, LANGS)?.clone();
+    // Re-registering an existing code is always allowed (overwrite, not grow).
+    if tables.len() >= MAX_REGISTERED_LANGS && !tables.contains_key(code) {
+        return Err(crate::ErrorRepr::RegisterLangLimit {
+            max: MAX_REGISTERED_LANGS,
+        });
+    }
     let mut char_map = HashMap::new();
     let mut bad_keys: Vec<String> = Vec::new();
     for (key, value) in mappings {
@@ -569,115 +594,109 @@ pub(crate) fn register_lang(
             "register_lang: rejected non-single-char keys count={}",
             bad_keys.len()
         );
-        return Err(bad_keys);
+        return Err(crate::ErrorRepr::RegisterLangBadKeys {
+            keys: bad_keys
+                .iter()
+                .map(|k| format!("{k:?}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        });
     }
     // #208: metadata only — the lang code (a config identifier) and the mapping
     // count, never the mappings themselves (user-provided content). The var is
     // cfg-gated so it costs nothing when the `log` feature is off.
     #[cfg(feature = "log")]
     let mapping_count = char_map.len();
-    let mut table = crate::lock::recover_lock(LANG_TABLES.write(), "LANG_TABLES");
-    table.insert(code.to_owned(), char_map);
-    // Release so a reader's Acquire load that observes `true` also observes the
-    // insert above (same configure-then-use contract as `HAS_REPLACEMENTS`).
-    HAS_REGISTERED_LANGS.store(!table.is_empty(), Ordering::Release);
+    tables.insert(code.to_owned(), Arc::new(char_map));
+    crate::lock::fault_point("build");
+    // Set before the swap, so a reader that finds the flag clear can skip the lock: a
+    // panic in the swap poisons it with the flag already set. Release pairs with the
+    // readers' Acquire (same configure-then-use contract as `HAS_REPLACEMENTS`); a
+    // reader that sees `true` before the swap lands reads the old tables under the lock.
+    HAS_REGISTERED_LANGS.store(true, Ordering::Release);
+    crate::lock::swap(&LANG_TABLES, &mut tables, LANGS)?;
     tl_info!("register_lang: code={code:?} mappings={mapping_count}");
+    // `tables` now holds the replaced map, dropped here, after the lock.
     Ok(())
 }
 
-/// Register global pre-transliteration replacements.
+/// Register global pre-transliteration replacements, merged into the existing table
+/// (an existing key takes the new value). Use [`clear_replacements`] to wipe the table,
+/// or [`remove_replacement`] to remove a single key.
 ///
-/// Returns `Err(count)` if the new entries would push the total number of
-/// replacements beyond [`MAX_REPLACEMENTS`], where `count` is the number of
-/// entries in the table after any existing keys are overwritten.  No entries
-/// are written in the error case.
+/// # Errors
 ///
-/// # Thread Safety
+/// `RegisterReplacementsLimit` when the merged table would hold more than
+/// [`MAX_REPLACEMENTS`] entries; `RegistryPoisoned` if the table's lock is poisoned. On
+/// any error nothing is written.
 ///
-/// This function is safe to call from multiple threads.  It acquires a
-/// write lock on `GLOBAL_REPLACEMENTS` for the duration of the extend.
+/// # Concurrency
 ///
-/// New entries are merged into the existing table.  Existing keys are
-/// silently overwritten with the new value.  Use [`clear_replacements`]
-/// to wipe the table, or [`remove_replacement`] to remove a single key.
-///
-/// # Seal
-///
-/// This mutator does **not** consult `REGISTRATIONS_SEALED`.  Seal
-/// enforcement is the **caller's responsibility**: the entry points in
-/// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
-/// the seal cannot overtake it between the check and the write. (#123)
-///
-/// # Concurrency — poison recovery (#117/#251)
-///
-/// The write lock is *recovered*, not propagated, if a thread previously
-/// panicked while holding it (`recover_lock`). A panic *mid-write* can therefore
-/// leave a partially-applied registration visible to later readers — recovery
-/// deliberately favours availability over aborting the process (#64/#117). Once
-/// configuration is complete, seal the registrations (the `_seal_registrations`
-/// entry point) to freeze a known-good table and reject further mutations.
-pub(crate) fn register_replacements(replacements: HashMap<String, String>) -> Result<(), usize> {
-    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
-    // Compute worst-case size after merge: existing + all-new (ignoring overlap).
-    // This is conservative but avoids the cost of set-difference computation.
+/// As [`register_lang`]: built outside the lock, swapped in, under `gate`.
+pub(crate) fn register_replacements(
+    _gate: &Gate,
+    replacements: HashMap<String, String>,
+) -> Result<(), crate::ErrorRepr> {
+    let mut map = crate::lock::read(&REPLACEMENTS, REPLACEMENTS_NAME)?
+        .map
+        .clone();
     let new_keys: usize = replacements
         .keys()
-        .filter(|k| !table.contains_key(*k))
+        .filter(|k| !map.contains_key(*k))
         .count();
-    let projected = table.len() + new_keys;
+    let projected = map.len() + new_keys;
     if projected > MAX_REPLACEMENTS {
         // #208/M5: log the limit-rejection (the success path logs tl_info! at the
         // end) — counts only, never replacement keys/values.
         tl_warn!(
             "register_replacements: limit exceeded projected={projected} max={MAX_REPLACEMENTS}"
         );
-        return Err(projected);
+        return Err(crate::ErrorRepr::RegisterReplacementsLimit {
+            max: MAX_REPLACEMENTS,
+            projected,
+        });
     }
-    table.extend(replacements);
-    // Rebuild the longest-match automaton (#242 item 1) while still holding the
-    // table write lock, so the automaton and table never diverge.
-    rebuild_replacement_automaton(&table);
-    // Release so a reader's Acquire load that observes `true` also observes the
-    // table mutation above. (Note: this does not make register-concurrent-with-
-    // transliterate fully ordered — a reader may still observe a stale `false`
-    // and skip; the contract is configure-then-use.)
-    HAS_REPLACEMENTS.store(!table.is_empty(), Ordering::Release);
+    map.extend(replacements);
     // #208: total entry count only — never the replacement keys/values (content).
-    tl_info!("register_replacements: total={}", table.len());
+    tl_info!("register_replacements: total={}", map.len());
+    publish_replacements(map)
+}
+
+/// Remove a single global pre-transliteration replacement by key, under `gate`.
+///
+/// Returns `Ok(true)` if the key was present and removed, `Ok(false)` otherwise.
+pub(crate) fn remove_replacement(_gate: &Gate, key: &str) -> Result<bool, crate::ErrorRepr> {
+    let mut map = crate::lock::read(&REPLACEMENTS, REPLACEMENTS_NAME)?
+        .map
+        .clone();
+    if map.remove(key).is_none() {
+        return Ok(false);
+    }
+    publish_replacements(map)?;
+    Ok(true)
+}
+
+/// Clear all global pre-transliteration replacements, under `gate`.
+pub(crate) fn clear_replacements(_gate: &Gate) -> Result<(), crate::ErrorRepr> {
+    publish_replacements(HashMap::new())
+}
+
+/// Build the automaton for `map` and swap the pair in. The caller holds the gate.
+fn publish_replacements(map: HashMap<String, String>) -> Result<(), crate::ErrorRepr> {
+    let has = !map.is_empty();
+    let mut next = Replacements::new(map);
+    crate::lock::fault_point("build");
+    // Readers take the locked path from here until the swap is done, so a panic in the
+    // swap poisons the lock with the flag set and no reader skips it. The flag is
+    // cleared only after a swap that completed.
+    HAS_REPLACEMENTS.store(true, Ordering::Release);
+    crate::lock::swap(&REPLACEMENTS, &mut next, REPLACEMENTS_NAME)?;
+    // Release so a reader's Acquire load that observes `true` also observes the swap.
+    // (This does not order a registration with a concurrent transliteration: a reader
+    // may still observe a stale `false` and skip. The contract is configure-then-use.)
+    HAS_REPLACEMENTS.store(has, Ordering::Release);
+    // `next` now holds the replaced pair, dropped here, after the lock.
     Ok(())
-}
-
-/// Remove a single global pre-transliteration replacement by key.
-///
-/// Returns `true` if the key was present and removed, `false` otherwise.
-///
-/// # Seal
-///
-/// This mutator does **not** consult `REGISTRATIONS_SEALED`.  Seal
-/// enforcement is the **caller's responsibility**: the entry points in
-/// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
-/// the seal cannot overtake it between the check and the write. (#123)
-pub(crate) fn remove_replacement(key: &str) -> bool {
-    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
-    let removed = table.remove(key).is_some();
-    rebuild_replacement_automaton(&table);
-    HAS_REPLACEMENTS.store(!table.is_empty(), Ordering::Release);
-    removed
-}
-
-/// Clear all global pre-transliteration replacements.
-///
-/// # Seal
-///
-/// This mutator does **not** consult `REGISTRATIONS_SEALED`.  Seal
-/// enforcement is the **caller's responsibility**: the entry points in
-/// `transliterate.rs` hold `unsealed_gate` across the call to this function, so
-/// the seal cannot overtake it between the check and the write. (#123)
-pub(crate) fn clear_replacements() {
-    let mut table = crate::lock::recover_lock(GLOBAL_REPLACEMENTS.write(), "GLOBAL_REPLACEMENTS");
-    table.clear();
-    rebuild_replacement_automaton(&table);
-    HAS_REPLACEMENTS.store(false, Ordering::Release);
 }
 
 /// Apply the registered global pre-transliteration replacements to `text`.
@@ -688,23 +707,53 @@ pub(crate) fn clear_replacements() {
 /// output is never re-scanned, so replacements cannot cascade into each other.
 ///
 /// Returns `Ok(Cow::Borrowed)` (zero allocation) when no replacements are
-/// registered or none match. Returns `Err(size)` if the replaced text would
-/// exceed `max_len` bytes: replacement *values* are caller-controlled and
-/// unbounded in length, so a small input with a large registered value could
-/// otherwise expand past the transliterate() input cap and defeat it. The
-/// output is bounded during construction, so the over-limit allocation is
-/// capped rather than realised in full.
-pub fn apply_replacements(text: &str, max_len: usize) -> Result<Cow<'_, str>, usize> {
-    // Fast path: no replacements registered (single Acquire atomic load,
-    // pairing with the Release stores in the mutators).
+/// registered or none match.
+///
+/// # Errors
+///
+/// `ReplacementOutputTooLarge` if the replaced text would exceed `max_len` bytes:
+/// replacement *values* are caller-controlled and unbounded in length, so a small input
+/// with a large registered value could otherwise expand past the transliterate() input
+/// cap and defeat it. The output is bounded during construction, so the over-limit
+/// allocation is capped rather than realised in full. `RegistryPoisoned` if the
+/// table's lock is poisoned.
+pub fn apply_replacements(text: &str, max_len: usize) -> Result<Cow<'_, str>, crate::Error> {
+    apply_registered_replacements(text, max_len).map_err(crate::Error::from)
+}
+
+/// [`apply_replacements`] with the crate's internal error, for the engine.
+#[inline]
+pub(crate) fn apply_registered_replacements(
+    text: &str,
+    max_len: usize,
+) -> Result<Cow<'_, str>, crate::ErrorRepr> {
+    // Fast path: no replacements registered (single Acquire atomic load, pairing with
+    // the Release stores in the mutators). It neither reads nor first builds the lock.
+    // A writer sets the flag before its swap and clears it only after a completed
+    // one, so a lock a panic poisoned is never skipped here. Inlined into the caller,
+    // with the locked path out of line.
     if !HAS_REPLACEMENTS.load(Ordering::Acquire) {
         return Ok(Cow::Borrowed(text));
     }
+    apply_registered_replacements_locked(text, max_len)
+}
+
+/// The locked path of [`apply_registered_replacements`], for a process that has
+/// registered replacements.
+#[inline(never)]
+fn apply_registered_replacements_locked(
+    text: &str,
+    max_len: usize,
+) -> Result<Cow<'_, str>, crate::ErrorRepr> {
     // #242 item 1: O(n) longest-match via the prebuilt automaton instead of the
-    // former per-position length scan. The automaton is rebuilt with the table.
-    let guard = crate::lock::recover_lock(GLOBAL_REPLACEMENTS_AC.read(), "GLOBAL_REPLACEMENTS_AC");
-    match guard.as_ref() {
-        Some(automaton) => replace_with_automaton(text, automaton, max_len),
+    // former per-position length scan. The automaton is built with the table.
+    let guard = crate::lock::read(&REPLACEMENTS, REPLACEMENTS_NAME)?;
+    match guard.automaton.as_ref() {
+        Some(automaton) => replace_with_automaton(text, automaton, max_len).map_err(|size| {
+            // #208: WARN with sizes only (a resource-limit hit), never the text.
+            tl_warn!("replacement output too large: size={size} max={max_len}");
+            crate::ErrorRepr::ReplacementOutputTooLarge { size, max: max_len }
+        }),
         None => Ok(Cow::Borrowed(text)),
     }
 }
@@ -1083,6 +1132,11 @@ pub(crate) fn phf_tables() -> Vec<crate::phf_integrity::Table> {
 mod tests {
     use super::*;
 
+    /// The registration gate a writer needs. No unit test in this binary seals.
+    fn gate() -> Gate {
+        unsealed_gate("test").expect("the unit tests never seal")
+    }
+
     #[test]
     fn packed_hangul_matches_romanize_hangul() {
         // #237 item 3: the packed blob + offset lookup must return exactly what
@@ -1404,7 +1458,7 @@ mod tests {
         // Register a custom language and verify the mapping is returned.
         let mut mappings = HashMap::new();
         mappings.insert("Ü".to_owned(), "Ue".to_owned());
-        register_lang("_test_cow_lookup", mappings).unwrap();
+        register_lang(&gate(), "_test_cow_lookup", mappings).unwrap();
 
         let first = lookup_lang("_test_cow_lookup", 'Ü');
         let second = lookup_lang("_test_cow_lookup", 'Ü');
@@ -1418,18 +1472,18 @@ mod tests {
         // Keys that are not exactly one Unicode scalar value must be rejected.
         let mut mappings = HashMap::new();
         mappings.insert("AB".to_owned(), "ab".to_owned());
-        let result = register_lang("_test_bad_key", mappings);
-        assert!(result.is_err());
-        let bad = result.unwrap_err();
-        assert_eq!(bad, vec!["AB".to_owned()]);
+        let err = register_lang(&gate(), "_test_bad_key", mappings).unwrap_err();
+        assert_eq!(err.code(), "register_lang_bad_keys");
+        assert!(err.to_string().ends_with("\"AB\""), "{err}");
+        assert!(!has_registered_lang("_test_bad_key"));
     }
 
     #[test]
     fn test_register_lang_rejects_empty_key() {
         let mut mappings = HashMap::new();
         mappings.insert(String::new(), "x".to_owned());
-        let result = register_lang("_test_empty_key", mappings);
-        assert!(result.is_err());
+        let err = register_lang(&gate(), "_test_empty_key", mappings).unwrap_err();
+        assert_eq!(err.code(), "register_lang_bad_keys");
     }
 
     #[test]
@@ -1438,14 +1492,14 @@ mod tests {
         // should see the new value immediately.
         let mut m1 = HashMap::new();
         m1.insert("Ö".to_owned(), "Oe".to_owned());
-        register_lang("_test_inval2", m1).unwrap();
+        register_lang(&gate(), "_test_inval2", m1).unwrap();
 
         let first = lookup_lang("_test_inval2", 'Ö');
         assert_eq!(first.as_deref(), Some("Oe"));
 
         let mut m2 = HashMap::new();
         m2.insert("Ö".to_owned(), "O".to_owned());
-        register_lang("_test_inval2", m2).unwrap();
+        register_lang(&gate(), "_test_inval2", m2).unwrap();
 
         let second = lookup_lang("_test_inval2", 'Ö');
         assert_eq!(second.as_deref(), Some("O"));
@@ -1468,7 +1522,7 @@ mod tests {
         // User-registered results should come back as Cow::Owned (cloned string).
         let mut m = HashMap::new();
         m.insert("X".to_owned(), "ex".to_owned());
-        register_lang("_test_owned", m).unwrap();
+        register_lang(&gate(), "_test_owned", m).unwrap();
 
         let result = lookup_lang("_test_owned", 'X');
         if let Some(cow) = result {
@@ -1478,6 +1532,196 @@ mod tests {
             );
         } else {
             panic!("expected Some from registered lang");
+        }
+    }
+
+    /// A poisoned lock stays poisoned for the life of the process, so each case runs in
+    /// a child process: the test re-runs this binary filtered to itself, with
+    /// `DISARM_POISON_CHILD` set, and the child does the work.
+    mod poisoned {
+        use super::*;
+        use crate::api::{self, Transliterate};
+
+        const CHILD: &str = "DISARM_POISON_CHILD";
+
+        /// True in the child. In the parent, run `test` (its path in this binary) in a
+        /// child process, assert that it ran and passed, and return false.
+        fn in_child(test: &str) -> bool {
+            if std::env::var_os(CHILD).is_some() {
+                return true;
+            }
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([test, "--exact", "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success() && stdout.contains("1 passed"),
+                "child {test}:\n{stdout}\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            false
+        }
+
+        /// Poison `lock` the way a panicking writer would.
+        fn poison<T: Send + Sync>(lock: &RwLock<T>) {
+            std::thread::scope(|s| {
+                let _ = s
+                    .spawn(|| {
+                        let _guard = lock.write().unwrap();
+                        panic!("poison the lock");
+                    })
+                    .join();
+            });
+            assert!(lock.is_poisoned());
+        }
+
+        /// Run `register` on a thread armed to panic at `point`; it must panic.
+        fn panic_at(point: &'static str, register: impl FnOnce() + Send) {
+            std::thread::scope(|s| {
+                let joined = s
+                    .spawn(|| {
+                        crate::lock::arm_fault(point);
+                        register();
+                    })
+                    .join();
+                assert!(joined.is_err(), "no panic at {point}");
+            });
+        }
+
+        fn mapping(from: &str, to: &str) -> HashMap<String, String> {
+            [(from.to_owned(), to.to_owned())].into()
+        }
+
+        fn assert_poisoned<T: std::fmt::Debug>(result: Result<T, crate::Error>) {
+            assert_eq!(result.unwrap_err().code(), "registry_poisoned");
+        }
+
+        #[test]
+        fn languages() {
+            if !in_child("tables::tests::poisoned::languages") {
+                return;
+            }
+            api::register_lang("x-poison", mapping("\u{436}", "zh")).unwrap();
+            poison(&LANG_TABLES);
+            // Every fallible entry point with a `lang` fails, a built-in code included.
+            assert_poisoned(api::validate_lang("de"));
+            assert_poisoned(Transliterate::new().lang("x-poison").try_run("\u{436}"));
+            assert_poisoned(Transliterate::new().lang("de").try_find_untranslatable("x"));
+            #[cfg(feature = "keys")]
+            assert_poisoned(api::search_key("x", Some("de")));
+            assert_poisoned(api::register_lang("x-other", HashMap::new()));
+            // The infallible readers see the tables the last swap left.
+            assert!(api::list_langs().iter().any(|l| l == "x-poison"));
+            #[allow(deprecated)]
+            let lenient = Transliterate::new().lang("x-poison").run("\u{436}");
+            assert_eq!(lenient, "zh");
+            // A call without a `lang` does not read these tables.
+            assert_eq!(api::transliterate("\u{436}").unwrap(), "zh");
+        }
+
+        #[test]
+        fn replacements() {
+            if !in_child("tables::tests::poisoned::replacements") {
+                return;
+            }
+            // A writer that panics in the swap, with nothing registered before it.
+            panic_at("swap", || {
+                let _ = api::clear_replacements();
+            });
+            assert!(REPLACEMENTS.is_poisoned());
+            // The fast path, which skips the lock when nothing is registered, fails too.
+            assert_poisoned(api::transliterate("abc"));
+            assert_poisoned(Transliterate::new().try_find_untranslatable("abc"));
+            assert_poisoned(api::register_replacements(mapping("q", "x")));
+            assert_poisoned(api::remove_replacement("q"));
+            assert_poisoned(api::clear_replacements());
+        }
+
+        #[test]
+        fn gate() {
+            if !in_child("tables::tests::poisoned::gate") {
+                return;
+            }
+            std::thread::scope(|s| {
+                let _ = s
+                    .spawn(|| {
+                        let _held = REGISTRATION_GATE.lock().unwrap();
+                        panic!("poison the gate");
+                    })
+                    .join();
+            });
+            assert_poisoned(api::register_lang("x-gate", HashMap::new()));
+            assert_poisoned(api::register_replacements(mapping("q", "x")));
+            // Readers do not take the gate, and the seal cannot be refused.
+            assert_eq!(api::transliterate("abc").unwrap(), "abc");
+            assert!(!api::registrations_sealed());
+            api::seal_registrations();
+            assert!(api::registrations_sealed());
+        }
+
+        #[test]
+        fn a_panic_building_a_table_leaves_the_old_one() {
+            if !in_child("tables::tests::poisoned::a_panic_building_a_table_leaves_the_old_one") {
+                return;
+            }
+            api::register_lang("x-mid", mapping("\u{436}", "old")).unwrap();
+            panic_at("build", || {
+                let _ = api::register_lang("x-mid", mapping("\u{436}", "new"));
+            });
+            // The tables were never locked for writing, so they read as before.
+            let mid = Transliterate::new().lang("x-mid");
+            assert_eq!(mid.try_run("\u{436}").unwrap(), "old");
+            // The writer held the gate, so no registration runs after it.
+            assert_poisoned(api::register_lang("x-mid", mapping("\u{436}", "new")));
+        }
+
+        #[test]
+        fn a_panic_building_replacements_leaves_the_old_ones() {
+            if !in_child(
+                "tables::tests::poisoned::a_panic_building_replacements_leaves_the_old_ones",
+            ) {
+                return;
+            }
+            api::register_replacements(mapping("q", "old")).unwrap();
+            panic_at("build", || {
+                let _ = api::register_replacements(mapping("q", "new"));
+            });
+            assert_eq!(api::transliterate("q").unwrap(), "old");
+        }
+
+        #[test]
+        fn a_panic_in_the_first_registration_fails_the_readers() {
+            if !in_child(
+                "tables::tests::poisoned::a_panic_in_the_first_registration_fails_the_readers",
+            ) {
+                return;
+            }
+            panic_at("swap", || {
+                let _ = api::register_lang("x-first", mapping("\u{436}", "zh"));
+            });
+            assert!(LANG_TABLES.is_poisoned());
+            // No language was registered before, and the fast path still fails.
+            assert_poisoned(api::validate_lang("de"));
+        }
+
+        #[test]
+        fn a_panic_swapping_a_table_fails_the_readers() {
+            if !in_child("tables::tests::poisoned::a_panic_swapping_a_table_fails_the_readers") {
+                return;
+            }
+            api::register_lang("x-mid", mapping("\u{436}", "old")).unwrap();
+            panic_at("swap", || {
+                let _ = api::register_lang("x-mid", mapping("\u{436}", "new"));
+            });
+            assert!(LANG_TABLES.is_poisoned());
+            assert_poisoned(Transliterate::new().lang("x-mid").try_run("\u{436}"));
+            // The panic came before the exchange, so the infallible reader sees the old
+            // table whole.
+            #[allow(deprecated)]
+            let lenient = Transliterate::new().lang("x-mid").run("\u{436}");
+            assert_eq!(lenient, "old");
         }
     }
 }

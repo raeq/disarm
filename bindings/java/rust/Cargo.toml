@@ -45,6 +45,10 @@ disarm_core = { package = "disarm", version = "0.21", default-features = false, 
 # glue contains no hand-written `unsafe` (handles use a safe integer registry).
 jni = "0.22"
 
+[lints.rust]
+# The panic probe (scripts/measure_binding_panics.py) builds under this cfg only.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(disarm_panic_probe)"] }
+
 # NOTE: no committed `[patch.crates-io]` — like the Node/Ruby bindings, the shipped
 # manifest builds against the PUBLISHED `disarm` core AT A RELEASE BOUNDARY (#830):
 # between releases the glue routinely uses core API that is not published yet, which is

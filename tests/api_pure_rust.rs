@@ -113,7 +113,7 @@ fn encoding_fallible() {
 fn transliteration() {
     use api::{OnUnknown, Scheme, Transliterate};
     // Free-function convenience (all defaults).
-    assert_eq!(api::transliterate("hello"), "hello");
+    assert_eq!(api::transliterate("hello").unwrap(), "hello");
     // Builder with a scheme + replacement policy.
     let out = Transliterate::new()
         .scheme(Scheme::StrictIso9)

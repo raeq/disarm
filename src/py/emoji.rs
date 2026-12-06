@@ -24,19 +24,21 @@ use crate::ErrorMode;
 /// Sentinel for "no custom provider registered".
 static GLOBAL_PROVIDER: LazyLock<RwLock<Option<Py<PyAny>>>> = LazyLock::new(|| RwLock::new(None));
 
-/// Install a global Python emoji provider (or None to reset to default) and hand back
-/// the one it replaced.
+/// The provider registry's name, as a poisoned lock's error reports it.
+const EMOJI_PROVIDER: &str = "emoji provider";
+
+/// Install a global Python emoji provider (or None to reset to default): on return
+/// `provider` holds the one it replaced, and on error the one passed in.
 ///
-/// The caller drops the old provider after the lock is released, never under it. Dropping
+/// The caller drops that provider after the lock is released, never under it. Dropping
 /// a `Py<PyAny>` while attached runs its `__del__` there and then, and that is
 /// arbitrary Python: it can call `set_emoji_provider` or `demojize` (re-entering this
 /// lock on its own thread), or give up the GIL (closing a file does) while another
 /// thread's `demojize` takes the GIL and blocks on the read lock holding it. Both
 /// hung the interpreter; the TLA+ model in `formal/tla/Concurrency` found them and
 /// `tests/test_no_python_under_rust_locks.py` reproduces them.
-fn swap_provider(provider: Option<Py<PyAny>>) -> Option<Py<PyAny>> {
-    let mut guard = crate::lock::recover_lock(GLOBAL_PROVIDER.write(), "GLOBAL_PROVIDER");
-    std::mem::replace(&mut *guard, provider)
+fn swap_provider(provider: &mut Option<Py<PyAny>>) -> Result<(), crate::ErrorRepr> {
+    crate::lock::swap(&GLOBAL_PROVIDER, provider, EMOJI_PROVIDER)
 }
 
 /// Try a Python provider's lookup method.
@@ -279,7 +281,7 @@ pub fn _demojize(
     let effective_provider: Option<Py<PyAny>> = if provider.is_some() {
         provider
     } else {
-        let guard = crate::lock::recover_lock(GLOBAL_PROVIDER.read(), "GLOBAL_PROVIDER");
+        let guard = crate::lock::read(&GLOBAL_PROVIDER, EMOJI_PROVIDER)?;
         guard.as_ref().map(|p| p.clone_ref(py))
     };
 
@@ -339,11 +341,13 @@ pub fn _replace_emoji(text: &str, replacement: &str) -> String {
 #[pyfunction]
 #[pyo3(name = "_set_emoji_provider")]
 #[pyo3(signature = (provider=None))]
-pub fn _set_emoji_provider(provider: Option<Py<PyAny>>) -> PyResult<()> {
-    let old = {
-        let _gate = crate::transliterate::unsealed_gate("set_emoji_provider")?;
-        swap_provider(provider)
-    };
-    drop(old);
+pub fn _set_emoji_provider(mut provider: Option<Py<PyAny>>) -> PyResult<()> {
+    {
+        let _gate = crate::tables::unsealed_gate("set_emoji_provider")?;
+        swap_provider(&mut provider)?;
+    }
+    // The provider replaced (or, on error, the one passed in) is dropped after the gate
+    // and the lock are released: an early return above drops it after the gate too.
+    drop(provider);
     Ok(())
 }

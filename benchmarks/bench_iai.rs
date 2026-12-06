@@ -127,7 +127,7 @@ fn strip_log_injection_doc(text: String) -> usize {
 #[bench::devanagari(doc("devanagari_doc"))]
 #[bench::short(short_unicode())]
 fn transliterate_more(text: String) -> usize {
-    black_box(disarm::api::transliterate(black_box(&text))).len()
+    black_box(disarm::api::transliterate(black_box(&text)).unwrap()).len()
 }
 
 // ── Normalization presets ──────────────────────────────────────────────────────────────

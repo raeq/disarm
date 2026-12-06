@@ -21,7 +21,7 @@ fn main() {
     );
 
     // Standards-based transliteration to ASCII: the one-liner, then the builder.
-    assert_eq!(api::transliterate("Москва"), "Moskva");
+    assert_eq!(api::transliterate("Москва").unwrap(), "Moskva");
     let moscow = Transliterate::new()
         .scheme(Scheme::StrictIso9)
         .on_unknown(OnUnknown::Replace("?".into()))

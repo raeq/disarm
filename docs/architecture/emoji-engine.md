@@ -24,7 +24,7 @@ Orphaned variation selectors and ZWJ characters that appear *before* any emoji m
 
 ## Skin-tone stripping
 
-When `strip_modifiers=True`, the engine strips the `: skin-tone` suffix from CLDR names by searching for `": "` in the matched name. This produces base emoji names (`"thumbs up"`) instead of modified variants (`"thumbs up: medium-dark skin tone"`), which is useful for analytics and indexing where skin-tone distinctions are noise.
+When `strip_modifiers=True`, the engine drops the parts of a CLDR name's qualifier (the text after `": "`) that name a skin tone or a hair component (`red hair`, `curly hair`, `white hair`, `bald`), and the `": "` with them when no part is left. This produces base emoji names (`"thumbs up"`) instead of modified variants (`"thumbs up: medium-dark skin tone"`), which is useful for analytics and indexing where skin-tone distinctions are noise. The other parts stay: `"flag: United States"` is unchanged, and `"person running: light skin tone, facing right"` becomes `"person running: facing right"`.
 
 ## Provider protocol
 

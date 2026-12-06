@@ -51,9 +51,11 @@ def demojize(
             replacement the naming options do not apply and are ignored: *strip_modifiers*,
             *errors*, *replace_with* and *provider* all describe what to **call** an
             emoji, and this caller has said not to call it anything.
-        strip_modifiers: If True, collapse skin tone and hair style variants
-            to their base form (e.g. "woman raising hand" instead of
-            "woman raising hand: medium-dark skin tone").
+        strip_modifiers: If True, drop the skin tones and the hair components (red hair,
+            curly hair, white hair, bald) from each name and keep the rest of it:
+            "woman raising hand: medium-dark skin tone" becomes "woman raising hand",
+            and "flag: United States" stays whole. "blond hair" and "beard" stay,
+            because they name base emoji (U+1F471, U+1F9D4), not a modifier.
         errors: How to handle an emoji that neither the provider nor the built-in CLDR
                 table names. As bundled that is 122 single code points: the 26 regional
                 indicators, which CLDR names only in pairs, and the 96 Plane 14 tag

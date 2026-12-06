@@ -1,6 +1,19 @@
 //! The text presets: `canonicalize`, `canonicalize_strict`, `strip_obfuscation`,
 //! `strip_format` and `ml_normalize`, each a step list that returns normalized text.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 use super::guard::Actionable;
@@ -271,6 +284,10 @@ pub(crate) fn ml_normalize<'a>(
 /// automatically reaches both, and the assertion below turns "someone removed or
 /// duplicated `FoldCase`" into a build failure rather than a behaviour change nobody
 /// notices. `Step::Nfkc` is only the array's initial filler; every slot is overwritten.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "only `const STEPS_NO_FOLD` calls it outside tests: an index out of range fails the build, not a caller"
+)]
 pub(super) const fn without_fold_case(steps: &[Step; 11]) -> [Step; 10] {
     let mut out = [Step::Nfkc; 10];
     let mut read = 0;
@@ -305,6 +322,10 @@ pub(super) const fn without_fold_case(steps: &[Step; 11]) -> [Step; 10] {
 /// Strips bidirectional overrides (which can visually reorder text to hide
 /// malicious content), control characters, and zero-width injections, then
 /// collapses runs of whitespace to single spaces.
+#[expect(
+    clippy::expect_used,
+    reason = "the five steps' arms return `Ok` unconditionally, and `check_growth` fails only when a step adds 10 MiB, which deleting and collapsing cannot"
+)]
 pub(crate) fn strip_format(text: &str) -> Cow<'_, str> {
     static_steps! {
         const STEPS;

@@ -23,6 +23,10 @@ use crate::{emoji, invisibles, whitespace};
 /// non-ASCII code points (`norm`/`bidi`/`zero_width`/`invisible`/`transliterate`/
 /// `demojize`), and `fold_case`/`confusables` span both tiers. `classify` applies
 /// the relevant subset per character.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one bit per codepoint class, read independently per character"
+)]
 #[derive(Clone, Copy)]
 pub(super) struct Actionable {
     // ── ASCII-byte classes ──
@@ -113,14 +117,14 @@ impl Actionable {
                 | Step::ConfusablesMarkFixedPointCtx(target) => {
                     // The guard's confusable-source check is Latin-specific (the
                     // ASCII set is generated from confusables_to_latin.tsv and the
-                    // non-ASCII check uses `resolve_confusable_map("latin")`). Other
+                    // non-ASCII check uses the latin map). Other
                     // targets rewrite *different* sources — the Cyrillic map rewrites
                     // ASCII `A`/`B`/`a`/`b` — so a non-Latin target classified here
                     // would let the guard skip input the fold would change. Reject it
                     // loudly: a non-Latin confusable preset needs target-aware tables.
-                    // Byte comparison rather than `==`: `str` equality is not const.
+                    // `matches!` rather than `==`: a derived `PartialEq` is not const.
                     assert!(
-                        matches!(target.as_bytes(), b"latin"),
+                        matches!(target, crate::confusables::Target::Latin),
                         // A plain message: formatting macros are not const, and the
                         // target is visible at the call site that trips this anyway.
                         "fast-path guard supports only Latin confusable targets; the \

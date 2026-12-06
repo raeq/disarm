@@ -50,7 +50,7 @@ pub(crate) fn is_canonical(text: &str, preset: &str) -> Result<bool, crate::Erro
         "ml_normalize" => ml_normalize(text, None, "cldr", true)?,
         // Since `PRESETS` lists it (Finding 5 of the Lean model in `formal/lean/Presets`):
         // the registry the docstring names is the one this dispatch has to accept.
-        "skeleton_key" => skeleton_key(text, "numeric")?,
+        "skeleton_key" => skeleton_key(text, crate::confusables::DigitPolicy::Numeric)?,
         // Profiles are the other half of the registry. A pipeline returns an owned String,
         // so the borrow fast path is unavailable, but the comparison is still the answer.
         other => match crate::pipeline::get_pipeline(other)? {

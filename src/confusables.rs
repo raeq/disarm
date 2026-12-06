@@ -52,10 +52,64 @@ fn skipped_by_detection(ch: char, letters_detect: bool) -> bool {
     ch.is_ascii_graphic() && !(letters_detect && ch.is_ascii_alphabetic())
 }
 
-/// Whether an ASCII letter can be a detection under `target_script`: every table but the
-/// latin one maps some ([`skipped_by_detection`]).
-fn ascii_letters_detect(target_script: &str) -> bool {
-    target_script != "latin"
+/// Whether an ASCII letter can be a detection under `target`: every table but the latin
+/// one maps some ([`skipped_by_detection`]).
+fn ascii_letters_detect(target: Target) -> bool {
+    target != Target::Latin
+}
+
+/// The script a fold maps onto: one bundled table each.
+///
+/// The one list of the targets and their tokens. `crate::api::TargetScript` converts to it,
+/// and each binding boundary parses a caller's token here, once, so nothing below the
+/// boundary takes a target as a string and every target has a table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Target {
+    Latin,
+    Cyrillic,
+    Arabic,
+    Hebrew,
+}
+
+impl Target {
+    /// Every target, in the order the error message names them.
+    pub(crate) const ALL: [Target; 4] = [
+        Target::Latin,
+        Target::Cyrillic,
+        Target::Arabic,
+        Target::Hebrew,
+    ];
+
+    /// The token the tables are keyed by: `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"`.
+    pub(crate) fn as_token(self) -> &'static str {
+        match self {
+            Target::Latin => "latin",
+            Target::Cyrillic => "cyrillic",
+            Target::Arabic => "arabic",
+            Target::Hebrew => "hebrew",
+        }
+    }
+
+    /// The target `token` names. Case-sensitive.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ErrorRepr::InvalidTargetScript`] naming the offending token.
+    pub(crate) fn from_token(token: &str) -> Result<Self, crate::ErrorRepr> {
+        Self::ALL
+            .into_iter()
+            .find(|target| target.as_token() == token)
+            .ok_or_else(|| crate::ErrorRepr::InvalidTargetScript {
+                got: token.to_owned(),
+            })
+    }
+
+    /// The tokens, quoted and comma-joined, for the `InvalidTargetScript` message.
+    pub(crate) fn accepted_tokens() -> String {
+        Self::ALL
+            .map(|target| format!("'{}'", target.as_token()))
+            .join(", ")
+    }
 }
 
 /// The three digit policies, as a type rather than a string (#646 §2).
@@ -64,7 +118,8 @@ fn ascii_letters_detect(target_script: &str) -> bool {
 /// `Step::Confusables` could not carry it and no preset could express the setting. As a
 /// `Copy` enum it lives on the step, which is where the decision in
 /// `docs/architecture/prototype-policy.md` §3 puts it: the policy is a property of the
-/// fold, not of one function's signature.
+/// fold, not of one function's signature. The one list of the policies and their tokens:
+/// `crate::api::DigitPolicy` converts to it, and the binding boundaries parse here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DigitPolicy {
     /// disarm's reading: a non-Latin digit folds to the ASCII digit, so a number in
@@ -123,21 +178,23 @@ pub(crate) fn did_not_converge(passes: usize) -> crate::ErrorRepr {
     crate::ErrorRepr::FoldDidNotConverge { passes }
 }
 
-/// Validate the `digit_policy` parameter (#561).
-///
-/// `"numeric"` (default) keeps disarm's reading: a non-Latin digit folds to the ASCII
-/// digit, so a number in running prose stays a number. `"tr39"` selects upstream's, which
-/// folds most of them to a Latin letter (Devanagari zero → `o`) — correct for an
-/// identifier skeleton, where the only job is to make two confusable identifiers collide.
-/// Three of the 47 divergent rows do not land on a letter: `٠` and `۰` fold to `.`, and
-/// `𑣣` folds to the two characters `rn`. A skeleton feeding a label- or path-shaped key
-/// has to allow for that extra `.`.
-fn validate_digit_policy(digit_policy: &str) -> Result<(), crate::ErrorRepr> {
-    DigitPolicy::from_token(digit_policy).map(|_| ())
-}
-
 impl DigitPolicy {
+    /// Every policy, in the order the error message names them.
+    pub(crate) const ALL: [DigitPolicy; 3] = [
+        DigitPolicy::Numeric,
+        DigitPolicy::Tr39,
+        DigitPolicy::Preserve,
+    ];
+
     /// The token `from_token` accepts for this value; what `steps()` reports (#646).
+    ///
+    /// `"numeric"` (default) keeps disarm's reading: a non-Latin digit folds to the ASCII
+    /// digit, so a number in running prose stays a number. `"tr39"` selects upstream's,
+    /// which folds most of them to a Latin letter (Devanagari zero → `o`) — correct for an
+    /// identifier skeleton, where the only job is to make two confusable identifiers
+    /// collide. Three of the 47 divergent rows do not land on a letter: `٠` and `۰` fold to
+    /// `.`, and `𑣣` folds to the two characters `rn`. A skeleton feeding a label- or
+    /// path-shaped key has to allow for that extra `.`.
     pub(crate) fn as_token(self) -> &'static str {
         match self {
             Self::Numeric => "numeric",
@@ -146,34 +203,32 @@ impl DigitPolicy {
         }
     }
 
-    /// The one place the wire token maps to the enum.
-    ///
-    /// The `&str` and enum forms of the fold grew up separately — `normalize_confusables_cow`
-    /// compares tokens, `normalize_confusables_into` matches variants — so the accepted set
-    /// was written twice. `validate_digit_policy` now delegates here, which makes a new
-    /// policy one edit rather than two that can disagree.
+    /// The policy `token` names. Case-sensitive.
     ///
     /// # Errors
     ///
     /// [`crate::ErrorRepr::InvalidDigitPolicy`] naming the offending token.
     pub(crate) fn from_token(token: &str) -> Result<Self, crate::ErrorRepr> {
-        match token {
-            "numeric" => Ok(Self::Numeric),
-            "tr39" => Ok(Self::Tr39),
-            "preserve" => Ok(Self::Preserve),
-            _ => Err(crate::ErrorRepr::InvalidDigitPolicy {
+        Self::ALL
+            .into_iter()
+            .find(|policy| policy.as_token() == token)
+            .ok_or_else(|| crate::ErrorRepr::InvalidDigitPolicy {
                 got: token.to_owned(),
-            }),
-        }
+            })
+    }
+
+    /// The tokens, quoted, for the `InvalidDigitPolicy` message.
+    pub(crate) fn accepted_tokens() -> String {
+        crate::error::quoted_alternatives(Self::ALL.map(Self::as_token))
     }
 }
 
 /// Resolve one character under the chosen digit policy (#561).
 ///
-/// `tr39_digits` is `digit_policy == "tr39" && target_script == "latin"`: the override set
-/// is generated from the **Latin** table and its values are TR39's Latin targets, so it is
+/// `tr39_digits` is `DigitPolicy::Tr39` under `Target::Latin`: the override set is
+/// generated from the **Latin** table and its values are TR39's Latin targets, so it is
 /// meaningless — and actively wrong — for any other target. Consulting it under
-/// `target_script = "cyrillic"` would emit a Latin letter into a Cyrillic skeleton, and
+/// `Target::Cyrillic` would emit a Latin letter into a Cyrillic skeleton, and
 /// would invent folds for sources the Cyrillic table deliberately has no row for.
 ///
 /// The override map is consulted only when that flag is set. The numeric path therefore
@@ -191,7 +246,7 @@ impl DigitPolicy {
 /// other), so a separate file would have had to be per-target as well.
 #[inline]
 fn lookup_with_policy(
-    map: Option<tables::ConfusableMap>,
+    map: tables::ConfusableMap,
     ch: char,
     tr39_digits: bool,
     preserve_digits: bool,
@@ -201,28 +256,11 @@ fn lookup_with_policy(
             return Some(over);
         }
     }
-    let hit = map.and_then(|m| m.get(&ch).copied())?;
+    let hit = map.get(&ch).copied()?;
     if preserve_digits && matches!(hit.as_bytes(), [b] if b.is_ascii_digit()) {
         return None;
     }
     Some(hit)
-}
-
-/// Validate the `target_script` parameter.
-///
-/// Supported values: `"latin"`, `"cyrillic"`, `"arabic"`, `"hebrew"` (#792).
-///
-/// This list and the `match` below are the same list written twice, so they are checked
-/// against each other: `crate::api::TargetScript` enumerates the supported values, and
-/// `every_target_script_variant_validates` asserts each variant passes here and that
-/// nothing outside it does.
-fn validate_target_script(target_script: &str) -> Result<(), crate::ErrorRepr> {
-    match target_script {
-        "latin" | "cyrillic" | "arabic" | "hebrew" => Ok(()),
-        _ => Err(crate::ErrorRepr::InvalidTargetScript {
-            got: target_script.to_owned(),
-        }),
-    }
 }
 
 /// Replace Unicode confusable homoglyphs with target-script equivalents.
@@ -246,17 +284,17 @@ fn validate_target_script(target_script: &str) -> Result<(), crate::ErrorRepr> {
 /// differs from `unicodedata.normalize('NFKC', chr(cp))`.
 /// See: <https://paultendo.github.io/posts/unicode-confusables-nfkc-conflict/>
 ///
-/// # Valid `target_script` values
-/// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
-/// [`crate::ErrorRepr`].
+/// # Errors
+/// [`crate::ErrorRepr::FoldDidNotConverge`] if the fold is still changing when its pass
+/// budget runs out.
 #[cfg_attr(
     not(any(feature = "hostname", feature = "extension-module")),
     allow(dead_code)
 )]
 pub(crate) fn normalize_confusables(
     text: &str,
-    target_script: &str,
-    digit_policy: &str,
+    target_script: Target,
+    digit_policy: DigitPolicy,
 ) -> Result<String, crate::ErrorRepr> {
     // Owned wrapper over the borrowing fixed-point form, which is where the loop and its
     // rationale live. `_fixed_cow` borrows on a no-op (#352), so pure-ASCII or
@@ -269,23 +307,21 @@ pub(crate) fn normalize_confusables(
 /// when `text` contains no confusable for the target (the common case), so a
 /// no-op never allocates. A single pass — it only starts building an owned
 /// string at the first character that actually folds.
-pub(crate) fn normalize_confusables_cow<'a>(
-    text: &'a str,
-    target_script: &str,
-    digit_policy: &str,
-) -> Result<std::borrow::Cow<'a, str>, crate::ErrorRepr> {
+pub(crate) fn normalize_confusables_cow(
+    text: &str,
+    target_script: Target,
+    digit_policy: DigitPolicy,
+) -> Result<std::borrow::Cow<'_, str>, crate::ErrorRepr> {
     use std::borrow::Cow;
 
-    validate_target_script(target_script)?;
-    validate_digit_policy(digit_policy)?;
     let map = tables::resolve_confusable_map(target_script);
     // Resolved once, not per character: the default path must not pay for the option.
     // Latin-only: the override set carries TR39's *Latin* targets, so it must never be
     // consulted for another target script (see `lookup_with_policy`).
-    let tr39_digits = digit_policy == "tr39" && target_script == "latin";
+    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == Target::Latin;
     // Unlike `tr39`, this is target-agnostic: it declines to fold a digit at all, so
     // there is no Latin-target restriction to honour.
-    let preserve_digits = digit_policy == "preserve";
+    let preserve_digits = digit_policy == DigitPolicy::Preserve;
 
     // #475/#477: a base + combining-mark cluster (or a conjoining Hangul jamo run, #483)
     // must fold as its precomposed form. Compose-at-lookup can only change something when
@@ -357,11 +393,11 @@ pub(crate) fn normalize_confusables_cow<'a>(
 ///
 /// Borrows on a no-op exactly as `_cow` does (#352): input with nothing to fold is
 /// already a fixed point, so the common case still never allocates.
-pub(crate) fn normalize_confusables_fixed_cow<'a>(
-    text: &'a str,
-    target_script: &str,
-    digit_policy: &str,
-) -> Result<std::borrow::Cow<'a, str>, crate::ErrorRepr> {
+pub(crate) fn normalize_confusables_fixed_cow(
+    text: &str,
+    target_script: Target,
+    digit_policy: DigitPolicy,
+) -> Result<std::borrow::Cow<'_, str>, crate::ErrorRepr> {
     let mut cur = match normalize_confusables_cow(text, target_script, digit_policy)? {
         // Borrowed ⇒ nothing folded ⇒ the input is already a fixed point (the common case).
         std::borrow::Cow::Borrowed(s) => return Ok(std::borrow::Cow::Borrowed(s)),
@@ -376,11 +412,15 @@ pub(crate) fn normalize_confusables_fixed_cow<'a>(
             std::borrow::Cow::Owned(next) => cur = next,
         }
     }
-    let tr39_digits = digit_policy == "tr39" && target_script == "latin";
+    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == Target::Latin;
     converge_slow(
         cur,
         &fold_pass(target_script, digit_policy),
-        &folds(target_script, tr39_digits, digit_policy == "preserve"),
+        &folds(
+            target_script,
+            tr39_digits,
+            digit_policy == DigitPolicy::Preserve,
+        ),
     )
     .map(std::borrow::Cow::Owned)
 }
@@ -406,16 +446,16 @@ const CYCLE_RUN_MIN: usize = 8;
 const MAX_SPAN_PASSES: usize = MAX_CONFUSABLE_PASSES + 2 * CYCLE_RUN_MIN;
 
 /// The fold's own pass, for [`converge_slow`].
-fn fold_pass<'p>(
-    target_script: &'p str,
-    digit_policy: &'p str,
-) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> + 'p {
+fn fold_pass(
+    target_script: Target,
+    digit_policy: DigitPolicy,
+) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> {
     move |text| Ok(normalize_confusables_cow(text, target_script, digit_policy)?.into_owned())
 }
 
 /// Whether the fold rewrites `ch`, under the policy flags `normalize_confusables_cow`
 /// and `normalize_confusables_into` resolve.
-fn folds(target_script: &str, tr39_digits: bool, preserve_digits: bool) -> impl Fn(char) -> bool {
+fn folds(target_script: Target, tr39_digits: bool, preserve_digits: bool) -> impl Fn(char) -> bool {
     let map = tables::resolve_confusable_map(target_script);
     move |ch| lookup_with_policy(map, ch, tr39_digits, preserve_digits).is_some()
 }
@@ -425,21 +465,21 @@ fn folds(target_script: &str, tr39_digits: bool, preserve_digits: bool) -> impl 
 /// fold that way, rather than through compose-at-lookup, and meet the same cycles.
 pub(crate) fn converge_fold_then_normalize(
     text: String,
-    target_script: &str,
+    target_script: Target,
     digit_policy: DigitPolicy,
-    form: &str,
+    form: crate::normalize::Form,
 ) -> Result<String, crate::ErrorRepr> {
-    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == "latin";
+    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == Target::Latin;
     let preserve_digits = digit_policy == DigitPolicy::Preserve;
     let pass = |text: &str| {
         let mut buf = String::new();
-        let folded = if normalize_confusables_into(text, target_script, digit_policy, &mut buf)? {
+        let folded = if normalize_confusables_into(text, target_script, digit_policy, &mut buf) {
             buf.as_str()
         } else {
             text
         };
         let mut out = String::with_capacity(folded.len());
-        crate::normalize::normalize_into(folded, form, &mut out)?;
+        crate::normalize::normalize_into(folded, form, &mut out);
         Ok(out)
     };
     converge_slow(
@@ -669,21 +709,19 @@ fn skip_cycle(
 /// caller that keeps `text` pays for the scan and for no copy.
 pub(crate) fn normalize_confusables_into(
     text: &str,
-    target_script: &str,
+    target_script: Target,
     digit_policy: DigitPolicy,
     out: &mut String,
-) -> Result<bool, crate::ErrorRepr> {
-    validate_target_script(target_script)?;
+) -> bool {
     // The cyrillic, hebrew and arabic tables map ASCII sources, so ASCII input is not
     // identity for them. The latin table has held none since #1236, under any digit policy
     // (`no_ascii_character_folds_under_the_latin_target`), so ASCII text is its own result
     // there: a byte scan instead of a table lookup per character.
-    if target_script == "latin" && text.is_ascii() {
-        return Ok(false);
+    if target_script == Target::Latin && text.is_ascii() {
+        return false;
     }
     // Resolve the confusables map once (#236 / #233 review item) instead of
-    // re-dispatching `target_script` for every character. `validate_target_script`
-    // above guarantees `Some`.
+    // re-dispatching `target_script` for every character.
     let map = tables::resolve_confusable_map(target_script);
 
     // The policy is applied here rather than assumed (#646 §2). Until this took a
@@ -691,7 +729,7 @@ pub(crate) fn normalize_confusables_into(
     // every preset — was pinned to `numeric` while the public `normalize_confusables`
     // could be told otherwise. Two call paths into the same fold, one of which could not
     // express the security-relevant setting.
-    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == "latin";
+    let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == Target::Latin;
     let preserve_digits = digit_policy == DigitPolicy::Preserve;
 
     // Text before the first character the table rewrites is copied as it stands, and text
@@ -700,7 +738,7 @@ pub(crate) fn normalize_confusables_into(
     let Some((start, first)) = chars.by_ref().find_map(|(at, ch)| {
         lookup_with_policy(map, ch, tr39_digits, preserve_digits).map(|to| (at, to))
     }) else {
-        return Ok(false);
+        return false;
     };
     out.clear();
     out.reserve(text.len());
@@ -713,7 +751,7 @@ pub(crate) fn normalize_confusables_into(
         }
     }
 
-    Ok(true)
+    true
 }
 
 // ── Coverage introspection (#563) ────────────────────────────────────────────────
@@ -727,14 +765,8 @@ pub(crate) fn normalize_confusables_into(
 
 /// Every upstream confusable source the bundled `target_script` table does not map,
 /// sorted by codepoint.
-///
-/// # Valid `target_script` values
-/// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
-/// [`crate::ErrorRepr`].
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-pub(crate) fn unmapped_confusables(target_script: &str) -> Result<Vec<char>, crate::ErrorRepr> {
-    validate_target_script(target_script)?;
-    Ok(tables::unmapped_confusable_sources(target_script))
+pub(crate) fn unmapped_confusables(target_script: Target) -> Vec<char> {
+    tables::unmapped_confusable_sources(target_script)
 }
 
 /// Scan `text` for characters upstream marks as confusable that the bundled
@@ -745,22 +777,7 @@ pub(crate) fn unmapped_confusables(target_script: &str) -> Result<Vec<char>, cra
 /// homoglyph whose *precomposed* form is mapped is correctly reported as covered
 /// rather than as a gap. Each report is a character of the caller's `text` at its own
 /// offset ([`crate::compose::input_char_at`]), never one of the composed intermediate.
-///
-/// # Valid `target_script` values
-/// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
-/// [`crate::ErrorRepr`].
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-pub(crate) fn find_unmapped_confusables(
-    text: &str,
-    target_script: &str,
-) -> Result<Vec<(char, usize)>, crate::ErrorRepr> {
-    validate_target_script(target_script)?;
-    Ok(scan_unmapped(text, target_script))
-}
-
-/// The scan behind [`find_unmapped_confusables`], for a `target_script` already
-/// validated (a `crate::api::TargetScript` always is). It cannot fail.
-pub(crate) fn scan_unmapped(text: &str, target_script: &str) -> Vec<(char, usize)> {
+pub(crate) fn find_unmapped_confusables(text: &str, target_script: Target) -> Vec<(char, usize)> {
     let map = tables::resolve_confusable_map(target_script);
 
     let mut out = Vec::new();
@@ -770,7 +787,7 @@ pub(crate) fn scan_unmapped(text: &str, target_script: &str) -> Vec<(char, usize
     // considers it confusable — the second half is what separates "disarm does not
     // touch this" from "disarm cannot neutralize this".
     for (ch, offset) in crate::compose::composed(text) {
-        let mapped = map.is_some_and(|m| m.contains_key(&ch));
+        let mapped = map.contains_key(&ch);
         if !mapped && tables::is_upstream_confusable_source(ch) {
             out.push((crate::compose::input_char_at(text, offset, ch), offset));
         }
@@ -794,25 +811,23 @@ pub(crate) fn scan_unmapped(text: &str, target_script: &str) -> Vec<(char, usize
 /// construction. The character reported is the input's at that offset
 /// ([`crate::compose::input_char_at`]); the target is the fold of what the scan looked up.
 ///
-/// # Valid `target_script` values
-/// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
-/// [`crate::ErrorRepr`].
+/// # Errors
+/// [`crate::ErrorRepr::UnknownScript`] naming the first entry of `allowed_scripts` that is
+/// not a script.
 pub(crate) fn find_confusables(
     text: &str,
-    target_script: &str,
+    target_script: Target,
     allowed_scripts: &[&str],
 ) -> Result<Vec<(char, usize, &'static str)>, crate::ErrorRepr> {
-    validate_target_script(target_script)?;
     let allowed = canonical_scripts(allowed_scripts)?;
     Ok(scan_mapped(text, target_script, &allowed))
 }
 
-/// The scan behind [`find_confusables`], for a `target_script` already validated (a
-/// `crate::api::TargetScript` always is) and `allowed` scripts already canonical. It
-/// cannot fail.
+/// The scan behind [`find_confusables`], for scripts already resolved to their canonical
+/// names (an empty list allows none). It cannot fail.
 pub(crate) fn scan_mapped(
     text: &str,
-    target_script: &str,
+    target_script: Target,
     allowed: &[&'static str],
 ) -> Vec<(char, usize, &'static str)> {
     let map = tables::resolve_confusable_map(target_script);
@@ -823,7 +838,7 @@ pub(crate) fn scan_mapped(
         if skipped_by_detection(ch, letters_detect) {
             continue;
         }
-        if let Some(target) = map.and_then(|m| m.get(&ch)) {
+        if let Some(target) = map.get(&ch) {
             if !allowed.is_empty() && is_allowed(ch, allowed) {
                 continue;
             }
@@ -877,22 +892,7 @@ fn canonical_scripts(names: &[&str]) -> Result<Vec<&'static str>, crate::ErrorRe
 }
 
 /// True if text contains any characters confusable with target-script characters.
-///
-/// # Valid `target_script` values
-/// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
-/// [`crate::ErrorRepr`].
-#[cfg_attr(
-    not(any(feature = "hostname", feature = "extension-module")),
-    allow(dead_code)
-)]
-pub(crate) fn is_confusable(text: &str, target_script: &str) -> Result<bool, crate::ErrorRepr> {
-    validate_target_script(target_script)?;
-    Ok(scan_is_confusable(text, target_script))
-}
-
-/// The scan behind [`is_confusable`], for a `target_script` already validated (a
-/// `crate::api::TargetScript` always is). It cannot fail.
-pub(crate) fn scan_is_confusable(text: &str, target_script: &str) -> bool {
+pub(crate) fn is_confusable(text: &str, target_script: Target) -> bool {
     // #475/#477: detect on the compose-at-lookup form so a decomposed homoglyph can't
     // evade detection (a composed `ç` is confusable; its decomposed `c`+cedilla
     // otherwise is not). See [`crate::compose`].
@@ -903,7 +903,7 @@ pub(crate) fn scan_is_confusable(text: &str, target_script: &str) -> bool {
         if skipped_by_detection(ch, letters_detect) {
             continue;
         }
-        if map.is_some_and(|m| m.contains_key(&ch)) {
+        if map.contains_key(&ch) {
             return true;
         }
     }
@@ -913,6 +913,7 @@ pub(crate) fn scan_is_confusable(text: &str, target_script: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::normalize::Form;
 
     /// The rule, swept over printable ASCII under every target, both halves. An ASCII
     /// letter the table folds is a detection under the cyrillic, hebrew and arabic
@@ -923,13 +924,13 @@ mod tests {
     fn ascii_letters_are_detections_and_ascii_punctuation_is_not() {
         let mut letters = std::collections::BTreeMap::new();
         let mut others = std::collections::BTreeMap::new();
-        for target in crate::api::TargetScript::ALL {
-            let map = tables::resolve_confusable_map(target.as_str()).unwrap();
+        for target in Target::ALL {
+            let map = tables::resolve_confusable_map(target);
             for cp in 0x21u32..0x7Fu32 {
                 let ch = char::from_u32(cp).expect("ASCII is always a scalar value");
                 let s = ch.to_string();
-                let detected = is_confusable(&s, target.as_str()).unwrap();
-                let found = find_confusables(&s, target.as_str(), &[]).unwrap();
+                let detected = is_confusable(&s, target);
+                let found = find_confusables(&s, target, &[]).unwrap();
                 if !map.contains_key(&ch) {
                     assert!(!detected, "U+{cp:04X} {ch:?} ({target:?}) has no row");
                     assert!(
@@ -939,14 +940,14 @@ mod tests {
                 } else if ch.is_ascii_alphabetic() {
                     assert!(detected, "U+{cp:04X} {ch:?} is not reported ({target:?})");
                     assert_eq!(found, [(ch, 0, map[&ch])], "{ch:?} ({target:?})");
-                    *letters.entry(target.as_str()).or_insert(0) += 1;
+                    *letters.entry(target.as_token()).or_insert(0) += 1;
                 } else {
                     assert!(!detected, "U+{cp:04X} {ch:?} is reported ({target:?})");
                     assert!(
                         found.is_empty(),
                         "U+{cp:04X} {ch:?} is located ({target:?})"
                     );
-                    *others.entry(target.as_str()).or_insert(0) += 1;
+                    *others.entry(target.as_token()).or_insert(0) += 1;
                 }
             }
         }
@@ -969,18 +970,20 @@ mod tests {
     fn a_latin_letter_in_a_cyrillic_word_is_detected_under_the_cyrillic_target() {
         let word = "\u{43C}o\u{441}\u{43A}\u{432}\u{430}";
         assert_eq!(
-            normalize_confusables(word, "cyrillic", "numeric").unwrap(),
+            normalize_confusables(word, Target::Cyrillic, DigitPolicy::Numeric).unwrap(),
             "\u{43C}\u{43E}\u{441}\u{43A}\u{432}\u{430}"
         );
-        assert!(is_confusable(word, "cyrillic").unwrap());
+        assert!(is_confusable(word, Target::Cyrillic));
         assert_eq!(
-            find_confusables(word, "cyrillic", &[]).unwrap(),
+            find_confusables(word, Target::Cyrillic, &[]).unwrap(),
             [('o', 2, "\u{43E}")]
         );
         // English against a non-Latin target reports its look-alike letters.
-        assert!(is_confusable("hello", "cyrillic").unwrap());
-        assert!(!is_confusable("hello", "latin").unwrap());
-        assert!(find_confusables("hello", "latin", &[]).unwrap().is_empty());
+        assert!(is_confusable("hello", Target::Cyrillic));
+        assert!(!is_confusable("hello", Target::Latin));
+        assert!(find_confusables("hello", Target::Latin, &[])
+            .unwrap()
+            .is_empty());
     }
 
     /// Both halves. #1236 took the three rows out of the text fold and gave them to the
@@ -990,8 +993,11 @@ mod tests {
     fn the_three_rows_fold_in_the_skeleton_and_nowhere_else() {
         for (source, folded) in [('|', "l"), ('"', "''"), ('`', "'")] {
             let s = source.to_string();
-            assert_eq!(normalize_confusables(&s, "latin", "numeric").unwrap(), s);
-            assert!(!is_confusable(&s, "latin").unwrap());
+            assert_eq!(
+                normalize_confusables(&s, Target::Latin, DigitPolicy::Numeric).unwrap(),
+                s
+            );
+            assert!(!is_confusable(&s, Target::Latin));
             let mut out = String::new();
             assert!(prototype_fold_into(&s, DigitPolicy::Numeric, &mut out));
             assert_eq!(out, folded);
@@ -1001,87 +1007,10 @@ mod tests {
     /// The skip must not become a way of turning the detector off.
     #[test]
     fn a_homoglyph_beside_ascii_punctuation_is_still_detected() {
-        assert!(is_confusable("say \"p\u{0430}ypal\"", "latin").unwrap());
-        let hits = find_confusables("say \"p\u{0430}ypal\"", "latin", &[]).unwrap();
+        assert!(is_confusable("say \"p\u{0430}ypal\"", Target::Latin));
+        let hits = find_confusables("say \"p\u{0430}ypal\"", Target::Latin, &[]).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].0, '\u{0430}');
-    }
-
-    /// The target list is written twice, once as the `match` arms of
-    /// `validate_target_script` and once as `TargetScript`'s variants, so hold them
-    /// together rather than relying on both being edited.
-    #[test]
-    fn every_target_script_variant_validates() {
-        for variant in crate::api::TargetScript::ALL {
-            assert!(
-                validate_target_script(variant.as_str()).is_ok(),
-                "TargetScript::{variant:?} ({:?}) is not accepted by validate_target_script",
-                variant.as_str(),
-            );
-        }
-    }
-
-    /// The third copy of the same list: the error message (#888).
-    ///
-    /// It read `"target_script must be 'latin' or 'cyrillic'"` and stayed that way when
-    /// #792 added Arabic and Hebrew — naming two of the four values it accepts, on all
-    /// three entry points. A caller who trusted it could not discover the two targets
-    /// that cycle existed to add.
-    ///
-    /// The two tests around this one hold the validator and the enum together; nothing
-    /// held the message. It is now derived from `TargetScript::ALL`, and this asserts the
-    /// derivation names every accepted token and nothing else — so a fifth target updates
-    /// the message by construction rather than by someone remembering.
-    #[test]
-    fn the_error_message_names_exactly_the_accepted_scripts() {
-        // A `got` value that is not itself a script name, so the absence checks below
-        // cannot trip over the rejected value being echoed back.
-        let message = crate::ErrorRepr::InvalidTargetScript {
-            got: "klingon".to_owned(),
-        }
-        .to_string();
-        for variant in crate::api::TargetScript::ALL {
-            let quoted = format!("'{}'", variant.as_str());
-            assert!(
-                message.contains(&quoted),
-                "the error does not name the accepted script {quoted}: {message:?}",
-            );
-        }
-        // And nothing it does not accept — including the three largest unsupported
-        // targets in the table, which is what makes the list informative rather than
-        // decorative (#888).
-        for absent in ["'greek'", "'han'", "'hangul'"] {
-            assert!(
-                !message.contains(absent),
-                "the error names {absent}, which is not accepted: {message:?}",
-            );
-        }
-        assert!(
-            message.contains("got 'klingon'"),
-            "the error must still report the offending value: {message:?}",
-        );
-    }
-
-    /// And the other direction: the validator must not accept a token the type cannot
-    /// express, or the enum stops being the definition of what is supported.
-    #[test]
-    fn the_validator_accepts_nothing_outside_the_enum() {
-        let known: Vec<&str> = crate::api::TargetScript::ALL
-            .iter()
-            .map(|v| v.as_str())
-            .collect();
-        for candidate in [
-            "greek", "klingon", "Latin", "LATIN", "", "arabic ", "hebrew\n", "han",
-        ] {
-            if known.contains(&candidate) {
-                continue;
-            }
-            assert!(
-                validate_target_script(candidate).is_err(),
-                "validate_target_script accepted {candidate:?}, which TargetScript cannot \
-                 express",
-            );
-        }
     }
 
     /// Tier-3 exhaustive gate for the fold/compose idempotency invariant (#522).
@@ -1105,22 +1034,22 @@ mod tests {
             .filter_map(char::from_u32)
             .filter(|&c| is_combining_mark(c))
             .collect();
-        for target in crate::api::TargetScript::ALL {
-            let script = target.as_str();
-            let map = tables::resolve_confusable_map(script).unwrap();
+        for target in Target::ALL {
+            let script = target;
+            let map = tables::resolve_confusable_map(script);
             for &base in map.keys() {
                 for &m in &marks {
                     let s: String = [base, m].iter().collect();
-                    let once = normalize_confusables(&s, script, "numeric").unwrap();
-                    let twice = normalize_confusables(&once, script, "numeric").unwrap();
+                    let once = normalize_confusables(&s, script, DigitPolicy::Numeric).unwrap();
+                    let twice = normalize_confusables(&once, script, DigitPolicy::Numeric).unwrap();
                     assert_eq!(
                         once, twice,
-                        "not idempotent: base U+{:04X} + mark U+{:04X} ({script})",
+                        "not idempotent: base U+{:04X} + mark U+{:04X} ({script:?})",
                         base as u32, m as u32
                     );
                     assert!(
-                        !is_confusable(&once, script).unwrap(),
-                        "residual confusable after normalize: base U+{:04X} + mark U+{:04X} ({script}) → {once:?}",
+                        !is_confusable(&once, script),
+                        "residual confusable after normalize: base U+{:04X} + mark U+{:04X} ({script:?}) → {once:?}",
                         base as u32, m as u32
                     );
                 }
@@ -1131,36 +1060,37 @@ mod tests {
     #[test]
     fn test_normalize_confusables_cyrillic() {
         // Cyrillic 'а' (U+0430) → Latin 'a'
-        let result = normalize_confusables("\u{0430}", "latin", "numeric").unwrap();
+        let result =
+            normalize_confusables("\u{0430}", Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(result, "a");
     }
 
     #[test]
     fn test_normalize_confusables_passthrough() {
-        let result = normalize_confusables("hello", "latin", "numeric").unwrap();
+        let result = normalize_confusables("hello", Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(result, "hello");
     }
 
     #[test]
     fn test_normalize_confusables_empty() {
-        let result = normalize_confusables("", "latin", "numeric").unwrap();
+        let result = normalize_confusables("", Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(result, "");
     }
 
     #[test]
     fn test_is_confusable_true() {
         // Cyrillic 'а' is confusable with Latin 'a'
-        assert!(is_confusable("\u{0430}", "latin").unwrap());
+        assert!(is_confusable("\u{0430}", Target::Latin));
     }
 
     #[test]
     fn test_is_confusable_false() {
-        assert!(!is_confusable("hello", "latin").unwrap());
+        assert!(!is_confusable("hello", Target::Latin));
     }
 
     #[test]
     fn test_is_confusable_empty() {
-        assert!(!is_confusable("", "latin").unwrap());
+        assert!(!is_confusable("", Target::Latin));
     }
 
     #[test]
@@ -1173,13 +1103,13 @@ mod tests {
             let nfd: String = std::iter::once(ch).nfd().collect();
             assert_ne!(nfc, nfd, "{ch:?} must actually decompose for this test");
             assert_eq!(
-                normalize_confusables(&nfc, "latin", "numeric").unwrap(),
-                normalize_confusables(&nfd, "latin", "numeric").unwrap(),
+                normalize_confusables(&nfc, Target::Latin, DigitPolicy::Numeric).unwrap(),
+                normalize_confusables(&nfd, Target::Latin, DigitPolicy::Numeric).unwrap(),
                 "fold not form-invariant on {ch:?}"
             );
             assert_eq!(
-                is_confusable(&nfc, "latin").unwrap(),
-                is_confusable(&nfd, "latin").unwrap(),
+                is_confusable(&nfc, Target::Latin),
+                is_confusable(&nfd, Target::Latin),
                 "detection not form-invariant on {ch:?}"
             );
         }
@@ -1189,11 +1119,11 @@ mod tests {
     fn nfc_form_preserves_existing_output() {
         // Already-NFC / ASCII input is unchanged by compose-at-lookup (mark-free gate).
         assert_eq!(
-            normalize_confusables("\u{0430}ll", "latin", "numeric").unwrap(),
+            normalize_confusables("\u{0430}ll", Target::Latin, DigitPolicy::Numeric).unwrap(),
             "all"
         );
         assert_eq!(
-            normalize_confusables("hello", "latin", "numeric").unwrap(),
+            normalize_confusables("hello", Target::Latin, DigitPolicy::Numeric).unwrap(),
             "hello"
         );
     }
@@ -1206,29 +1136,30 @@ mod tests {
         // rather than staying split, so both forms agree on U+FB2B — form-invariant, and
         // neither is a Latin confusable, so both pass through to the same scalar.
         assert_eq!(
-            normalize_confusables("\u{FB2B}", "latin", "numeric").unwrap(),
+            normalize_confusables("\u{FB2B}", Target::Latin, DigitPolicy::Numeric).unwrap(),
             "\u{FB2B}"
         );
         assert_eq!(
-            normalize_confusables("\u{05E9}\u{05C2}", "latin", "numeric").unwrap(),
+            normalize_confusables("\u{05E9}\u{05C2}", Target::Latin, DigitPolicy::Numeric).unwrap(),
             "\u{FB2B}"
         );
     }
 
+    /// The parser takes each target's own token, and nothing else: not another script,
+    /// not a padded token, and not a token in another case.
     #[test]
-    fn test_validate_target_script_invalid() {
-        assert!(validate_target_script("greek").is_err());
-        assert!(validate_target_script("").is_err());
-        // Case-sensitive, under every target.
-        for target in crate::api::TargetScript::ALL {
-            let token = target.as_str();
+    fn a_target_parses_from_its_own_token_only() {
+        for target in Target::ALL {
+            let token = target.as_token();
+            assert_eq!(Target::from_token(token).ok(), Some(target));
             let mut title = token.to_owned();
             title[..1].make_ascii_uppercase();
-            assert!(validate_target_script(&title).is_err(), "{title:?}");
-            assert!(
-                validate_target_script(&token.to_ascii_uppercase()).is_err(),
-                "{token:?}"
-            );
+            for wrong in [title, token.to_ascii_uppercase(), format!("{token} ")] {
+                assert!(Target::from_token(&wrong).is_err(), "{wrong:?}");
+            }
+        }
+        for wrong in ["greek", "han", ""] {
+            assert!(Target::from_token(wrong).is_err(), "{wrong:?}");
         }
     }
 
@@ -1236,7 +1167,7 @@ mod tests {
     fn test_normalize_confusables_mixed_long() {
         // String with confusable Cyrillic chars interspersed with ASCII
         let input = "h\u{0435}ll\u{043E} w\u{043E}rld"; // Cyrillic е and о
-        let result = normalize_confusables(input, "latin", "numeric").unwrap();
+        let result = normalize_confusables(input, Target::Latin, DigitPolicy::Numeric).unwrap();
         // Cyrillic е→e, о→o
         assert_eq!(result, "hello world");
     }
@@ -1246,7 +1177,7 @@ mod tests {
         // Confusable lookup operates on individual codepoints; NFC and NFD
         // should both work (combining marks aren't confusable targets).
         let nfc = "\u{00e9}"; // é as single codepoint
-        let result = normalize_confusables(nfc, "latin", "numeric").unwrap();
+        let result = normalize_confusables(nfc, Target::Latin, DigitPolicy::Numeric).unwrap();
         // é is not a confusable — it should pass through unchanged
         assert_eq!(result, nfc);
     }
@@ -1259,10 +1190,11 @@ mod tests {
         //     grave (U+0340, which canonically decomposes to U+0300). The cluster composes
         //     to `¥`+U+0300 (yen has no precomposed grave); folding `¥`→`Y` leaves `Y`+U+0300,
         //     which composes to `Ỳ` (U+1EF2) — a non-confusable, so that is the fixed point.
-        let once = normalize_confusables("\u{a5}\u{340}", "latin", "numeric").unwrap();
+        let once =
+            normalize_confusables("\u{a5}\u{340}", Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(once, "\u{1ef2}"); // Ỳ
         assert_eq!(
-            normalize_confusables(&once, "latin", "numeric").unwrap(),
+            normalize_confusables(&once, Target::Latin, DigitPolicy::Numeric).unwrap(),
             once
         );
 
@@ -1270,17 +1202,18 @@ mod tests {
         //     combining cedilla (U+0327); `C`+cedilla composes to `Ç` (U+00C7) — which is
         //     *itself* a confusable that folds to `C`. Only iterating to a fixed point
         //     reaches `C`; a single recompose would stop at the still-confusable `Ç`.
-        let once = normalize_confusables("\u{04AA}\u{0327}", "latin", "numeric").unwrap();
+        let once =
+            normalize_confusables("\u{04AA}\u{0327}", Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(once, "C");
         assert_eq!(
-            normalize_confusables(&once, "latin", "numeric").unwrap(),
+            normalize_confusables(&once, Target::Latin, DigitPolicy::Numeric).unwrap(),
             once
         );
-        assert!(!is_confusable(&once, "latin").unwrap());
+        assert!(!is_confusable(&once, Target::Latin));
     }
 
     /// The fixed point taken one pass at a time with no cap: what the fold must equal.
-    fn fixed_point_by_passes(text: &str, script: &str, policy: &str) -> String {
+    fn fixed_point_by_passes(text: &str, script: Target, policy: DigitPolicy) -> String {
         let mut cur = text.to_owned();
         loop {
             let next = normalize_confusables_cow(&cur, script, policy)
@@ -1303,18 +1236,21 @@ mod tests {
         let text = "A. \u{FFFD}\u{FFFD}\u{3AA}\u{4AA}\u{327}\u{32A}\u{327}\u{327}\u{327}\
                     \u{327}\u{32A}\u{327}\u{327}\u{327}\u{32C}\u{FFFD}\u{F37C}\u{FFFD}\
                     \u{FFFD}\u{F37C}\u{FFFD}\u{FFFD}";
-        let once = normalize_confusables(text, "latin", "numeric").unwrap();
+        let once = normalize_confusables(text, Target::Latin, DigitPolicy::Numeric).unwrap();
         assert_eq!(
             once,
             "A. \u{FFFD}\u{FFFD}\u{3AA}C\u{32A}\u{32A}\u{32C}\u{FFFD}\u{F37C}\u{FFFD}\
              \u{FFFD}\u{F37C}\u{FFFD}\u{FFFD}"
         );
-        assert_eq!(once, fixed_point_by_passes(text, "latin", "numeric"));
         assert_eq!(
-            normalize_confusables(&once, "latin", "numeric").unwrap(),
+            once,
+            fixed_point_by_passes(text, Target::Latin, DigitPolicy::Numeric)
+        );
+        assert_eq!(
+            normalize_confusables(&once, Target::Latin, DigitPolicy::Numeric).unwrap(),
             once
         );
-        assert!(!is_confusable(&once, "latin").unwrap());
+        assert!(!is_confusable(&once, Target::Latin));
     }
 
     /// `skip_cycle` jumps over passes; the result must be the one the passes reach. The
@@ -1346,8 +1282,8 @@ mod tests {
                     format!("{base}{run} {base}{run}{run}\u{301}"),
                 ] {
                     assert_eq!(
-                        normalize_confusables(&text, "latin", "numeric").unwrap(),
-                        fixed_point_by_passes(&text, "latin", "numeric"),
+                        normalize_confusables(&text, Target::Latin, DigitPolicy::Numeric).unwrap(),
+                        fixed_point_by_passes(&text, Target::Latin, DigitPolicy::Numeric),
                         "{text:?}"
                     );
                 }
@@ -1373,34 +1309,36 @@ mod tests {
                     format!("x{base}{run}\u{301}\u{32A}y {base}{run}{run}"),
                     format!("{base}{run}\u{9BE}{run}\u{FF9E}"),
                 ] {
-                    for policy in [
-                        DigitPolicy::Numeric,
-                        DigitPolicy::Tr39,
-                        DigitPolicy::Preserve,
-                    ] {
-                        for form in ["NFC", "NFKC"] {
+                    for policy in DigitPolicy::ALL {
+                        for form in [Form::Nfc, Form::Nfkc] {
                             let mut want = text.clone();
                             loop {
                                 let mut buf = String::new();
-                                let folded =
-                                    if normalize_confusables_into(&want, "latin", policy, &mut buf)
-                                        .unwrap()
-                                    {
-                                        buf.as_str()
-                                    } else {
-                                        want.as_str()
-                                    };
+                                let folded = if normalize_confusables_into(
+                                    &want,
+                                    Target::Latin,
+                                    policy,
+                                    &mut buf,
+                                ) {
+                                    buf.as_str()
+                                } else {
+                                    want.as_str()
+                                };
                                 let mut next = String::new();
-                                crate::normalize::normalize_into(folded, form, &mut next).unwrap();
+                                crate::normalize::normalize_into(folded, form, &mut next);
                                 if next == want {
                                     break;
                                 }
                                 want = next;
                             }
-                            let got =
-                                converge_fold_then_normalize(text.clone(), "latin", policy, form)
-                                    .unwrap();
-                            assert_eq!(got, want, "{text:?} ({policy:?}, {form})");
+                            let got = converge_fold_then_normalize(
+                                text.clone(),
+                                Target::Latin,
+                                policy,
+                                form,
+                            )
+                            .unwrap();
+                            assert_eq!(got, want, "{text:?} ({policy:?}, {form:?})");
                         }
                     }
                 }
@@ -1413,12 +1351,12 @@ mod tests {
     fn a_long_mark_stack_folds_in_a_few_passes() {
         let cedillas = format!("C{}", "\u{327}".repeat(200_000));
         assert_eq!(
-            normalize_confusables(&cedillas, "latin", "numeric").unwrap(),
+            normalize_confusables(&cedillas, Target::Latin, DigitPolicy::Numeric).unwrap(),
             "C"
         );
         let two = format!("{cedillas} i{}", "\u{309}".repeat(200_000));
         assert_eq!(
-            normalize_confusables(&two, "latin", "numeric").unwrap(),
+            normalize_confusables(&two, Target::Latin, DigitPolicy::Numeric).unwrap(),
             "C i"
         );
     }
@@ -1488,19 +1426,19 @@ mod tests {
 
     /// The presets' pass: the fold, then the normal form `form`.
     fn fold_then(
-        script: &'static str,
-        form: &'static str,
+        script: Target,
+        form: crate::normalize::Form,
         policy: DigitPolicy,
     ) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> {
         move |text| {
             let mut buf = String::new();
-            let folded = if normalize_confusables_into(text, script, policy, &mut buf)? {
+            let folded = if normalize_confusables_into(text, script, policy, &mut buf) {
                 buf.as_str()
             } else {
                 text
             };
             let mut out = String::new();
-            crate::normalize::normalize_into(folded, form, &mut out)?;
+            crate::normalize::normalize_into(folded, form, &mut out);
             Ok(out)
         }
     }
@@ -1529,9 +1467,13 @@ mod tests {
     /// presets' fold-then-NFC pass.
     #[test]
     fn a_fold_that_moves_a_mark_takes_the_same_passes_at_every_length() {
-        let folds = folds("latin", false, false);
-        let fold = fold_pass("latin", "numeric");
-        let then_nfc = fold_then("latin", "NFC", DigitPolicy::Numeric);
+        let folds = folds(Target::Latin, false, false);
+        let fold = fold_pass(Target::Latin, DigitPolicy::Numeric);
+        let then_nfc = fold_then(
+            Target::Latin,
+            crate::normalize::Form::Nfc,
+            DigitPolicy::Numeric,
+        );
         let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] = [&fold, &then_nfc];
         for pass in passes {
             let cost = |n: usize| {
@@ -1552,27 +1494,29 @@ mod tests {
             let costs: Vec<(usize, usize)> = [40, 400, 4_000].into_iter().map(cost).collect();
             assert_eq!(costs, [costs[0]; 3]);
         }
-        let settled =
-            normalize_confusables(&format!("g{}", "\u{327}".repeat(200)), "latin", "numeric")
-                .unwrap();
+        let settled = normalize_confusables(
+            &format!("g{}", "\u{327}".repeat(200)),
+            Target::Latin,
+            DigitPolicy::Numeric,
+        )
+        .unwrap();
         assert_eq!(settled, format!("\u{121}{}", "\u{307}".repeat(199)));
-        assert!(!is_confusable(&settled, "latin").unwrap());
+        assert!(!is_confusable(&settled, Target::Latin));
     }
 
     /// Every span of a base and a run of one mark that the tables allow and whose passes
     /// grow with the run, under the fold's own pass or the presets' fold-then-NFC pass:
     /// `(script, base, mark)`. A base is a table key, the key with one of its marks left
     /// out, or a key that folds to one of those.
-    fn growing_spans() -> &'static [(&'static str, char, char)] {
-        static SPANS: std::sync::OnceLock<Vec<(&'static str, char, char)>> =
-            std::sync::OnceLock::new();
+    fn growing_spans() -> &'static [(Target, char, char)] {
+        static SPANS: std::sync::OnceLock<Vec<(Target, char, char)>> = std::sync::OnceLock::new();
         SPANS.get_or_init(|| {
             use std::collections::{BTreeMap, BTreeSet};
             use unicode_normalization::UnicodeNormalization;
 
             let mut growing = Vec::new();
-            for script in ["latin", "cyrillic", "arabic", "hebrew"] {
-                let map = tables::resolve_confusable_map(script).unwrap();
+            for script in Target::ALL {
+                let map = tables::resolve_confusable_map(script);
                 let mut marks: BTreeMap<char, BTreeSet<char>> = BTreeMap::new();
                 for (&key, _) in map.entries() {
                     let nfd: Vec<char> = std::iter::once(key).nfd().collect();
@@ -1600,8 +1544,8 @@ mod tests {
                         spans.extend(ms.iter().map(|&m| (key, m)));
                     }
                 }
-                let fold = fold_pass(script, "numeric");
-                let then_nfc = fold_then(script, "NFC", DigitPolicy::Numeric);
+                let fold = fold_pass(script, DigitPolicy::Numeric);
+                let then_nfc = fold_then(script, crate::normalize::Form::Nfc, DigitPolicy::Numeric);
                 let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] =
                     [&fold, &then_nfc];
                 for (base, mark) in spans {
@@ -1643,9 +1587,14 @@ mod tests {
         let roots: BTreeSet<(&str, char, char)> = spans
             .iter()
             .map(|&(script, base, mark)| {
-                let folded = passes_by_hand(&base.to_string(), &fold_pass(script, "numeric")).1;
+                let folded =
+                    passes_by_hand(&base.to_string(), &fold_pass(script, DigitPolicy::Numeric)).1;
                 let last = folded.chars().last().unwrap();
-                (script, std::iter::once(last).nfd().next().unwrap(), mark)
+                (
+                    script.as_token(),
+                    std::iter::once(last).nfd().next().unwrap(),
+                    mark,
+                )
             })
             .collect();
         assert_eq!(
@@ -1662,8 +1611,8 @@ mod tests {
         let mut worst = (0, String::new());
         for &(script, base, mark) in spans {
             let folds = folds(script, false, false);
-            let fold = fold_pass(script, "numeric");
-            let then_nfc = fold_then(script, "NFC", DigitPolicy::Numeric);
+            let fold = fold_pass(script, DigitPolicy::Numeric);
+            let then_nfc = fold_then(script, crate::normalize::Form::Nfc, DigitPolicy::Numeric);
             let passes: [(&str, &dyn Fn(&str) -> Result<String, crate::ErrorRepr>); 2] =
                 [("fold", &fold), ("fold then NFC", &then_nfc)];
             for (name, pass) in passes {
@@ -1672,13 +1621,13 @@ mod tests {
                         .chain(std::iter::repeat_n(mark, n))
                         .collect();
                     let (got, taken) = span_fixed_point(&span, pass, &folds).unwrap_or_else(|e| {
-                        panic!("{base:?} + {n} x {mark:?} ({script}, {name}): {e:?}")
+                        panic!("{base:?} + {n} x {mark:?} ({script:?}, {name}): {e:?}")
                     });
                     if n < 40 {
                         assert_eq!(
                             got,
                             passes_by_hand(&span, pass).1,
-                            "{base:?} + {n} x {mark:?} ({script}, {name})"
+                            "{base:?} + {n} x {mark:?} ({script:?}, {name})"
                         );
                     }
                     if taken > worst.0 {
@@ -1712,7 +1661,7 @@ mod tests {
         /// `normalize_confusables_fixed_cow`, `converge_slow` and `converge_span`.
         #[test]
         fn the_fold() {
-            both(|| normalize_confusables(STACK, "latin", "numeric"));
+            both(|| normalize_confusables(STACK, Target::Latin, DigitPolicy::Numeric));
         }
 
         /// The public Rust functions, which the Node, Ruby, Java and C bindings call:
@@ -1767,7 +1716,7 @@ mod tests {
         /// `Step::FixedPoint` with the cycle skip, in `skeleton_key`.
         #[test]
         fn a_fixed_point_step_with_the_cycle_skip() {
-            both(|| crate::presets::skeleton_key(STACK, "numeric"));
+            both(|| crate::presets::skeleton_key(STACK, DigitPolicy::Numeric));
         }
 
         /// `Step::FixedPoint` without it, in `catalog_key`: the fold turns U+1D14 into
@@ -1834,8 +1783,9 @@ mod tests {
 
         let mut self_loops = Vec::new();
         let (mut considered, mut reached) = ([0usize; 3], [0usize; 3]);
-        for script in ["latin", "cyrillic", "arabic", "hebrew"] {
-            let map = tables::resolve_confusable_map(script).unwrap();
+        for target in Target::ALL {
+            let script = target.as_token();
+            let map = tables::resolve_confusable_map(target);
             let starters: BTreeSet<char> = map
                 .entries()
                 .filter_map(|(_, value)| value.chars().last())
@@ -1901,9 +1851,9 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(removed, indegree.len(), "a longer fold cycle ({script})");
+            assert_eq!(removed, indegree.len(), "a longer fold cycle ({script:?})");
             let longest = depth.values().copied().max().unwrap_or(0);
-            assert!(longest <= 1, "a chain of {longest} folds ({script})");
+            assert!(longest <= 1, "a chain of {longest} folds ({script:?})");
         }
         assert_eq!(
             self_loops,
@@ -1943,11 +1893,12 @@ mod tests {
     fn a_span_folds_as_it_does_in_place() {
         use crate::compose::starts_unit;
         use unicode_normalization::UnicodeNormalization;
-        for script in ["latin", "cyrillic", "arabic", "hebrew"] {
-            let map = tables::resolve_confusable_map(script).unwrap();
+        for target in Target::ALL {
+            let script = target.as_token();
+            let map = tables::resolve_confusable_map(target);
             for (&key, value) in map.entries() {
                 let first = value.chars().next().unwrap();
-                assert!(starts_unit(first), "U+{:04X} ({script})", key as u32);
+                assert!(starts_unit(first), "U+{:04X} ({script:?})", key as u32);
             }
         }
         for c in (0u32..=0x10_FFFF).filter_map(char::from_u32) {
@@ -1969,13 +1920,13 @@ mod tests {
         // lookup always yields at least one output char. Asserted directly over the
         // tables (deterministic), replacing the former char-count proptest which no
         // longer holds once fold∘compose iterates to a fixed point (#522).
-        for target in crate::api::TargetScript::ALL {
-            let script = target.as_str();
-            let map = tables::resolve_confusable_map(script).unwrap();
+        for target in Target::ALL {
+            let script = target;
+            let map = tables::resolve_confusable_map(script);
             for (&key, &value) in map.entries() {
                 assert!(
                     !value.is_empty(),
-                    "empty confusable mapping for U+{:04X} ({script})",
+                    "empty confusable mapping for U+{:04X} ({script:?})",
                     key as u32
                 );
             }
@@ -2000,8 +1951,8 @@ mod tests {
             /// convergence alone.
             #[test]
             fn normalize_confusables_idempotent(s in "\\PC*") {
-                let once = normalize_confusables(&s, "latin", "numeric").unwrap();
-                let twice = normalize_confusables(&once, "latin", "numeric").unwrap();
+                let once = normalize_confusables(&s, Target::Latin, DigitPolicy::Numeric).unwrap();
+                let twice = normalize_confusables(&once, Target::Latin, DigitPolicy::Numeric).unwrap();
                 prop_assert_eq!(&once, &twice,
                     "normalize_confusables is not idempotent on: {:?}", s);
             }
@@ -2011,8 +1962,8 @@ mod tests {
             /// no confusable characters survive normalization.
             #[test]
             fn normalized_is_not_confusable(s in "\\PC*") {
-                let normalized = normalize_confusables(&s, "latin", "numeric").unwrap();
-                let still_confusable = is_confusable(&normalized, "latin").unwrap();
+                let normalized = normalize_confusables(&s, Target::Latin, DigitPolicy::Numeric).unwrap();
+                let still_confusable = is_confusable(&normalized, Target::Latin);
                 prop_assert!(!still_confusable,
                     "is_confusable returned true after normalize_confusables on: {:?} → {:?}",
                     s, normalized);
@@ -2028,7 +1979,7 @@ mod tests {
             /// [`confusable_table_values_are_non_empty`].
             #[test]
             fn fold_never_annihilates_content(s in "\\PC+") {
-                let result = normalize_confusables(&s, "latin", "numeric").unwrap();
+                let result = normalize_confusables(&s, Target::Latin, DigitPolicy::Numeric).unwrap();
                 prop_assert!(!result.is_empty(),
                     "non-empty input {:?} normalized to empty", s);
             }
@@ -2048,7 +1999,7 @@ mod tests {
                     ],
                     0..12,
                 ),
-                target in prop::sample::select(vec!["latin", "cyrillic", "arabic", "hebrew"]),
+                target in prop::sample::select(Target::ALL.to_vec()),
                 policy in prop::sample::select(vec![
                     DigitPolicy::Numeric,
                     DigitPolicy::Tr39,
@@ -2057,7 +2008,7 @@ mod tests {
             ) {
                 let text = parts.concat();
                 let map = tables::resolve_confusable_map(target);
-                let tr39 = policy == DigitPolicy::Tr39 && target == "latin";
+                let tr39 = policy == DigitPolicy::Tr39 && target == Target::Latin;
                 let preserve = policy == DigitPolicy::Preserve;
                 let mut want = String::new();
                 for ch in text.chars() {
@@ -2067,7 +2018,7 @@ mod tests {
                     }
                 }
                 let mut out = String::from("spare");
-                let changed = normalize_confusables_into(&text, target, policy, &mut out).unwrap();
+                let changed = normalize_confusables_into(&text, target, policy, &mut out);
                 if changed {
                     prop_assert_eq!(&out, &want);
                     prop_assert_ne!(&want, &text);
@@ -2080,9 +2031,10 @@ mod tests {
 
         /// Every source of the latin table, for the strategy above.
         fn latin_sources() -> Vec<char> {
-            tables::resolve_confusable_map("latin")
-                .map(|map| map.entries().map(|(&source, _)| source).collect())
-                .unwrap_or_default()
+            tables::resolve_confusable_map(Target::Latin)
+                .entries()
+                .map(|(&source, _)| source)
+                .collect()
         }
     }
 
@@ -2097,29 +2049,34 @@ mod tests {
             let mut out = String::from("spare");
             for text in ["", "paypal", "日本語 café"] {
                 assert!(
-                    !normalize_confusables_into(text, "latin", policy, &mut out).unwrap(),
+                    !normalize_confusables_into(text, Target::Latin, policy, &mut out),
                     "{policy:?} {text:?}"
                 );
                 assert_eq!(out, "spare");
             }
-            assert!(
-                normalize_confusables_into("p\u{0430}ypal", "latin", policy, &mut out).unwrap()
-            );
+            assert!(normalize_confusables_into(
+                "p\u{0430}ypal",
+                Target::Latin,
+                policy,
+                &mut out
+            ));
             assert_eq!(out, "paypal");
             // The cyrillic table maps ASCII sources, so ASCII is a change there.
-            assert!(normalize_confusables_into("a", "cyrillic", policy, &mut out).unwrap());
+            assert!(normalize_confusables_into(
+                "a",
+                Target::Cyrillic,
+                policy,
+                &mut out
+            ));
             assert_eq!(out, "\u{0430}");
         }
-        // The target is still validated when nothing would change.
-        let mut out = String::new();
-        assert!(normalize_confusables_into("", "klingon", DigitPolicy::Numeric, &mut out).is_err());
     }
 
     /// No ASCII character is a latin-table source under any digit policy, which is what
     /// lets the in-place fold answer "no change" for ASCII text without a lookup per byte.
     #[test]
     fn no_ascii_character_folds_under_the_latin_target() {
-        let map = tables::resolve_confusable_map("latin");
+        let map = tables::resolve_confusable_map(Target::Latin);
         for policy in [
             DigitPolicy::Numeric,
             DigitPolicy::Tr39,
@@ -2284,7 +2241,10 @@ mod prototype_fold_tests {
         assert!(rewritten.is_empty(), "{rewritten:?}");
         for c in (0u8..0x80).map(char::from) {
             let s = format!("x{c}y");
-            assert_eq!(normalize_confusables(&s, "latin", "numeric").unwrap(), s);
+            assert_eq!(
+                normalize_confusables(&s, Target::Latin, DigitPolicy::Numeric).unwrap(),
+                s
+            );
         }
     }
 

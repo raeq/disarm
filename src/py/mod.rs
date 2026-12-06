@@ -23,6 +23,14 @@
         clippy::unimplemented
     )
 )]
+// A `#[pyfunction]` takes the Python call's keyword arguments one parameter each, so its
+// signature is as long as the Python one and its flags arrive as `bool`s. The core is
+// held to these lints; this layer mirrors an interface it does not choose.
+#![allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::struct_excessive_bools
+)]
 
 use pyo3::prelude::*;
 

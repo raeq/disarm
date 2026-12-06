@@ -54,14 +54,21 @@ pub(crate) enum ErrorRepr {
     },
 
     /// Invalid normalization form for `normalize`/`is_normalized`.
-    #[error("form must be 'NFC', 'NFD', 'NFKC', or 'NFKD', got '{got}'")]
+    #[error(
+        "form must be {}, got '{got}'",
+        crate::normalize::Form::accepted_tokens()
+    )]
     InvalidNormForm {
         /// The offending value.
         got: String,
     },
 
     /// Invalid normalization form for the `TextPipeline` `normalize` step.
-    #[error("normalize must be 'NFC', 'NFD', 'NFKC', or 'NFKD', got '{got}'")]
+    #[error(
+        "normalize must be {}, got '{got}'",
+        crate::normalize::Form::accepted_tokens()
+    )]
+    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     InvalidPipelineNormForm {
         /// The offending value.
         got: String,
@@ -84,7 +91,7 @@ pub(crate) enum ErrorRepr {
     /// Invalid `target_script` for confusables functions.
     #[error(
         "target_script must be one of {}, got '{got}'",
-        crate::api::TargetScript::accepted_tokens()
+        crate::confusables::Target::accepted_tokens()
     )]
     InvalidTargetScript {
         /// The offending value.
@@ -92,7 +99,10 @@ pub(crate) enum ErrorRepr {
     },
 
     /// Invalid `digit_policy` for confusables functions (#561).
-    #[error("digit_policy must be 'numeric', 'tr39', or 'preserve', got '{got}'")]
+    #[error(
+        "digit_policy must be {}, got '{got}'",
+        crate::confusables::DigitPolicy::accepted_tokens()
+    )]
     InvalidDigitPolicy {
         /// The offending value.
         got: String,
@@ -610,6 +620,20 @@ pub(crate) fn checked_max_graphemes(value: i64) -> Result<usize, ErrorRepr> {
     usize::try_from(value).map_err(|_| ErrorRepr::NegativeMaxGraphemes { got: value })
 }
 
+/// `items` quoted and joined for an error message: `'a', 'b', or 'c'`.
+///
+/// The messages that list a parameter's accepted tokens build the list from the type
+/// that defines them, so a new value reaches the message by construction.
+pub(crate) fn quoted_alternatives<const N: usize>(items: [&str; N]) -> String {
+    let quoted: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
+    match quoted.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first, second] => format!("{first} or {second}"),
+        [init @ .., last] => format!("{}, or {last}", init.join(", ")),
+    }
+}
+
 #[cfg(feature = "extension-module")]
 impl From<ErrorRepr> for pyo3::PyErr {
     /// Convert a core `ErrorRepr` into a Python exception from disarm's unified
@@ -853,6 +877,35 @@ impl From<Error> for pyo3::PyErr {
 #[cfg(test)]
 mod tests {
     use super::{Error, ErrorKind, ErrorRepr};
+
+    /// The messages that list accepted tokens read them from the type that defines them,
+    /// and read exactly as they did when the lists were written out by hand.
+    #[test]
+    fn the_derived_token_lists_read_as_written() {
+        let got = || "x".to_owned();
+        for (error, message) in [
+            (
+                ErrorRepr::InvalidNormForm { got: got() },
+                "form must be 'NFC', 'NFD', 'NFKC', or 'NFKD', got 'x'",
+            ),
+            (
+                ErrorRepr::InvalidPipelineNormForm { got: got() },
+                "normalize must be 'NFC', 'NFD', 'NFKC', or 'NFKD', got 'x'",
+            ),
+            (
+                ErrorRepr::InvalidDigitPolicy { got: got() },
+                "digit_policy must be 'numeric', 'tr39', or 'preserve', got 'x'",
+            ),
+            (
+                ErrorRepr::InvalidTargetScript { got: got() },
+                "target_script must be one of 'latin', 'cyrillic', 'arabic', 'hebrew', got 'x'",
+            ),
+        ] {
+            assert_eq!(error.to_string(), message);
+        }
+        assert_eq!(super::quoted_alternatives(["a", "b"]), "'a' or 'b'");
+        assert_eq!(super::quoted_alternatives(["a"]), "'a'");
+    }
 
     #[test]
     fn checked_max_length_rejects_a_negative_and_passes_the_rest() {

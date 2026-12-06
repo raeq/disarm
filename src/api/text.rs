@@ -445,16 +445,12 @@ impl NormalizationForm {
     /// prints): `"NFC"` / `"NFD"` / `"NFKC"` / `"NFKD"`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        match self {
-            NormalizationForm::Nfc => "NFC",
-            NormalizationForm::Nfd => "NFD",
-            NormalizationForm::Nfkc => "NFKC",
-            NormalizationForm::Nfkd => "NFKD",
-        }
+        crate::normalize::Form::from(self).as_token()
     }
 }
 
-/// The core's form for an API value: a direct mapping, not a token round-trip.
+/// The core's form for an API value. The core holds the one list of forms and their
+/// tokens; this enum and its `FromStr` read them from there.
 impl From<NormalizationForm> for crate::normalize::Form {
     fn from(form: NormalizationForm) -> Self {
         match form {
@@ -462,6 +458,17 @@ impl From<NormalizationForm> for crate::normalize::Form {
             NormalizationForm::Nfd => Self::Nfd,
             NormalizationForm::Nfkc => Self::Nfkc,
             NormalizationForm::Nfkd => Self::Nfkd,
+        }
+    }
+}
+
+impl From<crate::normalize::Form> for NormalizationForm {
+    fn from(form: crate::normalize::Form) -> Self {
+        match form {
+            crate::normalize::Form::Nfc => Self::Nfc,
+            crate::normalize::Form::Nfd => Self::Nfd,
+            crate::normalize::Form::Nfkc => Self::Nfkc,
+            crate::normalize::Form::Nfkd => Self::Nfkd,
         }
     }
 }
@@ -477,15 +484,7 @@ impl std::str::FromStr for NormalizationForm {
 
     /// Parse `"NFC"` / `"NFD"` / `"NFKC"` / `"NFKD"`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "NFC" => Ok(Self::Nfc),
-            "NFD" => Ok(Self::Nfd),
-            "NFKC" => Ok(Self::Nfkc),
-            "NFKD" => Ok(Self::Nfkd),
-            _ => Err(Error::from(crate::ErrorRepr::InvalidNormForm {
-                got: s.to_owned(),
-            })),
-        }
+        Ok(crate::normalize::Form::parse(s)?.into())
     }
 }
 
@@ -509,9 +508,7 @@ impl std::str::FromStr for NormalizationForm {
 /// `UNICODE_VERSION`. A `cargo update` that moves the data fails there.
 #[must_use]
 pub fn normalize(text: &str, form: NormalizationForm) -> String {
-    let mut out = String::new();
-    crate::normalize::normalize_form_into(text, form.into(), &mut out);
-    out
+    crate::normalize::normalize(text, form.into())
 }
 
 /// True if `text` is already in the given Unicode normalization form.
@@ -519,7 +516,7 @@ pub fn normalize(text: &str, form: NormalizationForm) -> String {
 /// Infallible: a [`NormalizationForm`] is always a valid form.
 #[must_use]
 pub fn is_normalized(text: &str, form: NormalizationForm) -> bool {
-    crate::normalize::is_normalized_form(text, form.into())
+    crate::normalize::is_normalized(text, form.into())
 }
 
 /// Apply the Unicode Stream-Safe Text Format (UAX #15).
@@ -568,7 +565,7 @@ pub fn stream_safe(text: &str) -> String {
 /// long a non-starter run is.
 #[must_use]
 pub fn is_normalized_stream_safe(text: &str, form: NormalizationForm) -> bool {
-    crate::normalize::is_stream_safe_form(text, form.into())
+    crate::normalize::is_normalized_stream_safe(text, form.into())
 }
 
 // ── Output encoders (encode once, at the sink) ───────────────────────────────

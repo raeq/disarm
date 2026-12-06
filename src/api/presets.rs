@@ -1091,7 +1091,7 @@ pub fn skeleton_key(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
 ) -> Result<Cow<'_, str>, Error> {
-    crate::presets::skeleton_key(text, digit_policy.as_str()).map_err(Error::from)
+    crate::presets::skeleton_key(text, digit_policy.into()).map_err(Error::from)
 }
 
 /// Whether `text` is already its own canonical form under `preset`.

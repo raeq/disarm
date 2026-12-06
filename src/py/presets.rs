@@ -31,7 +31,11 @@ pub fn _canonicalize(text: &str, digit_policy: &str) -> PyResult<String> {
 #[pyfunction]
 #[pyo3(signature = (text, *, digit_policy="numeric"))]
 pub fn _skeleton_key(text: &str, digit_policy: &str) -> PyResult<String> {
-    Ok(crate::presets::skeleton_key(text, digit_policy)?.into_owned())
+    Ok(crate::presets::skeleton_key(
+        text,
+        crate::confusables::DigitPolicy::from_token(digit_policy)?,
+    )?
+    .into_owned())
 }
 
 /// `is_canonical(text, *, preset="canonicalize") -> bool`

@@ -37,49 +37,12 @@ use unicode_normalization::UnicodeNormalization;
 // `crate::api::UNICODE_VERSION` (#642, #645).
 include!(concat!(env!("OUT_DIR"), "/unicode_version.rs"));
 
-/// Validate normalization form string. Returns an error for invalid forms.
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-#[inline]
-pub(crate) fn validate_form(form: &str) -> Result<(), crate::ErrorRepr> {
-    Form::parse(form).map(|_| ())
-}
-
-/// Unicode normalization (NFC, NFD, NFKC, NFKD). Validates `form`.
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-pub(crate) fn normalize(text: &str, form: &str) -> Result<String, crate::ErrorRepr> {
-    let mut out = String::new();
-    normalize_into(text, form, &mut out)?;
-    Ok(out)
-}
-
-/// In-place form of [`normalize`] writing into `out` (cleared first), so the
-/// pipeline can reuse one buffer across steps (#236 item 7).
-pub(crate) fn normalize_into(
-    text: &str,
-    form: &str,
-    out: &mut String,
-) -> Result<(), crate::ErrorRepr> {
-    // `form` is parsed before the ASCII fast path below, so a typo'd form fails on
-    // ASCII input too (#185: the Python wrapper's fast path once sat before its own
-    // validation).
-    normalize_form_into(text, Form::parse(form)?, out);
-    Ok(())
-}
-
-/// [`normalize_into`] for a form already parsed: it cannot fail.
-pub(crate) fn normalize_form_into(text: &str, form: Form, out: &mut String) {
-    out.clear();
-    // ASCII is invariant under all four normalization forms (no decomposition,
-    // no composition), so skip the normalizer for pure-ASCII input.
-    if text.is_ascii() {
-        out.push_str(text);
-        return;
-    }
-    normalize_segmented(text, form, out);
-}
-
-/// A normalization form, parsed once from its token.
-#[derive(Clone, Copy)]
+/// A Unicode normalization form.
+///
+/// The one list of the four forms and their tokens. `crate::api::NormalizationForm`
+/// converts to it, and each binding boundary parses a caller's token here, once, so nothing
+/// below the boundary takes a form as a string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Form {
     Nfc,
     Nfd,
@@ -88,23 +51,57 @@ pub(crate) enum Form {
 }
 
 impl Form {
-    /// Parse `"NFC"` / `"NFD"` / `"NFKC"` / `"NFKD"`.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::ErrorRepr::InvalidNormForm`] for any other token.
-    #[inline]
-    pub(crate) fn parse(form: &str) -> Result<Self, crate::ErrorRepr> {
-        match form {
-            "NFC" => Ok(Self::Nfc),
-            "NFD" => Ok(Self::Nfd),
-            "NFKC" => Ok(Self::Nfkc),
-            "NFKD" => Ok(Self::Nfkd),
-            _ => Err(crate::ErrorRepr::InvalidNormForm {
-                got: form.to_owned(),
-            }),
+    /// Every form, in the order the error messages name them.
+    pub(crate) const ALL: [Form; 4] = [Form::Nfc, Form::Nfd, Form::Nfkc, Form::Nfkd];
+
+    /// The token: `"NFC"`, `"NFD"`, `"NFKC"` or `"NFKD"`.
+    pub(crate) fn as_token(self) -> &'static str {
+        match self {
+            Form::Nfc => "NFC",
+            Form::Nfd => "NFD",
+            Form::Nfkc => "NFKC",
+            Form::Nfkd => "NFKD",
         }
     }
+
+    /// The form `token` names, or `None`. Case-sensitive. The caller chooses the error,
+    /// because the parameter it reports differs (`form`, or a pipeline's `normalize`).
+    pub(crate) fn from_token(token: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|form| form.as_token() == token)
+    }
+
+    /// [`Self::from_token`], or [`crate::ErrorRepr::InvalidNormForm`] naming `token`.
+    pub(crate) fn parse(token: &str) -> Result<Self, crate::ErrorRepr> {
+        Self::from_token(token).ok_or_else(|| crate::ErrorRepr::InvalidNormForm {
+            got: token.to_owned(),
+        })
+    }
+
+    /// The tokens, quoted, for an error message: `'NFC', 'NFD', 'NFKC', or 'NFKD'`.
+    pub(crate) fn accepted_tokens() -> String {
+        crate::error::quoted_alternatives(Self::ALL.map(Self::as_token))
+    }
+}
+
+/// Unicode normalization (NFC, NFD, NFKC, NFKD).
+pub(crate) fn normalize(text: &str, form: Form) -> String {
+    let mut out = String::new();
+    normalize_into(text, form, &mut out);
+    out
+}
+
+/// In-place form of [`normalize`] writing into `out` (cleared first), so the
+/// pipeline can reuse one buffer across steps (#236 item 7).
+pub(crate) fn normalize_into(text: &str, form: Form, out: &mut String) {
+    out.clear();
+    // ASCII is invariant under all four normalization forms (no decomposition,
+    // no composition), so skip the normalizer for pure-ASCII input. The form is a
+    // `Form`, parsed at the boundary, so no token is left to validate here (#185).
+    if text.is_ascii() {
+        out.push_str(text);
+        return;
+    }
+    normalize_segmented(text, form, out);
 }
 
 // `NFC_BOUNDARY`, `NFD_BOUNDARY`, `NFKC_BOUNDARY`, `NFKD_BOUNDARY`: one bit per BMP code
@@ -276,15 +273,9 @@ impl Iterator for MarkRuns<'_> {
     }
 }
 
-/// NFC of `text` into `out` (cleared first): [`normalize_into`] for a caller that has no
-/// form string to validate.
+/// NFC of `text` into `out` (cleared first): [`normalize_into`] with [`Form::Nfc`].
 pub(crate) fn nfc_into(text: &str, out: &mut String) {
-    out.clear();
-    if text.is_ascii() {
-        out.push_str(text);
-    } else {
-        normalize_segmented(text, Form::Nfc, out);
-    }
+    normalize_into(text, Form::Nfc, out);
 }
 
 fn append_normalized(segment: &str, form: Form, out: &mut String) {
@@ -349,13 +340,7 @@ fn normalize_segmented(text: &str, form: Form, out: &mut String) {
 /// returns `false` we fall back to a full normalize-and-compare, because the
 /// crate's quick-check tables can be stricter than the normalizer itself for
 /// certain unassigned codepoints (e.g. U+1CCD6 in Unicode 15/16 gaps).
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-pub(crate) fn is_normalized(text: &str, form: &str) -> Result<bool, crate::ErrorRepr> {
-    Ok(is_normalized_form(text, Form::parse(form)?))
-}
-
-/// [`is_normalized`] for a form already parsed: it cannot fail.
-pub(crate) fn is_normalized_form(text: &str, form: Form) -> bool {
+pub(crate) fn is_normalized(text: &str, form: Form) -> bool {
     let quick = match form {
         Form::Nfc => unicode_normalization::is_nfc(text),
         Form::Nfd => unicode_normalization::is_nfd(text),
@@ -406,13 +391,7 @@ pub(crate) fn stream_safe(text: &str) -> String {
 ///
 /// `NFKC`/`NFKD` are answered by their canonical counterparts, since compatibility folding
 /// does not change how long a non-starter run is.
-#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
-pub(crate) fn is_normalized_stream_safe(text: &str, form: &str) -> Result<bool, crate::ErrorRepr> {
-    Ok(is_stream_safe_form(text, Form::parse(form)?))
-}
-
-/// [`is_normalized_stream_safe`] for a form already parsed: it cannot fail.
-pub(crate) fn is_stream_safe_form(text: &str, form: Form) -> bool {
+pub(crate) fn is_normalized_stream_safe(text: &str, form: Form) -> bool {
     match form {
         Form::Nfc | Form::Nfkc => unicode_normalization::is_nfc_stream_safe(text),
         Form::Nfd | Form::Nfkd => unicode_normalization::is_nfd_stream_safe(text),
@@ -455,7 +434,7 @@ mod tests {
     #[test]
     fn test_nfc_roundtrip() {
         let text = "caf\u{0065}\u{0301}"; // e + combining accent
-        let normalized = normalize(text, "NFC").unwrap();
+        let normalized = normalize(text, Form::Nfc);
         assert_eq!(normalized, "caf\u{00e9}"); // single é
     }
 
@@ -463,9 +442,9 @@ mod tests {
     fn test_normalize_accepts_input_without_size_cap() {
         // There is no input/output size cap (#80); normal and large inputs alike
         // normalize without error.
-        assert!(normalize("Héllo wörld", "NFKD").is_ok());
+        assert_eq!(normalize("Héllo wörld", Form::Nfkd).chars().count(), 13);
         let large = "é".repeat(2 * 1024 * 1024); // ~4 MiB, formerly cap-relevant
-        assert!(normalize(&large, "NFKD").is_ok());
+        assert_eq!(normalize(&large, Form::Nfkd).len(), 3 * 2 * 1024 * 1024);
     }
 
     mod proptest_properties {
@@ -479,41 +458,31 @@ mod tests {
             #[test]
             fn normalize_idempotent(
                 s in "\\PC*",
-                form in prop_oneof!["NFC", "NFD", "NFKC", "NFKD"],
+                form in proptest::sample::select(Form::ALL.to_vec()),
             ) {
-                // Skip inputs that could expand beyond the output cap.
-                let once = normalize(&s, &form);
-                if let Ok(once) = once {
-                    let twice = normalize(&once, &form).unwrap();
-                    prop_assert_eq!(&once, &twice);
-                }
+                let once = normalize(&s, form);
+                prop_assert_eq!(&once, &normalize(&once, form));
             }
 
             /// After normalizing, is_normalized must confirm the result.
             #[test]
             fn normalize_then_is_normalized(
                 s in "\\PC*",
-                form in prop_oneof!["NFC", "NFD", "NFKC", "NFKD"],
+                form in proptest::sample::select(Form::ALL.to_vec()),
             ) {
-                if let Ok(normalized) = normalize(&s, &form) {
-                    prop_assert!(is_normalized(&normalized, &form).unwrap());
-                }
+                prop_assert!(is_normalized(&normalize(&s, form), form));
             }
 
             /// NFKC output is always also valid NFC.
             #[test]
             fn nfkc_implies_nfc(s in "\\PC*") {
-                if let Ok(nfkc) = normalize(&s, "NFKC") {
-                    prop_assert!(is_normalized(&nfkc, "NFC").unwrap());
-                }
+                prop_assert!(is_normalized(&normalize(&s, Form::Nfkc), Form::Nfc));
             }
 
             /// NFKD output is always also valid NFD.
             #[test]
             fn nfkd_implies_nfd(s in "\\PC*") {
-                if let Ok(nfkd) = normalize(&s, "NFKD") {
-                    prop_assert!(is_normalized(&nfkd, "NFD").unwrap());
-                }
+                prop_assert!(is_normalized(&normalize(&s, Form::Nfkd), Form::Nfd));
             }
         }
     }

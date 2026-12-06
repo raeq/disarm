@@ -21,6 +21,18 @@
 // The generated range tables are bare code-point literals (e.g. `(12288, 12289, 2)`);
 // underscore grouping would be noise in machine-generated data.
 #![allow(clippy::unreadable_literal)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 use std::cmp::Ordering;
 

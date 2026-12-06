@@ -25,6 +25,19 @@
 //!   composed into syllables by pure arithmetic (#483), so a decomposed syllable run
 //!   romanizes like the precomposed one.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::collections::VecDeque;
 
 use unicode_normalization::char::is_combining_mark;
@@ -289,7 +302,8 @@ impl Iterator for Composed<'_> {
         // capacity — no per-cluster `String` allocation on mark-heavy input.
         let mut scratch = std::mem::take(&mut self.scratch);
         scratch.clear();
-        let cluster = &self.text[start..end];
+        // Cluster bounds come from the segmenter, on character boundaries.
+        let cluster = self.text.get(start..end).unwrap_or_default();
         // Quick check Yes means the cluster is already NFC, which most are (a consonant
         // and its vowel sign, a letter and a mark with no precomposed form).
         if unicode_normalization::is_nfc_quick(cluster.chars())
@@ -328,7 +342,7 @@ impl Composed<'_> {
     /// could run past (#1048 review: a window anchored at the first unclaimed input
     /// stuck on a base that composed, and misplaced every mark beyond it).
     fn attribute(&mut self, start: usize, end: usize) {
-        let cluster = &self.text[start..end];
+        let cluster = self.text.get(start..end).unwrap_or_default();
         if self.pending.iter().map(|&(c, _)| c).eq(cluster.chars()) {
             for (slot, (i, _)) in self.pending.iter_mut().zip(cluster.char_indices()) {
                 slot.1 = start + i;
@@ -347,22 +361,30 @@ impl Composed<'_> {
             slot.1 = usize::MAX;
             // The run of inputs holding `slot.0`; its first entry keeps the run's cursor.
             let run = by_char.partition_point(|&(c, _, _)| c < slot.0);
-            if by_char.get(run).is_some_and(|&(c, _, _)| c == slot.0) {
-                let k = run + by_char[run].2;
-                if by_char.get(k).is_some_and(|&(c, _, _)| c == slot.0) {
-                    by_char[run].2 += 1;
-                    let j = by_char[k].1;
-                    inputs[j].2 = true;
-                    slot.1 = inputs[j].0;
-                }
+            let Some(&(_, _, cursor)) = by_char.get(run).filter(|&&(c, _, _)| c == slot.0) else {
+                continue;
+            };
+            let Some(&(_, j, _)) = by_char.get(run + cursor).filter(|&&(c, _, _)| c == slot.0)
+            else {
+                continue;
+            };
+            if let Some(entry) = by_char.get_mut(run) {
+                entry.2 += 1;
+            }
+            // `j` came from enumerating `inputs`.
+            if let Some(input) = inputs.get_mut(j) {
+                input.2 = true;
+                slot.1 = input.0;
             }
         }
         self.by_char = by_char;
         // The lowest unclaimed input: everything before it is claimed.
         let first_unclaimed = |inputs: &[(usize, char, bool)], from: usize| {
-            (from..inputs.len())
-                .find(|&j| !inputs[j].2)
-                .unwrap_or(inputs.len())
+            inputs
+                .iter()
+                .skip(from)
+                .position(|&(_, _, claimed)| !claimed)
+                .map_or(inputs.len(), |at| from + at)
         };
         // Pass 2: characters composition made, in order, onto what is left.
         let mut lo = 0;
@@ -412,12 +434,15 @@ impl Composed<'_> {
                 .flatten()
             {
                 self.pending.push_back((precomposed, start));
-                rest = &rest[len..];
+                // `len` is a cut `excluded_prefix` took after a character.
+                rest = rest.get(len..).unwrap_or_default();
             } else {
-                // SAFETY of unwrap: `rest` is non-empty, so it has a first char.
-                let ch = rest.chars().next().unwrap_or('\u{FFFD}');
+                let mut chars = rest.chars();
+                let Some(ch) = chars.next() else {
+                    break;
+                };
                 self.pending.push_back((ch, start));
-                rest = &rest[ch.len_utf8()..];
+                rest = chars.as_str();
             }
         }
     }
@@ -443,16 +468,15 @@ fn may_start_excluded(s: &str) -> bool {
 fn excluded_prefix(s: &str) -> Option<(char, usize)> {
     let mut cuts = [0usize; EXCLUDED_COMPOSITIONS_MAX_KEY_CHARS];
     let mut count = 0;
-    for (i, (off, ch)) in s.char_indices().enumerate() {
-        if i >= EXCLUDED_COMPOSITIONS_MAX_KEY_CHARS {
-            break;
-        }
-        cuts[i] = off + ch.len_utf8();
-        count = i + 1;
+    for (cut, (off, ch)) in cuts.iter_mut().zip(s.char_indices()) {
+        *cut = off + ch.len_utf8();
+        count += 1;
     }
-    (2..=count).rev().find_map(|n| {
-        let end = cuts[n - 1];
-        EXCLUDED_COMPOSITIONS.get(&s[..end]).map(|&pc| (pc, end))
+    // The cuts after the second character onwards, longest first.
+    cuts.iter().take(count).skip(1).rev().find_map(|&end| {
+        EXCLUDED_COMPOSITIONS
+            .get(s.get(..end)?)
+            .map(|&pc| (pc, end))
     })
 }
 

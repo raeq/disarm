@@ -13,6 +13,18 @@
 // Only the Python binding transliterates with context (the Rust API has no entry
 // point for it), so the pure build leaves this module out; the unit tests keep it.
 #![cfg(any(feature = "extension-module", test))]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 use std::borrow::Cow;
 #[cfg(feature = "extension-module")]
@@ -34,6 +46,20 @@ use crate::limits::MAX_DICT_ENTRIES;
 struct Span {
     off: u32,
     len: u32,
+}
+
+impl Span {
+    /// The span's bytes in `data`.
+    ///
+    /// Every span is made by [`read_str_span`], which checked it against the same bytes,
+    /// and those bytes do not change, so the `get` cannot miss. A miss would read as
+    /// empty.
+    #[inline]
+    fn bytes(self, data: &[u8]) -> &[u8] {
+        let start = self.off as usize;
+        data.get(start..start + self.len as usize)
+            .unwrap_or_default()
+    }
 }
 
 /// One unigram: its consonant skeleton and its single best (most frequent)
@@ -90,24 +116,22 @@ pub struct ContextDict {
 /// index would panic and abort the process — these helpers turn a malformed or
 /// truncated dictionary into a recoverable `Err`.)
 fn read_u16(data: &[u8], pos: usize) -> Result<u16, String> {
-    let end = pos.checked_add(2).ok_or("dictionary offset overflow")?;
-    let slice = data
-        .get(pos..end)
-        .ok_or("unexpected end of dictionary data")?;
-    Ok(u16::from_le_bytes(
-        slice.try_into().unwrap(), // infallible: slice is exactly 2 bytes (bounds-checked above)
-    ))
+    read_array(data, pos).map(u16::from_le_bytes)
 }
 
 /// Read a little-endian u32 at `pos`, bounds-checked (see [`read_u16`]).
 fn read_u32(data: &[u8], pos: usize) -> Result<u32, String> {
-    let end = pos.checked_add(4).ok_or("dictionary offset overflow")?;
-    let slice = data
+    read_array(data, pos).map(u32::from_le_bytes)
+}
+
+/// The `N` bytes at `pos`, or an error if the data ends first.
+fn read_array<const N: usize>(data: &[u8], pos: usize) -> Result<[u8; N], String> {
+    let end = pos.checked_add(N).ok_or("dictionary offset overflow")?;
+    let bytes: &[u8; N] = data
         .get(pos..end)
+        .and_then(|slice| slice.try_into().ok())
         .ok_or("unexpected end of dictionary data")?;
-    Ok(u32::from_le_bytes(
-        slice.try_into().unwrap(), // infallible: slice is exactly 4 bytes (bounds-checked above)
-    ))
+    Ok(*bytes)
 }
 
 /// Validate that `data[pos..pos + len]` is in bounds and valid UTF-8, returning
@@ -124,6 +148,11 @@ fn read_str_span(data: &[u8], pos: usize, len: usize) -> Result<Span, String> {
         off: u32::try_from(pos).map_err(|_| "dictionary offset exceeds u32".to_string())?,
         len: u32::try_from(len).map_err(|_| "string length exceeds u32".to_string())?,
     })
+}
+
+/// The item of the sorted `items` that `cmp` calls equal, found by binary search.
+fn find<T>(items: &[T], cmp: impl FnMut(&T) -> std::cmp::Ordering) -> Option<&T> {
+    items.binary_search_by(cmp).ok().and_then(|i| items.get(i))
 }
 
 impl ContextDict {
@@ -174,7 +203,7 @@ impl ContextDict {
         if bytes.len() < 24 {
             return Err("Dictionary too small".into());
         }
-        if &bytes[0..4] != MAGIC {
+        if !bytes.starts_with(MAGIC) {
             return Err("Invalid dictionary magic".into());
         }
         let version = read_u32(bytes, 4)?;
@@ -195,7 +224,7 @@ impl ContextDict {
 
         // Borrow the span's bytes for ordering comparisons. Spans are produced by
         // `read_str_span` against this same `bytes`, so the range is always valid.
-        let span_bytes = |s: Span| &bytes[s.off as usize..s.off as usize + s.len as usize];
+        let span_bytes = |s: Span| s.bytes(bytes);
 
         // --- Unigrams: skeleton -> best (first, most-frequent) form span ---
         // `min(MAX_DICT_ENTRIES)` clamps only the *pre-reservation* (#116/#200) so a
@@ -276,25 +305,23 @@ impl ContextDict {
 
         let mut bi_entries: Vec<BiEntry> = Vec::with_capacity(raw.len());
         let mut bi_groups: Vec<BiGroup> = Vec::new();
-        let mut i = 0usize;
-        while i < raw.len() {
-            let prev = raw[i].prev;
+        // `raw` is sorted by `prev`, so each run of one `prev` is a group. `chunk_by` yields
+        // no empty run, so every group has a `first`.
+        for group in raw.chunk_by(|a, b| span_bytes(a.prev) == span_bytes(b.prev)) {
+            let Some(first) = group.first() else {
+                continue;
+            };
             let start = bi_entries.len();
-            let mut j = i;
-            while j < raw.len() && span_bytes(raw[j].prev) == span_bytes(prev) {
-                bi_entries.push(BiEntry {
-                    curr: raw[j].curr,
-                    form: raw[j].form,
-                });
-                j += 1;
-            }
+            bi_entries.extend(group.iter().map(|r| BiEntry {
+                curr: r.curr,
+                form: r.form,
+            }));
             bi_groups.push(BiGroup {
-                prev,
+                prev: first.prev,
                 start: u32::try_from(start).map_err(|_| "bigram index exceeds u32".to_string())?,
-                len: u32::try_from(bi_entries.len() - start)
+                len: u32::try_from(group.len())
                     .map_err(|_| "bigram group exceeds u32".to_string())?,
             });
-            i = j;
         }
 
         Ok(ContextDict {
@@ -306,10 +333,10 @@ impl ContextDict {
     }
 
     /// Bytes of a span. Spans are bounds-validated at build time against this
-    /// same `data`, which is immutable thereafter, so the index never panics.
+    /// same `data`, which is immutable thereafter (see [`Span::bytes`]).
     #[inline]
     fn span_slice(&self, span: Span) -> &[u8] {
-        &self.data[span.off as usize..span.off as usize + span.len as usize]
+        span.bytes(&self.data)
     }
 
     /// The span as `&str`. UTF-8 was validated at build time; re-validate cheaply
@@ -333,24 +360,22 @@ impl ContextDict {
         // no per-token owned-key allocation (#238 guardrail preserved).
         if let Some(prev) = prev_skeleton {
             let prev_bytes = prev.as_bytes();
-            if let Ok(gi) = self
-                .bi_groups
-                .binary_search_by(|g| self.span_slice(g.prev).cmp(prev_bytes))
-            {
-                let g = self.bi_groups[gi];
-                let entries = &self.bi_entries[g.start as usize..(g.start + g.len) as usize];
-                if let Ok(ei) = entries.binary_search_by(|e| self.span_slice(e.curr).cmp(curr)) {
-                    return Some(self.span_str(entries[ei].form));
+            if let Some(g) = find(&self.bi_groups, |g| self.span_slice(g.prev).cmp(prev_bytes)) {
+                // `build` cut every group from `bi_entries`, so the `get` cannot miss.
+                let start = g.start as usize;
+                let entries = self
+                    .bi_entries
+                    .get(start..start + g.len as usize)
+                    .unwrap_or_default();
+                if let Some(e) = find(entries, |e| self.span_slice(e.curr).cmp(curr)) {
+                    return Some(self.span_str(e.form));
                 }
             }
         }
 
         // Tier 2: unigram lookup (most frequent form).
-        if let Ok(ui) = self
-            .unigrams
-            .binary_search_by(|e| self.span_slice(e.skel).cmp(curr))
-        {
-            return Some(self.span_str(self.unigrams[ui].form));
+        if let Some(e) = find(&self.unigrams, |e| self.span_slice(e.skel).cmp(curr)) {
+            return Some(self.span_str(e.form));
         }
 
         // Tier 3: not in dictionary — caller uses context-free transliteration.
@@ -445,6 +470,8 @@ pub fn tokenize(text: &str) -> Vec<Token<'_>> {
             || c == TATWEEL
     }
 
+    // `span_start` and `i` are offsets `char_indices` reported, so every run below lies on
+    // character boundaries and its `get` cannot miss.
     let mut tokens = Vec::new();
     let mut span_start = 0usize;
     let mut in_word = false;
@@ -459,7 +486,7 @@ pub fn tokenize(text: &str) -> Vec<Token<'_>> {
         } else if word != in_word {
             // Class flip — emit the completed run [span_start..i) as a borrowed slice.
             tokens.push(Token {
-                text: Cow::Borrowed(&text[span_start..i]),
+                text: Cow::Borrowed(text.get(span_start..i).unwrap_or_default()),
                 is_word: in_word,
             });
             span_start = i;
@@ -469,7 +496,7 @@ pub fn tokenize(text: &str) -> Vec<Token<'_>> {
 
     if started {
         tokens.push(Token {
-            text: Cow::Borrowed(&text[span_start..]),
+            text: Cow::Borrowed(text.get(span_start..).unwrap_or_default()),
             is_word: in_word,
         });
     }

@@ -7,22 +7,11 @@
 //! registers. The crate root declares this module only under the extension feature,
 //! so the pure core compiles without pyo3.
 
-// The PyO3 shim layer is an FFI boundary that must never panic on caller
-// input. Lock that in structurally with the no-panic restriction lints, scoped to
-// this module (the core uses `unwrap`/indexing freely under its own invariants).
-// Enforced by `cargo clippy --features extension-module` (pre-push step 6).
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
+// The PyO3 shim layer is an FFI boundary that must never panic on caller input. The
+// crate root denies the no-panic restriction lints for every module, this one
+// included; only `cargo clippy --features extension-module` compiles it, so that run
+// is the one that checks it.
+
 // A `#[pyfunction]` takes the Python call's keyword arguments one parameter each, so its
 // signature is as long as the Python one and its flags arrive as `bool`s. The core is
 // held to these lints; this layer mirrors an interface it does not choose.

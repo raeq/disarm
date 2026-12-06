@@ -16,19 +16,6 @@
 //! Each variant also exposes a stable machine-readable [`ErrorRepr::code`] — new
 //! metadata that is not yet surfaced to Python and changes no behaviour.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use thiserror::Error;
 
 /// Internal error type for the disarm core.

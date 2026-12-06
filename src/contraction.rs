@@ -28,19 +28,6 @@
 //! That check is what lets this run once instead of looping to a fixed point, and it fails
 //! the build if a future data edit introduces a chain.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::sync::LazyLock;
 
 use aho_corasick::{AhoCorasick, MatchKind};

@@ -3,20 +3,6 @@
 //! The PyO3 shim lives in `src/py/whitespace.rs`; the crates.io surface is
 //! `crate::api::collapse_whitespace`.
 
-// Every key path runs these steps, so they have no panic path outside the tests (#1308).
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 /// Fold Unicode whitespace runs to single ASCII spaces, trimming the ends.
 ///
 /// This **folds whitespace only** (#433): every code point in the explicit

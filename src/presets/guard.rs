@@ -1,19 +1,6 @@
 //! The #458/#464 fast-path guard: which code points a preset's steps can change, and
 //! whether a given text contains any.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use super::bidi::is_bidi_or_format;
 use super::steps::Step;
 use crate::{emoji, invisibles, whitespace};

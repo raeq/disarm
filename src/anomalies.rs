@@ -11,21 +11,6 @@
 //! segmentation branches; the invisible / bidi / zalgo / mixed-script branches need no
 //! lexicon and are script-agnostic.
 
-// A detector reads attacker-supplied text, so it has no panic path outside the tests
-// (#1308): every index is a `get`, an iterator or a slice pattern.
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::collections::HashSet;
 
 use unicode_normalization::UnicodeNormalization;

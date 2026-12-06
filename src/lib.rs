@@ -24,6 +24,26 @@
 //! # Ok::<(), disarm::Error>(())
 //! ```
 
+// No panic path outside the tests (#1308). Every public entry point reads text a caller
+// supplies, so an index, a slice, an `unwrap` or an `expect` that input can reach would
+// crash the caller's process (or unwind into a binding). The library denies the no-panic
+// restriction lints in every module, `src/py` included. A bound that is a proven
+// invariant names it with `#[expect(clippy::..., reason = "...")]` on the item. Unit
+// tests are exempt (`not(test)`); the integration tests, benches and examples are
+// separate crates and do not take this attribute.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 // #208: the opt-in logging facade. `#[macro_use]` so the `tl_*!` macros are
 // available crate-wide; declared first so every later module can use them. With
 // the `log` feature off they expand to nothing (zero cost, no `log` dependency).
@@ -161,7 +181,7 @@ pub mod tables;
 
 // Layer 3b: the PyO3 binding (`src/py/`): the `#[pymodule]`, the shims, the exception
 // types and the Python warning path. `pyo3` is an optional dependency, so the pure
-// crates.io core (`default = []`) builds without any of it.
+// crates.io core builds without any of it under every other feature set.
 #[cfg(feature = "extension-module")]
 mod py;
 

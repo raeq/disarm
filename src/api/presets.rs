@@ -1086,6 +1086,7 @@ pub fn catalog_key_with<'a>(
 /// # Errors
 ///
 /// [`Error`] if `digit_policy` is not `"numeric"`, `"tr39"` or `"preserve"`.
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 pub fn skeleton_key(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
@@ -1138,6 +1139,7 @@ pub fn is_canonical(text: &str, preset: &str) -> Result<bool, Error> {
 /// names [`list_profiles`] returns, each the pipeline [`get_pipeline`] builds. `FromStr`
 /// also accepts the three deprecated 0.11 preset names (`security_clean`,
 /// `display_clean`, `normalize_user_input`) as the presets they were renamed to.
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum Preset {

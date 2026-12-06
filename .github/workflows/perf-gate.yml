@@ -249,7 +249,7 @@ jobs:
               base_features=(--features keys)
             fi
             git checkout --detach "$BASE"
-            ${base_runner[@]+"${base_runner[@]}"} cargo bench --no-default-features ${base_features[@]+"${base_features[@]}"} --bench bench_iai -- --save-baseline=base
+            ${base_runner[@]+"${base_runner[@]}"} cargo bench --no-default-features "${base_features[@]}" --bench bench_iai -- --save-baseline=base
             git checkout -
             echo "::endgroup::"
             echo "::group::PR vs baseline (fail on >${CYCLES_LIMIT} regression)"
@@ -344,7 +344,7 @@ jobs:
             base_features=(--features keys)
           fi
           git checkout --detach "$BASE"
-          cargo bench --no-default-features ${base_features[@]+"${base_features[@]}"} --bench bench_personas -- --save-baseline base "${CRIT[@]}" || true
+          cargo bench --no-default-features "${base_features[@]}" --bench bench_personas -- --save-baseline base "${CRIT[@]}" || true
           git checkout -
           cargo bench --no-default-features --features keys --bench bench_personas -- --baseline base "${CRIT[@]}" | tee wallclock.txt || true
 

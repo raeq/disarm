@@ -527,6 +527,7 @@ pub fn is_normalized(text: &str, form: NormalizationForm) -> bool {
 /// assert!(api::is_normalized_stream_safe(&nfc, api::NormalizationForm::Nfc));
 /// ```
 #[must_use]
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 pub fn stream_safe(text: &str) -> String {
     crate::normalize::stream_safe(text)
 }

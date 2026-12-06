@@ -26,6 +26,12 @@
 //! | [`search_key`] | Index text for search | Digits and emoji | The script, by romanizing; accents; case; bidi, invisible and control characters |
 //! | [`sort_key`] | Sort text | Accented Latin letters | Non-Latin scripts, by romanizing; case; bidi, invisible and control characters |
 //! | [`skeleton_key`] | Reject a new name that imitates an existing one | Accents | Case; the difference between lookalike characters; bidi, invisible and control characters |
+//!
+// Without `keys` the three key rows link to their `Preset` variants, which every build has.
+#![cfg_attr(
+    not(feature = "keys"),
+    doc = "[`catalog_key`]: Preset::CatalogKey\n[`search_key`]: Preset::SearchKey\n[`sort_key`]: Preset::SortKey"
+)]
 
 use std::borrow::Cow;
 

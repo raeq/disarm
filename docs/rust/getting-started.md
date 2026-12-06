@@ -14,6 +14,12 @@ The minimum supported Rust version (MSRV) is 1.88. The `extension-module`
 feature (which pulls in `pyo3`) exists **only** to build the Python wheel — Rust
 consumers never enable it.
 
+The default build carries the security core and the hostname check. The key
+builders, emoji naming, fuzzy matching and encoding detection are opt-in features
+(`keys`, `emoji`, `fuzzy`, `encoding`), for example
+`cargo add disarm --features keys,emoji`; [Feature flags](../RUST_API.md#feature-flags)
+lists what each one holds.
+
 ## Quick start
 
 The public surface is the [`disarm::api`](https://docs.rs/disarm/latest/disarm/api/)

@@ -707,6 +707,7 @@ impl Finding {
 }
 
 /// Structured result, parallel to [`crate::api::HostnameAnalysis`].
+#[cfg_attr(not(feature = "hostname"), allow(rustdoc::broken_intra_doc_links))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnomalyReport {
     /// Whether any token tripped (the same value [`has_anomalies`] returns).
@@ -2543,6 +2544,7 @@ pub fn has_anomalies(text: &str, lexicon: &HashSet<String>) -> bool {
 
 /// Full analysis: every finding with its span and a plain-language reason. Parallel to
 /// [`crate::api::HostnameAnalysis`].
+#[cfg_attr(not(feature = "hostname"), allow(rustdoc::broken_intra_doc_links))]
 #[must_use]
 pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport {
     let tokens = split_tokens(text);

@@ -381,8 +381,8 @@ stays where it is either way.
 With no features, `disarm` is the pure-Rust security core: the presets, the confusable
 and anomaly detectors, the normalizers and the transliterator, with no `pyo3` and no
 `libpython`. `cargo add disarm` adds `hostname` to it. The four groups with no security
-role are opt-in, one feature each; the Python extension and every binding enable all of
-them. A group's feature gates its public items only: the tables a security preset reads,
+role are opt-in, one feature each. The Python extension enables all of them, and each
+binding enables the groups it exposes (none of them exposes `encoding`). A group's feature gates its public items only: the tables a security preset reads,
 such as the emoji tables behind the keycap rules, are in the core either way.
 
 | Feature | Default | Purpose |

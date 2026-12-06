@@ -95,8 +95,9 @@ mechanisms, not guarantees:
 
 ## Runtime dependencies
 
-The core links nine crates from crates.io at run time. Each is held to the policy under
-*Supply-chain assurance* below.
+The core links nine crates from crates.io at run time. Six are in every build; `idna` comes
+with the `hostname` feature, which is on by default, and `encoding_rs` and `chardetng` with
+`encoding`. Each is held to the policy under *Supply-chain assurance* below.
 
 | Crate | Used for |
 |---|---|

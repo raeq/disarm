@@ -763,6 +763,7 @@ pub fn has_bidi_conflict_per_word(text: &str) -> bool {
 /// assert!(!api::has_bidi_control("plain text"));
 /// ```
 #[must_use]
+#[cfg_attr(not(feature = "hostname"), allow(rustdoc::broken_intra_doc_links))]
 pub fn has_bidi_control(text: &str) -> bool {
     crate::scripts::has_bidi_control(text)
 }

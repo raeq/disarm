@@ -1036,17 +1036,20 @@ mod tests {
     /// seed hit `¥\u{340}`. The bug class is *local* (base + mark), so it is bounded and
     /// deterministically enumerable: cross every confusable source code point with every
     /// combining mark and assert both invariants hold for every pair. This caught 61
-    /// residual failures that the one-shot recompose missed. `#[ignore]` (Tier 3): ~9M
-    /// pairs, a few seconds in release — too slow for per-PR CI, run pre-release.
+    /// residual failures that the one-shot recompose missed. Every target, not the first
+    /// two: the arabic and hebrew tables hold ASCII sources and marks of their own script.
+    /// `#[ignore]` (Tier 3): ~10M pairs, a few seconds in release — too slow for per-PR CI,
+    /// run pre-release.
     #[test]
-    #[ignore = "exhaustive: ~9M (confusable × mark) pairs; run in Tier 3 / pre-release"]
+    #[ignore = "exhaustive: ~10M (confusable × mark) pairs; run in Tier 3 / pre-release"]
     fn exhaustive_fold_compose_idempotent_and_complete() {
         use unicode_normalization::char::is_combining_mark;
         let marks: Vec<char> = (0u32..=0x0010_FFFF)
             .filter_map(char::from_u32)
             .filter(|&c| is_combining_mark(c))
             .collect();
-        for script in ["latin", "cyrillic"] {
+        for target in crate::api::TargetScript::ALL {
+            let script = target.as_str();
             let map = tables::resolve_confusable_map(script).unwrap();
             for &base in map.keys() {
                 for &m in &marks {
@@ -1156,21 +1159,20 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_target_script_latin_ok() {
-        assert!(validate_target_script("latin").is_ok());
-    }
-
-    #[test]
-    fn test_validate_target_script_cyrillic_ok() {
-        assert!(validate_target_script("cyrillic").is_ok());
-    }
-
-    #[test]
     fn test_validate_target_script_invalid() {
         assert!(validate_target_script("greek").is_err());
         assert!(validate_target_script("").is_err());
-        assert!(validate_target_script("Latin").is_err()); // case-sensitive
-        assert!(validate_target_script("Cyrillic").is_err()); // case-sensitive
+        // Case-sensitive, under every target.
+        for target in crate::api::TargetScript::ALL {
+            let token = target.as_str();
+            let mut title = token.to_owned();
+            title[..1].make_ascii_uppercase();
+            assert!(validate_target_script(&title).is_err(), "{title:?}");
+            assert!(
+                validate_target_script(&token.to_ascii_uppercase()).is_err(),
+                "{token:?}"
+            );
+        }
     }
 
     #[test]
@@ -1910,7 +1912,8 @@ mod tests {
         // lookup always yields at least one output char. Asserted directly over the
         // tables (deterministic), replacing the former char-count proptest which no
         // longer holds once fold∘compose iterates to a fixed point (#522).
-        for script in ["latin", "cyrillic"] {
+        for target in crate::api::TargetScript::ALL {
+            let script = target.as_str();
             let map = tables::resolve_confusable_map(script).unwrap();
             for (&key, &value) in map.entries() {
                 assert!(
@@ -1971,15 +1974,6 @@ mod tests {
                 let result = normalize_confusables(&s, "latin", "numeric").unwrap();
                 prop_assert!(!result.is_empty(),
                     "non-empty input {:?} normalized to empty", s);
-            }
-
-            /// normalize_confusables output is always valid UTF-8 (trivially
-            /// true since we return String, but this catches memory corruption).
-            #[test]
-            fn normalize_confusables_valid_utf8(s in "\\PC*") {
-                let result = normalize_confusables(&s, "latin", "numeric").unwrap();
-                // If this compiles and doesn't panic, the result is valid UTF-8.
-                let _ = result.len(); // forces evaluation
             }
 
             /// The in-place fold is one pass of the table over each character, and it

@@ -20,6 +20,19 @@
 //! Spaces fold rather than delete, matching what `strip_format` and `canonicalize` already
 //! do for `U+00A0`, so words do not glue together.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 /// The ASCII spelling of a typographic code point, or `None` for everything else.

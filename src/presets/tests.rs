@@ -499,7 +499,8 @@ fn fast_path_nonascii_exhaustive() {
         check(cp);
     }
     // Astral ranges where actionable classes live: emoji, tags, math alphanum,
-    // and supplementary noncharacters/PUA.
+    // and supplementary noncharacters/PUA. The astral case-fold rows are in none of
+    // them; tier 1 sweeps those (`fast_path_matches_full_pipeline_on_astral_case_folds`).
     for cp in (0x1D400..=0x1D7FF) // Mathematical Alphanumeric
         .chain(0x1F000..=0x1FAFF) // emoji
         .chain(0xE0000..=0xE007F) // Tags
@@ -528,6 +529,60 @@ fn fast_path_nonascii_exhaustive() {
                         "{name}: fast path differs from full pipeline on jamo {probe:?}"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// Every case-fold row above U+FFFF, in the tier-3 sweep's three probes, through every
+/// preset: the guarded output must equal the un-guarded pipeline.
+///
+/// The tier-3 sweep's astral ranges hold none of these rows (Deseret, Osage, Vithkuqi,
+/// Old Hungarian, Garay, Warang Citi, Medefaidrin, Adlam), and `fast_path_equivalence`
+/// reaches them only when `any::<char>()` happens to land on one. `skeleton_key` folds
+/// case without transliterating, so for it the fold-table lookup in `acts_on_nonascii`
+/// is all that sends one of these capitals down the pipeline. 282 rows x 3 probes x 10
+/// presets is cheap enough for tier 1.
+#[test]
+fn fast_path_matches_full_pipeline_on_astral_case_folds() {
+    let mut rows: Vec<char> = crate::tables::case_folding_data::CASE_FOLD
+        .keys()
+        .copied()
+        .filter(|&c| u32::from(c) > 0xFFFF)
+        .collect();
+    rows.sort_unstable();
+    // The sweep reads the generated map. The source table must agree on the count, or
+    // the filter above is wrong and the loop below proves less than it claims.
+    let in_tsv = include_str!("../tables/data/case_folding.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split('\t').next())
+        .filter(|hex| u32::from_str_radix(hex, 16).is_ok_and(|cp| cp > 0xFFFF))
+        .count();
+    assert!(!rows.is_empty(), "the fold table has no astral rows");
+    assert_eq!(
+        rows.len(),
+        in_tsv,
+        "astral rows: generated map vs case_folding.tsv"
+    );
+    let presets = all_presets();
+    for ch in rows {
+        let cp = u32::from(ch);
+        // A row the pipeline leaves alone would pass whatever the guard said about it.
+        let alone = ch.to_string();
+        assert_ne!(
+            without_fastpath(|| skeleton_key(&alone, "numeric").unwrap().into_owned()),
+            alone,
+            "skeleton_key leaves U+{cp:04X} unchanged, so this sweep cannot see the guard skip it"
+        );
+        for probe in [format!("{ch}"), format!("a{ch}z"), format!("{ch} {ch}")] {
+            for (name, f) in &presets {
+                let guarded = f(&probe);
+                let full = without_fastpath(|| f(&probe));
+                assert_eq!(
+                    guarded, full,
+                    "{name}: fast path differs from full pipeline on U+{cp:04X} probe {probe:?}"
+                );
             }
         }
     }
@@ -2318,7 +2373,39 @@ mod proptest_properties {
                 .boxed(),
             adversarial().boxed(),
             jamo_seq().boxed(),
+            base_mark_pair().boxed(),
         ]
+    }
+
+    /// A base followed by a mark that can compose it into a confusable key. `с` U+0441 +
+    /// U+0327 and `і` U+0456 + U+0308 broke idempotency in June 2026, and `fastpath_gen`
+    /// had one mark, U+0301, so it met such a pair only when `adversarial()` happened to
+    /// put one together. Bases: the Cyrillic and Greek sources of the Latin confusable
+    /// table, `a`-`z`, and the Latin-1 letters, a third each (the first set is about 200
+    /// code points and would otherwise crowd out the other two).
+    ///
+    /// One pair, alone. A single actionable character sends the whole string down the
+    /// pipeline, so a second pair whose mark the guard does catch would hide a first one
+    /// it misses.
+    fn base_mark_pair() -> impl Strategy<Value = String> {
+        const MARKS: [char; 5] = ['\u{0300}', '\u{0301}', '\u{0308}', '\u{0327}', '\u{0338}'];
+        let latin = crate::tables::resolve_confusable_map("latin").expect("latin is a target");
+        let mut cyrillic_greek: Vec<char> = latin
+            .keys()
+            .copied()
+            .filter(|&c| matches!(crate::scripts::block_script(c), "Cyrillic" | "Greek"))
+            .collect();
+        cyrillic_greek.sort_unstable();
+        let latin1: Vec<char> = ('\u{00C0}'..='\u{00FF}')
+            .filter(|c| c.is_alphabetic())
+            .collect();
+        let base = prop_oneof![
+            prop::sample::select(cyrillic_greek),
+            prop::char::range('a', 'z'),
+            prop::sample::select(latin1),
+        ];
+        let mark = prop::sample::select(MARKS.to_vec());
+        (base, mark).prop_map(|(b, m)| [b, m].into_iter().collect())
     }
 
     /// #467 generator: dense in the `catalog_key` confusable-cascade class — a

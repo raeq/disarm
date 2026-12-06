@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// Remove diacritical marks while preserving base characters (NFD → strip
 /// combining marks → NFC). For example `"café"` → `"cafe"`.
 ///
-/// **Destructive for Indic scripts, and not in the way "accent" suggests** (#624).
+/// **Destructive for Indic scripts, and not in the way "accent" suggests.**
 /// A Latin acute and a Devanagari vowel sign are both general category `Mn`, so
 /// both go — but in Latin an `Mn` is decoration and in an Indic script it carries
 /// the vowel. `José` → `Jose` stays readable; `বাংলা` → `বল` is not a word. Scope
@@ -247,8 +247,8 @@ impl Transliterate {
     /// # Errors
     ///
     /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) when `lang`
-    /// names no language [`validate_lang`] accepts (the rule Python has enforced since
-    /// #68, now in the core so every binding shares it),
+    /// names no language [`validate_lang`] accepts (the rule is in the core, so every
+    /// binding shares it),
     /// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
     /// replacements expand the text past their output cap, and
     /// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
@@ -343,9 +343,8 @@ impl Transliterate {
 ///
 /// Every `lang` argument in the API goes through this rule: the key builders,
 /// [`sanitize_filename`](crate::api::sanitize_filename) and
-/// [`Transliterate::try_run`]. An unknown code used to fall back to the default tables
-/// silently in the Rust API and in every binding but Python (#68), so a typo (`"UK"` for
-/// `"uk"`) produced quietly wrong output (`formal/bindings`, B2).
+/// [`Transliterate::try_run`], in every binding, so a typo (`"UK"` for `"uk"`) is an error
+/// rather than quietly wrong output from the default tables.
 ///
 /// # Errors
 ///
@@ -374,7 +373,7 @@ pub struct Untranslatable {
     /// The input's own character at [`offset`](Self::offset). A base followed by combining
     /// marks is looked up as the character they compose to, so a decomposed spelling is
     /// judged as the precomposed one is; when that is what is reported, `ch` is the base as
-    /// written, and the report covers the cluster that starts there (#1040).
+    /// written, and the report covers the cluster that starts there.
     pub ch: char,
     /// Its byte offset in the input string.
     pub offset: usize,
@@ -467,7 +466,7 @@ pub fn clear_replacements() -> Result<(), Error> {
 /// Freeze the registration tables (langs + replacements). One-way latch: after
 /// this, every `register_*`/`remove_*`/`clear_*` call fails, so an application can
 /// configure canonicalization at startup and prevent later code from mutating the
-/// process-global state every caller shares (#64). Idempotent.
+/// process-global state every caller shares. Idempotent.
 ///
 /// A registration running on another thread when this is called either finishes
 /// first or fails: none lands after this returns.

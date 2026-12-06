@@ -71,19 +71,6 @@
 //! So the model tracks columns. A cell is a cluster plus whatever no-column character
 //! attaches to it, and it starts in one column and covers its width.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 use crate::anomalies::is_line_break;

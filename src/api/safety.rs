@@ -1,19 +1,6 @@
 //! Layer 2 (part of [`crate::api`]) — cross-script confusable folding, script /
 //! reverse / hostname analysis, and filename / encoding / log-injection safety.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use crate::Error;
 use std::borrow::Cow;
 

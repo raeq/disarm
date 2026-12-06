@@ -5,19 +5,6 @@
 //! metadata: which scripts it knows, which languages have context-aware
 //! transliteration, and the descriptive details of a single language or script.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use crate::Error;
 
 /// Metadata for one language — returned by [`lang_info`].

@@ -13,18 +13,6 @@
 // Only the Python binding transliterates with context (the Rust API has no entry
 // point for it), so the pure build leaves this module out; the unit tests keep it.
 #![cfg(any(feature = "extension-module", test))]
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
 
 use std::borrow::Cow;
 #[cfg(feature = "extension-module")]

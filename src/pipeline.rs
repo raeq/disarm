@@ -257,12 +257,12 @@ const STEP_ORDER: &[Step] = &[
 // left out would be neither run nor reported, and one it listed twice would run twice.
 const _: () = {
     let mut seen = 0;
-    let mut i = 0;
-    while i < STEP_ORDER.len() {
-        let bit = STEP_ORDER[i].flag().bits();
+    let mut rest = STEP_ORDER;
+    while let [step, tail @ ..] = rest {
+        let bit = step.flag().bits();
         assert!(seen & bit == 0, "STEP_ORDER lists a step twice");
         seen |= bit;
-        i += 1;
+        rest = tail;
     }
     assert!(
         seen == PipelineSteps::all().bits(),

@@ -1,19 +1,6 @@
 //! Layer 2 (part of [`crate::api`]) — text measurement (width, graphemes),
 //! whitespace / zalgo / case / normalization cleanup, output encoders, and emoji.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::borrow::Cow;
 
 #[cfg(feature = "emoji")]

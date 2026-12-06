@@ -20,19 +20,6 @@
 //! Korean phonological rules (연음법칙, 경음화, 비음화, etc.) that change
 //! pronunciation based on adjacent syllables are NOT applied.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 const HANGUL_BASE: u32 = 0xAC00;
 const HANGUL_END: u32 = 0xD7A3;
 const JUNGSEONG_COUNT: u32 = 21;

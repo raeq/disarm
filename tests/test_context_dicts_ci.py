@@ -40,6 +40,9 @@ GUARDED = {
     "tests/test_context_hebrew.py": 6,
     "tests/test_context_persian.py": 14,
 }
+#: The Rust API's context test: `#[ignore]`d, since only this job builds the dictionaries.
+RUST_TESTS = ROOT / "tests" / "transliterate_context.rs"
+RUST_TEST = "context_restores_the_vowels_with_the_dictionaries"
 
 
 def _pin(name: str) -> str:
@@ -201,7 +204,36 @@ def test_ci_builds_them_before_it_runs_them():
     steps = _job()["steps"]
     build = steps.index(_step_running("bootstrap_dicts.sh persian"))
     run = steps.index(_step_running("tests/test_context_hebrew.py"))
+    rust = steps.index(_step_running("--test transliterate_context"))
     assert build < run
+    assert build < rust
+
+
+def test_ci_runs_the_rust_api_test_against_the_built_dictionaries():
+    """No other job builds the dictionaries, so no other `cargo test` runs this one."""
+    step = _step_running("--test transliterate_context")
+    assert (
+        step["env"]["DISARM_DICT_DIR"]
+        == _step_running("tests/test_context_hebrew.py")["env"]["DISARM_DICT_DIR"]
+    )
+    lines = [line.strip() for line in step["run"].splitlines()]
+    (command,) = [shlex.split(line) for line in lines if line.startswith("cargo test")]
+    tail = command[command.index("--") :]
+    assert "--ignored" in tail, command
+    assert "--exact" in tail, command
+    assert RUST_TEST in tail, command
+    # A name that matched nothing would pass with 0 tests run.
+    assert "set -o pipefail" in lines
+    assert any("1 passed" in line and line.startswith("grep") for line in lines), lines
+
+
+def test_the_rust_test_ci_runs_is_the_files_one_ignored_test():
+    source = RUST_TESTS.read_text(encoding="utf-8")
+    ignored = re.findall(r"^#\[ignore = \"([^\"]+)\"\]\nfn (\w+)\(", source, re.MULTILINE)
+    assert [name for _reason, name in ignored] == [RUST_TEST], ignored
+    assert len(re.findall(r"^\s*#\[ignore", source, re.MULTILINE)) == 1
+    (reason,) = [reason for reason, _name in ignored]
+    assert JOB in reason
 
 
 def test_the_hebrew_cache_key_covers_what_decides_the_bytes():
@@ -239,6 +271,7 @@ def test_the_rollup_requires_the_job():
         "scripts/context_words.py",
         "scripts/bootstrap_dicts.sh",
         "tests/test_context_hebrew.py",
+        "tests/transliterate_context.rs",
         ".github/workflows/ci.yml",
     ],
 )

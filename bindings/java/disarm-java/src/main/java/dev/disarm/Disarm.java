@@ -636,7 +636,11 @@ public final class Disarm {
         return List.of(Native.listScripts());
     }
 
-    /** Every language code that has a context-aware transliteration profile. */
+    /**
+     * Every language code that has a context-aware transliteration profile. This library has no
+     * context option: context-aware transliteration is in the Python package and the Rust API
+     * ({@code Transliterate::context}).
+     */
     public static List<String> listContextLangs() {
         return List.of(Native.listContextLangs());
     }

@@ -190,6 +190,7 @@ That is the contract, and it is what a consumer can plan against:
 | `0.18.x` → `0.19.0` | Read the changelog's **Upgrade notes** first: `KEY_SCHEMA_VERSION` goes 11 → 13, for two changes. A key moves only where its text holds one of the 3,738 reserved `Default_Ignorable_Code_Point` code points, or a keycap. |
 | `0.19.x` → `0.20.0` | Read the changelog's **Upgrade notes** first: `KEY_SCHEMA_VERSION` goes 13 → 16, for three changes. A key moves where its text holds `"`, the backtick or the vertical bar (on `catalog_key`, on `search_key` under `digit_policy="tr39"` and on `sort_key` under `"preserve"`), or a `BS` or `DEL`. A key built from text that holds none of these does not move. |
 | `0.20.x` → `0.21.0` | Read the changelog's **Upgrade notes** first: `KEY_SCHEMA_VERSION` goes 16 → 19, for three changes. A key moves only where its text holds a keycap (a digit, `#` or `*`, a presentation selector, `U+20E3`), or a character the key folds into a keycap base, with a selector and `U+20E3` after it. A `sort_key` with a `lang` also moves where that language romanizes the character beside such a keycap otherwise than the default does: 18 code points, in `bg`, `ja`, `ru` and `uk`. |
+| `0.21.x` → `0.22.0` | Nothing to do for a stored key: `KEY_SCHEMA_VERSION` stays 19, and the 23,406 rows of the key-stability fixture do not move. |
 
 The same rule holds in every binding, because they all wrap one core.
 

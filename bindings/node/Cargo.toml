@@ -24,7 +24,7 @@ crate-type = ["cdylib"]
 napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 # The features are the groups this glue exposes; it exposes nothing of `encoding`.
-disarm_core = { package = "disarm", version = "0.21", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
+disarm_core = { package = "disarm", version = "0.22", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 
 [lints.rust]
 # The panic probe (scripts/measure_binding_panics.py) builds under this cfg only.

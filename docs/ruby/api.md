@@ -131,8 +131,8 @@ Disarm.find_key_collisions(%w[a.txt b.txt], key: "fold_case")   # => []
 
 ### `Disarm.demojize(text, strip_modifiers: false)`
 
-Replace emoji with their plain names. `strip_modifiers:` drops skin-tone /
-variation modifiers before naming. An emoji CLDR cannot name — a regional indicator
+Replace emoji with their plain names. `strip_modifiers:` drops the skin tones and
+hair components from each name. An emoji CLDR cannot name — a regional indicator
 or a Plane 14 tag character standing alone — becomes `"[?]"`, the sentinel
 `transliterate` writes, in every binding.
 

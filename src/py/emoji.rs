@@ -15,8 +15,8 @@ use pyo3::types::PyList;
 
 use crate::emoji::{
     advance_past_trailing_modifiers, drop_marks_the_seam_would_bind, match_emoji_at,
-    needs_separator_after_a_name, pad_emoji_replacement, presentation_len_at,
-    strip_modifier_suffix, unnamed_emoji_len_at, CharWindow, VS15, VS16, ZWJ,
+    needs_separator_after_a_name, pad_emoji_name, pad_emoji_replacement, presentation_len_at,
+    unnamed_emoji_len_at, CharWindow, VS15, VS16, ZWJ,
 };
 use crate::tables;
 use crate::ErrorMode;
@@ -169,8 +169,7 @@ fn demojize_impl(
 
         // Try built-in emoji tables
         if let Some((name, consumed)) = match_emoji_at(win.as_slice()) {
-            let replacement = strip_modifier_suffix(name, strip_modifiers);
-            pad_emoji_replacement(&mut result, replacement);
+            pad_emoji_name(&mut result, name, strip_modifiers);
             win.advance(consumed);
             advance_past_trailing_modifiers(&mut win);
             last_was_emoji = true;

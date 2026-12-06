@@ -147,7 +147,10 @@ public final class Disarm {
     }
 
     /**
-     * Replace emoji with their plain names; {@code stripModifiers} drops skin-tone marks.
+     * Replace emoji with their plain names; {@code stripModifiers} drops the skin tones and
+     * the hair components (red hair, curly hair, white hair, bald) from each name and keeps
+     * the rest: {@code "flag: United States"} stays whole. {@code blond hair} and
+     * {@code beard} stay, because they name base emoji (U+1F471, U+1F9D4), not a modifier.
      * An emoji CLDR cannot name (a regional indicator or a Plane 14 tag character
      * standing alone) becomes {@code "[?]"}, as in every binding.
      */

@@ -260,47 +260,50 @@ pub(super) fn transliterate_preserving_latin_into(
     // `*_into` leaf convention.
     out.clear();
     out.reserve(text.len());
-    let mut run = String::new(); // pending consecutive non-Latin characters
-    let flush = |run: &mut String, out: &mut String| {
-        if !run.is_empty() {
-            out.push_str(&transliterate::transliterate_impl(
-                run,
+    // Latin (incl. Latin-1 Supplement / Extended accented letters), Common, and Inherited
+    // (combining diacritics) are kept as-is; everything else is transliterated a run at a
+    // time. Both kinds of run are copied as slices of `text`, not a character at a time.
+    //
+    // The *block* script, not `detect_char_script`: a run is "the text one script's
+    // transliteration owns", and the katakana prolonged sound mark is Common to the
+    // UCD but has to stay in the katakana run it lengthens. Bopomofo is kept verbatim
+    // as it was while it resolved to no script: nothing romanizes it.
+    let mut start = 0;
+    let mut romanizing = false;
+    for (at, ch) in text.char_indices() {
+        if kept_by_transliteration(ch) == romanizing {
+            push_run(
+                text.get(start..at).unwrap_or_default(),
+                romanizing,
                 lang,
-                crate::ErrorMode::Preserve,
-                "",
-                false,
-                false,
-                false,
-            ));
-            run.clear();
-        }
-    };
-    for ch in text.chars() {
-        // Latin (incl. Latin-1 Supplement / Extended accented letters), Common,
-        // and Inherited (combining diacritics) are kept as-is; everything else
-        // is buffered into the current run and transliterated at the next break.
-        // P-3: every ASCII code point is Latin or Common (asserted by
-        // `ascii_is_always_kept_verbatim`), so skip the per-char script binary
-        // search on the hot ASCII path and keep it verbatim directly.
-        //
-        // The *block* script, not `detect_char_script`: a run is "the text one script's
-        // transliteration owns", and the katakana prolonged sound mark is Common to the
-        // UCD but has to stay in the katakana run it lengthens. Bopomofo is kept verbatim
-        // as it was while it resolved to no script: nothing romanizes it.
-        if kept_by_transliteration(ch) {
-            flush(&mut run, out);
-            out.push(ch);
-        } else {
-            run.push(ch);
+                out,
+            );
+            start = at;
+            romanizing = !romanizing;
         }
     }
-    flush(&mut run, out);
+    push_run(text.get(start..).unwrap_or_default(), romanizing, lang, out);
+}
+
+/// Append one run of [`transliterate_preserving_latin_into`]: romanized when `romanize`,
+/// as written otherwise.
+fn push_run(run: &str, romanize: bool, lang: Option<&str>, out: &mut String) {
+    if !romanize {
+        out.push_str(run);
+    } else if !run.is_empty() {
+        transliterate::transliterate_append(run, lang, crate::ErrorMode::Preserve, "", out);
+    }
 }
 
 /// Whether [`transliterate_preserving_latin_into`] keeps `ch` as it is: ASCII, and the scripts
 /// it does not romanize. No `lang` reaches these.
+///
+/// Every ASCII code point is Latin or Common (`ascii_is_always_kept_verbatim`), and so is
+/// everything from U+0080 to the combining diacritics at U+036F and Latin Extended Additional
+/// (`the_latin_ranges_kept_without_a_lookup_are_all_kept_scripts`). Accented Latin text, which
+/// a sort key keeps, answers from a range check rather than two binary searches.
 fn kept_by_transliteration(ch: char) -> bool {
-    ch.is_ascii()
+    matches!(ch, '\0'..='\u{036F}' | '\u{1E00}'..='\u{1EFF}')
         || matches!(
             crate::scripts::block_script(ch),
             "Latin" | "Common" | "Inherited" | "Bopomofo"

@@ -18,7 +18,7 @@ use crate::Error;
 /// The name describes the mechanism (Unicode canonicalization for matching), not
 /// a safety guarantee: this is **not** an output sanitizer — encode at the sink.
 ///
-/// **Two steps introduce ASCII, not one** (#719). The leading NFKC is the obvious one;
+/// **Two steps introduce ASCII, not one.** The leading NFKC is the obvious one;
 /// the confusable fold is the second and reaches characters NFKC leaves alone. `U+2236
 /// RATIO` has no decomposition at all and becomes `:`, `U+2044 FRACTION SLASH` becomes
 /// `/`, `U+2216 SET MINUS` becomes `\`. 232 code points reach ASCII by the fold alone, 76
@@ -26,10 +26,10 @@ use crate::Error;
 /// leave here carrying one — encode at the sink.
 ///
 /// `inspect_anomalies` reports it as `confusable` — when the word also carries an ASCII
-/// letter, which is #633's gate and what keeps `Привет` from firing. A delimiter-only
+/// letter, the gate that keeps `Привет` from firing. A delimiter-only
 /// string such as `\u{2236}\u{2236}\u{2236}` folds to `:::` and is not reported.
 ///
-/// **Scoped to identifiers, not body text** (#624). The confusable fold runs
+/// **Scoped to identifiers, not body text.** The confusable fold runs
 /// toward Latin, so it rewrites non-Latin text that has a Latin lookalike: Arabic
 /// alef becomes `l`, Hebrew yod becomes `'`, `Ελληνικά` comes back as `Eλλnvikά`.
 /// It also removes `U+200C`, which Persian orthography requires. Nothing flags
@@ -320,7 +320,7 @@ impl MlNormalize {
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
-/// and is a possible reindex event (#644). Read a minor's *Upgrade notes* before
+/// and is a possible reindex event. Read a minor's *Upgrade notes* before
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
 #[deprecated(
@@ -449,7 +449,7 @@ impl CatalogKey {
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
-/// and is a possible reindex event (#644). Read a minor's *Upgrade notes* before
+/// and is a possible reindex event. Read a minor's *Upgrade notes* before
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
 #[inline]
@@ -540,7 +540,7 @@ impl SearchKey {
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
-/// and is a possible reindex event (#644). Read a minor's *Upgrade notes* before
+/// and is a possible reindex event. Read a minor's *Upgrade notes* before
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
 #[inline]
@@ -640,7 +640,7 @@ pub fn display_clean(text: &str) -> Cow<'_, str> {
 /// Correct for a compiler, a filesystem or an identifier comparison, which read logical
 /// order (the Trojan Source direction, CVE-2021-42574). Wrong for a search index, an NLP
 /// model or content moderation, which want what was displayed. No surface here returns
-/// display order; the reasoning is in `docs/limitations.md` (#740).
+/// display order; the reasoning is in `docs/limitations.md`.
 #[must_use]
 pub fn strip_bidi(text: &str) -> String {
     crate::presets::strip_bidi(text)
@@ -655,7 +655,7 @@ pub fn strip_bidi(text: &str) -> String {
 /// Not an output sanitizer (no HTML/JS/SQL escaping). Fallible only through the
 /// fixed-target confusables stage; the [`Result`] keeps the surface uniform.
 ///
-/// **Scoped to identifiers, not body text** (#624). The confusable fold runs
+/// **Scoped to identifiers, not body text.** The confusable fold runs
 /// toward Latin, so it rewrites non-Latin text that has a Latin lookalike: Arabic
 /// alef becomes `l`, Hebrew yod becomes `'`, `Ελληνικά` comes back as `Eλλnvikά`.
 /// It also removes `U+200C`, which Persian orthography requires. Nothing flags
@@ -743,7 +743,7 @@ pub fn normalize_user_input(text: &str) -> Result<Cow<'_, str>, Error> {
 /// Fallible only through the fixed-target confusables stage; the [`Result`] keeps
 /// the surface uniform.
 ///
-/// **Scoped to identifiers, not body text** (#624), and the most destructive of
+/// **Scoped to identifiers, not body text**, and the most destructive of
 /// the presets for it. The mark strip takes Indic vowel signs along with Latin
 /// accents — both are category `Mn`, but in an Indic script the mark carries the
 /// vowel, so `বাংলা` becomes `বল`, which is not a word. The confusable fold then
@@ -821,7 +821,7 @@ pub fn list_profiles() -> Vec<String> {
     crate::pipeline::profile_names()
 }
 
-/// A reusable, read-only handle to a named policy-profile pipeline (#404).
+/// A reusable, read-only handle to a named policy-profile pipeline.
 ///
 /// Built with [`get_pipeline`] from one of the profiles in [`list_profiles`],
 /// then applied to any number of inputs via [`Pipeline::process`]. This is the
@@ -859,7 +859,7 @@ impl Pipeline {
     }
 
     /// What this profile is for, in one sentence — or `None` for a pipeline that was not
-    /// built from a named profile (#860).
+    /// built from a named profile.
     ///
     /// [`list_profiles`] returns names and the step list says what a profile *does*;
     /// neither says what it is *for*, which made the profiles the one part of the surface
@@ -878,7 +878,7 @@ impl Pipeline {
         self.inner.purpose()
     }
 
-    /// Fix the digit policy the profile's confusable passes fold under (#646).
+    /// Fix the digit policy the profile's confusable passes fold under.
     ///
     /// A profile is a resolved pipeline and [`Pipeline::process`] takes text and nothing
     /// else, so the policy is chosen here, before any text arrives — the position
@@ -909,7 +909,7 @@ impl Pipeline {
     }
 }
 
-/// [`canonicalize`] under `digit_policy` (#896).
+/// [`canonicalize`] under `digit_policy`.
 ///
 /// The six key builders take the policy the way [`skeleton_key`] does: fixed at the call,
 /// before any text is read. Under [`DigitPolicy::Numeric`](crate::api::DigitPolicy::Numeric) the
@@ -931,7 +931,7 @@ pub fn canonicalize_with(
     crate::presets::canonicalize_with(text, digit_policy.into()).map_err(Error::from)
 }
 
-/// [`canonicalize_strict`] under `digit_policy` (#896). See [`canonicalize_with`].
+/// [`canonicalize_strict`] under `digit_policy`. See [`canonicalize_with`].
 ///
 /// # Errors
 ///
@@ -947,7 +947,7 @@ pub fn canonicalize_strict_with(
     crate::presets::canonicalize_strict_with(text, digit_policy.into()).map_err(Error::from)
 }
 
-/// [`strip_obfuscation`] under `digit_policy` (#896). See [`canonicalize_with`].
+/// [`strip_obfuscation`] under `digit_policy`. See [`canonicalize_with`].
 ///
 /// # Errors
 ///
@@ -963,7 +963,7 @@ pub fn strip_obfuscation_with(
     crate::presets::strip_obfuscation_with(text, digit_policy.into()).map_err(Error::from)
 }
 
-/// [`search_key`] under `digit_policy` (#896). See [`canonicalize_with`]. This builder
+/// [`search_key`] under `digit_policy`. See [`canonicalize_with`]. This builder
 /// has no fold of its own, so the policy's whole reach is the fold on the raw text — and
 /// under `Tr39` or `Preserve` that fold is the **whole** confusable table, not only its
 /// digit rows: a Cyrillic spelling of `paypal` keys as `paypal` rather than `raural`,
@@ -986,7 +986,7 @@ pub fn search_key_with<'a>(
     crate::presets::search_key_with(text, lang, digit_policy.into()).map_err(Error::from)
 }
 
-/// [`sort_key`] under `digit_policy` (#896). See [`search_key_with`]: the same whole-table
+/// [`sort_key`] under `digit_policy`. See [`search_key_with`]: the same whole-table
 /// fold on the raw text, and the same fixed point under a non-default policy.
 ///
 /// # Errors
@@ -1004,7 +1004,7 @@ pub fn sort_key_with<'a>(
     crate::presets::sort_key_with(text, lang, digit_policy.into()).map_err(Error::from)
 }
 
-/// [`catalog_key`] under `digit_policy` (#896). See [`canonicalize_with`]. The fold on
+/// [`catalog_key`] under `digit_policy`. See [`canonicalize_with`]. The fold on
 /// the raw text runs before transliteration consumes the non-Latin digit it exists to read.
 /// Under `Tr39` or `Preserve` it is the whole confusable table, so a homoglyph the default
 /// romanizes is folded first: a Cyrillic spelling of `paypal` keys as `paypal` rather
@@ -1047,7 +1047,7 @@ pub fn catalog_key_with<'a>(
 ///
 /// No existing key builder offers that position. [`catalog_key`] folds case at step 5 and
 /// reaches its confusable step at step 6, and the two cannot be swapped: fold-before-
-/// transliterate is required for idempotency (#419).
+/// transliterate is required for idempotency.
 ///
 /// # `digit_policy`
 ///
@@ -1079,7 +1079,7 @@ pub fn skeleton_key(
     crate::presets::skeleton_key(text, digit_policy.as_str()).map_err(Error::from)
 }
 
-/// Whether `text` is already its own canonical form under `preset` (#730).
+/// Whether `text` is already its own canonical form under `preset`.
 ///
 /// disarm's surfaces are all *generation path*: text in, normalized text out. This is the
 /// *verification path* counterpart — the question a caller asks about bytes that arrive
@@ -1093,9 +1093,10 @@ pub fn skeleton_key(
 /// fullwidth and halfwidth forms. Zero go the other way. A caller who writes "reject if `has_anomalies`,
 /// otherwise take the bytes" admits every one of them.
 ///
-/// Making the detector fire on those is the wrong fix and would undo #633: `ＮＨＫ` is how
-/// a Japanese broadcaster is written, and a detector that reports it is one a caller
-/// switches off. Two questions, two answers.
+/// Making the detector fire on those is the wrong fix. It reports a compatibility form
+/// only in a word that also carries an ASCII letter, on purpose: `ＮＨＫ` is how a Japanese
+/// broadcaster is written, and a detector that reports it is one a caller switches off.
+/// Two questions, two answers.
 ///
 /// Equivalent to `preset(text) == text` and defined by that, but it does not build the
 /// normalized copy to answer a boolean: the pipeline's `Guard::Inert` classification
@@ -1299,7 +1300,7 @@ impl IsCanonical {
     }
 }
 
-/// Build the reusable [`Pipeline`] handle for a named policy profile (#404).
+/// Build the reusable [`Pipeline`] handle for a named policy profile.
 ///
 /// **`normalize_web_input` is for Latin-script input.** It folds confusables toward Latin
 /// without transliterating, so a non-Latin letter with a Latin look-alike is replaced and

@@ -217,8 +217,7 @@ impl Transliterate {
     }
 
     /// The tables alone, with the configured `lang` taken as given: the body of the
-    /// deprecated [`run`](Self::run) and of [`transliterate`], which has no `lang` to get
-    /// wrong.
+    /// deprecated [`run`](Self::run).
     fn run_tables<'a>(&self, text: &'a str) -> Cow<'a, str> {
         // `None` = the default `Replace("[?]")`, supplied as a borrowed `'static`
         // literal so the default path never allocates the sentinel.
@@ -249,9 +248,11 @@ impl Transliterate {
     ///
     /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) when `lang`
     /// names no language [`validate_lang`] accepts (the rule Python has enforced since
-    /// #68, now in the core so every binding shares it), and
+    /// #68, now in the core so every binding shares it),
     /// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
-    /// replacements expand the text past their output cap.
+    /// replacements expand the text past their output cap, and
+    /// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
+    /// holding the lock of a registry this call reads.
     ///
     /// ```
     /// use disarm::api::Transliterate;
@@ -349,7 +350,9 @@ impl Transliterate {
 /// # Errors
 ///
 /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument), with the valid
-/// codes and the closest one in the message.
+/// codes and the closest one in the message; or
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while holding
+/// the registered languages' lock.
 ///
 /// ```
 /// use disarm::api::validate_lang;
@@ -378,14 +381,40 @@ pub struct Untranslatable {
 }
 
 /// Transliterate `text` to ASCII with every default (default tables,
-/// `Replace("[?]")`, no tones): the tables alone. It takes no `lang`, so the typo the
-/// deprecated [`Transliterate::run`] let through cannot happen here, and it stays
-/// infallible. It does not apply the replacements registered with
-/// [`register_replacements`]; `Transliterate::new().try_run(text)` does. Use the
-/// [`Transliterate`] builder to choose a language, [`Scheme`] or [`OnUnknown`].
-#[must_use]
-pub fn transliterate(text: &str) -> Cow<'_, str> {
-    Transliterate::new().run_tables(text)
+/// `Replace("[?]")`, no tones), after the replacements registered with
+/// [`register_replacements`]: `Transliterate::new().try_run(text)`, and what Python's
+/// `transliterate(text)` returns. Use the [`Transliterate`] builder to choose a language,
+/// [`Scheme`] or [`OnUnknown`].
+///
+/// Returns `Cow::Borrowed` only when nothing changed, so a borrowed result is the input
+/// itself.
+///
+/// # Errors
+///
+/// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
+/// replacements expand the text past their output cap, and
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while holding
+/// the replacements' lock.
+///
+/// ```
+/// use disarm::api;
+/// assert_eq!(api::transliterate("Москва")?, "Moskva");
+/// # Ok::<(), disarm::Error>(())
+/// ```
+pub fn transliterate(text: &str) -> Result<Cow<'_, str>, Error> {
+    // `Transliterate::new().try_run(text)` without the builder: every default, and no
+    // `lang` to validate. A second caller of `try_run` would stop it being inlined
+    // into the callers that build one.
+    crate::transliterate::transliterate_after_replacements(
+        text,
+        None,
+        Some(crate::ErrorMode::Replace),
+        "[?]",
+        false,
+        false,
+        false,
+    )
+    .map_err(Error::from)
 }
 
 // ── Registration of process-global tables ────────────────────────────────────
@@ -404,14 +433,18 @@ pub fn transliterate(text: &str) -> Cow<'_, str> {
 /// registered-language cap, or ([`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)) once
 /// [`seal_registrations`] has been called. The cap holds under concurrent
 /// registration: two calls racing for the last slot cannot both take it.
+///
+/// A registration that fails changes nothing. Every registration call fails with
+/// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
+/// holding the lock of the registry it writes.
 pub fn register_lang(code: &str, mappings: HashMap<String, String>) -> Result<(), Error> {
     crate::transliterate::register_lang(code, mappings).map_err(Error::from)
 }
 
 /// Register global pre-transliteration replacements, applied before the tables by
-/// [`Transliterate::try_run`] and [`Transliterate::try_find_untranslatable`] (and by
-/// Python's `transliterate`, which shares that code). The infallible [`transliterate`]
-/// and the deprecated [`Transliterate::run`] run the tables alone.
+/// [`transliterate`], [`Transliterate::try_run`] and
+/// [`Transliterate::try_find_untranslatable`] (and by Python's `transliterate`, which
+/// shares that code). The deprecated [`Transliterate::run`] runs the tables alone.
 ///
 /// Fails ([`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit)) past the replacement cap
 /// or ([`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)) once sealed.

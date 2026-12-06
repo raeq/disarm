@@ -14,7 +14,7 @@ pub enum TargetScript {
     Latin,
     /// Fold confusables onto their Cyrillic prototypes.
     Cyrillic,
-    /// Fold confusables onto their Arabic prototypes (#792).
+    /// Fold confusables onto their Arabic prototypes.
     ///
     /// 948 of TR39's 1,007 strong-RTL sources fold to nothing under the Latin and
     /// Cyrillic targets, because generation drops an equivalence class entirely when no
@@ -22,9 +22,9 @@ pub enum TargetScript {
     ///
     /// It does **not** reach an intra-Arabic pair such as `\u{6a9}` against `\u{643}`:
     /// both members are already in the target script, which the cross-script model
-    /// cannot express. That is #848.
+    /// cannot express.
     Arabic,
-    /// Fold confusables onto their Hebrew prototypes (#792). See [`Arabic`](Self::Arabic).
+    /// Fold confusables onto their Hebrew prototypes. See [`Arabic`](Self::Arabic).
     Hebrew,
 }
 
@@ -32,9 +32,7 @@ impl TargetScript {
     /// Every variant, in declaration order.
     ///
     /// `validate_target_script` matches on string literals rather than on this type, so
-    /// the two lists can drift — the doc comment there said `"latin"`/`"cyrillic"` for as
-    /// long as it took a review to notice (#792). Tests iterate this to hold them
-    /// together.
+    /// the two lists can drift. Tests iterate this to hold them together.
     pub const ALL: &'static [TargetScript] = &[
         TargetScript::Latin,
         TargetScript::Cyrillic,
@@ -104,10 +102,10 @@ impl std::str::FromStr for TargetScript {
 /// Replace Unicode confusable homoglyphs with their `target`-script prototypes
 /// (TR39). A character with no mapping is not replaced.
 ///
-/// Each base + combining-mark cluster is canonically composed at lookup (#475, in the
-/// Layer-1 core), so the fold is invariant to the input's normal form — a decomposed
-/// homoglyph (`і` + combining diaeresis) folds the same as its composed `ї`, instead
-/// of leaving the mark and letting an attacker evade the fold by decomposing.
+/// Each base + combining-mark cluster is canonically composed at lookup, so the fold is
+/// invariant to the input's normal form — a decomposed homoglyph (`і` + combining
+/// diaeresis) folds the same as its composed `ї`, instead of leaving the mark and letting
+/// an attacker evade the fold by decomposing.
 /// It is not a whole-string NFC: a singleton with no mark after it, such as U+2126 OHM
 /// SIGN, is looked up as written. A cluster also takes in the one starter that composes
 /// with the character before it, U+16D67 (Kirat Rai, Unicode 16); until the Lean model
@@ -129,13 +127,13 @@ impl std::str::FromStr for TargetScript {
 /// # Ok::<(), disarm::Error>(())
 /// ```
 ///
-/// The fold iterates to a fixed point (#522/#586), so the result is idempotent —
+/// The fold iterates to a fixed point, so the result is idempotent —
 /// `f(f(x)) == f(x)` — and complete: [`is_confusable`] is always false for the output.
 /// One pass is not enough, because folding and canonical composition expose work for
 /// each other in both directions (`¥`+◌̀ → `Y`+◌̀ → `Ỳ`, and `Ҫ`+◌̧ → `Ç` → `C`).
 /// Completeness is what makes the result usable as a comparison skeleton.
 /// It holds here and under [`DigitPolicy::Tr39`]. Under [`DigitPolicy::Preserve`] it
-/// does not, by design: that policy keeps the digit rows (#648), and `is_confusable`,
+/// does not, by design: that policy keeps the digit rows, and `is_confusable`,
 /// which takes no policy, still flags them.
 ///
 /// Returns `Cow::Borrowed` when nothing in the input could compose (no combining mark,
@@ -243,7 +241,7 @@ impl NormalizeConfusables {
     }
 }
 
-/// How the fold treats non-Latin **digits** (#561).
+/// How the fold treats non-Latin **digits**.
 ///
 /// disarm and upstream TR39 disagree on 47 rows, and both readings are defensible. The
 /// divergence used to be fixed in the table with no way to select the other side, which
@@ -266,7 +264,7 @@ pub enum DigitPolicy {
     /// with any other target it is a no-op and the fold behaves exactly as
     /// [`DigitPolicy::Numeric`].
     Tr39,
-    /// Leave the digit alone — `०` stays `०`, `٥` stays `٥` (#648).
+    /// Leave the digit alone — `०` stays `०`, `٥` stays `٥`.
     ///
     /// The other two policies both *rewrite* a non-Latin numeral, and neither leaves the
     /// script intact: `Numeric` produces `२०२४` → `२0२४` and `Tr39` produces `२०२४` →
@@ -294,7 +292,7 @@ impl DigitPolicy {
     }
 }
 
-/// The core's policy for an API value: a direct mapping, not a token round-trip (#951).
+/// The core's policy for an API value: a direct mapping, not a token round-trip.
 impl From<DigitPolicy> for crate::confusables::DigitPolicy {
     fn from(policy: DigitPolicy) -> Self {
         match policy {
@@ -354,10 +352,9 @@ pub fn normalize_confusables_with(
 /// True if `text` contains any character confusable with a `target`-script
 /// character (TR39).
 ///
-/// Detection runs on the canonically recomposed (NFC) form (#475, in the Layer-1
-/// core), so it cannot be evaded by decomposing the homoglyph (which would otherwise
-/// flip a composed `ç` from detected to not-detected). Infallible: a [`TargetScript`]
-/// is always a supported script.
+/// Detection runs on the canonically recomposed (NFC) form, so it cannot be evaded by
+/// decomposing the homoglyph (which would otherwise flip a composed `ç` from detected to
+/// not-detected). Infallible: a [`TargetScript`] is always a supported script.
 ///
 /// **ASCII punctuation, symbols and digits are never a detection.** The hebrew and arabic
 /// tables fold some of them (`'` and `"` to Hebrew letters, `|` to Arabic alef, `%` to the
@@ -398,7 +395,7 @@ pub struct UnmappedConfusable {
     /// The input's own character at [`offset`](Self::offset). A base followed by combining
     /// marks is looked up as the character they compose to, so a decomposed spelling is
     /// judged as the precomposed one is; when that is what is reported, `ch` is the base as
-    /// written, and the report covers the cluster that starts there (#1040).
+    /// written, and the report covers the cluster that starts there.
     pub ch: char,
     /// Its byte offset in the input string.
     pub offset: usize,
@@ -426,7 +423,7 @@ pub struct UnmappedConfusable {
 /// reduces `m` to `rn`, `I`, `1` and `|` to `l`, `0` to `O`, `"` to `''` and `` ` `` to
 /// `'`, so those eight are sources in the upstream file. disarm's table does not apply
 /// those rows, because folding a legitimate ASCII `m` to `rn` corrupts prose and folding
-/// `"` to `''` breaks every JSON document (#1236); `skeleton_key` applies all of them but
+/// `"` to `''` breaks every JSON document; `skeleton_key` applies all of them but
 /// `m` and `%`, the digits under the `tr39` policy.
 ///
 /// The consequence is that a per-input scan over ordinary English **will** report the
@@ -445,7 +442,7 @@ pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
 /// [`Transliterate::find_untranslatable`](crate::api::Transliterate::find_untranslatable).
 ///
 /// Returns one [`UnmappedConfusable`] per occurrence, in order of appearance.
-/// Composition runs exactly as it does in the fold (#475/#477/#483), so a
+/// Composition runs exactly as it does in the fold, so a
 /// *decomposed* homoglyph whose precomposed form is mapped counts as covered rather
 /// than as a gap — otherwise the report would disagree with what
 /// [`normalize_confusables`] actually does. Offsets anchor to the caller's `text`,
@@ -480,7 +477,7 @@ pub struct MappedConfusable {
     /// The input's own character at [`offset`](Self::offset). A base followed by combining
     /// marks is looked up as the character they compose to, so a decomposed spelling is
     /// judged as the precomposed one is; when that is what is reported, `ch` is the base as
-    /// written, and the report covers the cluster that starts there (#1040).
+    /// written, and the report covers the cluster that starts there.
     pub ch: char,
     /// Its byte offset in the input string.
     pub offset: usize,
@@ -490,7 +487,7 @@ pub struct MappedConfusable {
     pub target: &'static str,
 }
 
-/// Every **mapped** confusable in `text`, with its offset and its fold target (#737).
+/// Every **mapped** confusable in `text`, with its offset and its fold target.
 ///
 /// The mirror of [`find_unmapped_confusables`]: the two read the same table from opposite
 /// sides. That one answers *"what would survive the fold?"* — exposure. This one answers
@@ -770,8 +767,8 @@ pub fn detect_scripts(text: &str) -> Vec<&'static str> {
 /// Bilingual text triggers it by design: `hello мир` is two words in two scripts, and the
 /// answer is `true`. A reject rule written as
 /// `is_mixed_script(x) || has_bidi_conflict(x) || !find_confusables(x).is_empty()` turns
-/// away every bilingual user — measured, it rejects all four bilingual strings in #901's
-/// table alongside the two spoofs.
+/// away every bilingual user: measured over four bilingual strings and two spoofs, it
+/// rejects all six.
 ///
 /// [`crate::api::has_anomalies`] is the composition that tells them apart, and the
 /// `per_word` variant below is that distinction on its own.
@@ -780,7 +777,7 @@ pub fn is_mixed_script(text: &str) -> bool {
     crate::scripts::is_mixed_script(text)
 }
 
-/// [`is_mixed_script`] asked of each **word**, so bilingual text answers `false` (#901).
+/// [`is_mixed_script`] asked of each **word**, so bilingual text answers `false`.
 ///
 /// `hello мир` is a sentence and `hellо` is a spoof; this separates them, which the
 /// string-level form cannot. Use it to build a bilingual-safe reject rule from parts.
@@ -815,7 +812,7 @@ pub fn is_mixed_script_per_word(text: &str) -> bool {
 /// digits, punctuation and combining marks are neutral and never create a
 /// conflict on their own. A `false` result is **not** a safety guarantee.
 ///
-/// # This is not the RLO check (#599)
+/// # This is not the RLO check
 ///
 /// Because it reads letters, it is structurally blind to the `U+202x` overrides.
 /// `"invoice\u{202E}gpj.exe"` — the classic extension spoof — returns `false`
@@ -846,8 +843,8 @@ pub fn is_mixed_script_per_word(text: &str) -> bool {
 /// Bilingual text triggers it by design: `hello мир` is two words in two scripts, and the
 /// answer is `true`. A reject rule written as
 /// `is_mixed_script(x) || has_bidi_conflict(x) || !find_confusables(x).is_empty()` turns
-/// away every bilingual user — measured, it rejects all four bilingual strings in #901's
-/// table alongside the two spoofs.
+/// away every bilingual user: measured over four bilingual strings and two spoofs, it
+/// rejects all six.
 ///
 /// [`crate::api::has_anomalies`] is the composition that tells them apart, and the
 /// `per_word` variant below is that distinction on its own. This is the sharpest case:
@@ -858,7 +855,7 @@ pub fn has_bidi_conflict(text: &str) -> bool {
     crate::scripts::has_bidi_conflict(text)
 }
 
-/// [`has_bidi_conflict`] asked of each **word**, so bilingual text answers `false` (#901).
+/// [`has_bidi_conflict`] asked of each **word**, so bilingual text answers `false`.
 ///
 /// ```
 /// use disarm::api::{has_bidi_conflict, has_bidi_conflict_per_word};
@@ -878,8 +875,7 @@ pub fn has_bidi_conflict_per_word(text: &str) -> bool {
     crate::scripts::has_bidi_conflict_per_word(text)
 }
 
-/// True when `text` carries any of the twelve UAX #9 explicit formatting characters
-/// (#778).
+/// True when `text` carries any of the twelve UAX #9 explicit formatting characters.
 ///
 /// The uncontexted counterpart to [`has_bidi_conflict`], which reads strong-direction
 /// **letters** and is structurally blind to these. The two are disjoint: a string can
@@ -970,7 +966,7 @@ pub struct HostnameAnalysis {
     /// `google.com` by the time this field is computed, and `false` here is the correct
     /// answer — after mapping there is no confusable left. A caller who sees
     /// [`canonical`](Self::canonical) differ from the input while this stays `false` is
-    /// looking at [`compat_fold`](Self::compat_fold), not at a defect (#709).
+    /// looking at [`compat_fold`](Self::compat_fold), not at a defect.
     pub has_confusables: bool,
     /// Whether the decoded hostname mixes strong left-to-right and strong
     /// right-to-left characters — the precondition for Bidi display-reordering
@@ -978,7 +974,7 @@ pub struct HostnameAnalysis {
     pub bidi_conflict: bool,
     /// Whether the decoded hostname contains a UAX #9 bidi control character —
     /// an override (`U+202D`/`U+202E`), embedding (`U+202A`–`U+202C`), isolate
-    /// (`U+2066`–`U+2069`) or directional mark (`U+200E`/`U+200F`/`U+061C`) (#603).
+    /// (`U+2066`–`U+2069`) or directional mark (`U+200E`/`U+200F`/`U+061C`).
     ///
     /// Disjoint from [`bidi_conflict`](Self::bidi_conflict), which reads strong-direction
     /// *letters* only and is therefore blind to `paypal\u{202E}moc.evil.com`. IDNA2008
@@ -986,8 +982,7 @@ pub struct HostnameAnalysis {
     /// [`suspicious`](Self::suspicious) and the characters are stripped from
     /// [`canonical`](Self::canonical).
     pub bidi_control: bool,
-    /// Whether the decoded hostname contains an invisible character of any class
-    /// (#605, widened by #610):
+    /// Whether the decoded hostname contains an invisible character of any class:
     ///
     /// - **zero-width** — `U+200B`–`U+200D`, `U+2060`–`U+2064`, `U+FEFF`, `U+180E`
     /// - **tag** — `U+E0000`–`U+E007F`, the ASCII-smuggling channel
@@ -1007,14 +1002,14 @@ pub struct HostnameAnalysis {
     /// and the variation selectors here — both have legitimate uses in ordinary text,
     /// so a general-text detector would need its own argument for them. `U+200C` and
     /// `U+200D` are the exception: CONTEXTJ, so conditionally permitted. This screen
-    /// flags them anyway, which is a deliberate fail-closed policy (#605) rather than
+    /// flags them anyway, which is a deliberate fail-closed policy rather than
     /// something the RFC settles. Folded into [`suspicious`](Self::suspicious); the characters are
     /// removed per label *before* any other field is computed, so they never reach
     /// [`scripts`](Self::scripts), [`mixed_script`](Self::mixed_script) or
     /// [`canonical`](Self::canonical).
     pub has_invisible: bool,
     /// Whether any label carried a Unicode **compatibility form** before normalization
-    /// (#709) — fullwidth (`ｇoogle`), ligature (`ﬁle`), Roman-numeral (`Ⅰ`BM),
+    /// — fullwidth (`ｇoogle`), ligature (`ﬁle`), Roman-numeral (`Ⅰ`BM),
     /// mathematical-alphanumeric (`𝗀𝗈𝗈𝗀𝗅𝖾`), circled, superscript, and the rest of the
     /// compatibility repertoire.
     ///
@@ -1032,9 +1027,9 @@ pub struct HostnameAnalysis {
     ///
     /// This is the one field read from the **raw** input. Every other field is computed
     /// after normalization, which is what makes them work and also what erases this
-    /// evidence: before #709 `ｇoogle.com` reached the per-label checks already spelled
-    /// `google.com`, so [`has_confusables`](Self::has_confusables) was correctly `false`
-    /// and nothing reported what the mapping had eaten.
+    /// evidence: `ｇoogle.com` reaches the per-label checks already spelled `google.com`,
+    /// so [`has_confusables`](Self::has_confusables) is correctly `false`, and without this
+    /// field nothing would report what the mapping had eaten.
     ///
     /// Read per **label**, not over the whole hostname: three of the four UTS #46 label
     /// separators carry a compatibility decomposition (`U+FF0E` and `U+FF61` do, `U+3002`
@@ -1048,7 +1043,7 @@ pub struct HostnameAnalysis {
     /// Per-label resolved scripts, left to right (Common / Inherited excluded),
     /// so a caller can apply position-aware policy without re-parsing.
     pub label_scripts: Vec<Vec<String>>,
-    /// Whether any label is a *whole-script confusable* (#545): single-script,
+    /// Whether any label is a *whole-script confusable*: single-script,
     /// non-Latin, with a confusable skeleton that is entirely Latin (e.g. Cyrillic
     /// `аррӏе` → `apple`). A graded **signal, not a verdict** — on its own it fires
     /// on short non-Latin ccTLDs (`ру`→`py`) and on real words (`оса`→`oca`), so it
@@ -1071,17 +1066,16 @@ pub struct HostnameAnalysis {
 /// verdict alone; [`AnalyzeHostname`] adds the digraph contraction pass.
 ///
 /// **Every** label is mapped through UTS #46 before analysis, whichever spelling it
-/// arrived in (#63, widened by #714): `xn--` labels are decoded from ACE, and literal
-/// Unicode labels go through the same mapping table. A label that fails to map cannot be
-/// verified and fails closed (suspicious). Until #714 the mapping ran on the ACE branch
-/// only, so `ꭰꭰ.com` and `xn--58da.com` — the same registered domain — got different
-/// verdicts, across 561 code points.
+/// arrived in: `xn--` labels are decoded from ACE, and literal Unicode labels go through
+/// the same mapping table. A label that fails to map cannot be verified and fails closed
+/// (suspicious). Mapping the ACE branch alone would give `ꭰꭰ.com` and `xn--58da.com`,
+/// the same registered domain, different verdicts, across 561 code points.
 ///
-/// A hostname is flagged when any single label is mixed-script (conservative, #254), when
+/// A hostname is flagged when any single label is mixed-script (conservative), when
 /// any label contains a Latin-confusable character, when the decoded hostname mixes
-/// strong LTR and strong RTL characters (`bidi_conflict`, the "BiDi Swap" precondition,
-/// #412), when a label carries a compatibility form (`compat_fold`, #709), or when a
-/// label fails to map.
+/// strong LTR and strong RTL characters (`bidi_conflict`, the "BiDi Swap" precondition),
+/// when a label carries a compatibility form (`compat_fold`), or when a label fails to
+/// map.
 ///
 /// Infallible: the analysis runs against the fixed `"latin"` target script,
 /// which is always supported.
@@ -1280,7 +1274,7 @@ impl std::str::FromStr for Platform {
 ///
 /// What this will not do is *manufacture* one. Compatibility folding maps five code
 /// points to `%` — `\u{609}`, `\u{60A}`, `\u{66A}`, `\u{FE6A}`, `\u{FF05}` — which used to
-/// assemble `%2E%2E%2F` out of input containing no `%` at all (#721). The rule is exact
+/// assemble `%2E%2E%2F` out of input containing no `%` at all. The rule is exact
 /// and per character: **every `%` in the output is one the input contained** (or part of
 /// a separator the caller chose). Typing one `%` does not let a folded one through.
 ///
@@ -1448,16 +1442,16 @@ pub struct EncodingDetection {
 /// detector). Detection is probabilistic — prefer explicit encoding metadata for
 /// critical pipelines.
 ///
-/// # UTF-16 (#710)
+/// # UTF-16
 ///
 /// Two cases are decided *before* chardetng runs, because chardetng never produces a
 /// UTF-16 label at all:
 ///
 /// - **A BOM.** `FF FE`, `FE FF` and `EF BB BF` yield `UTF-16LE`, `UTF-16BE` and `UTF-8`
 ///   directly. A BOM is not a probabilistic signal. This is the same WHATWG sniff
-///   [`decode_to_utf8`] performs when it auto-detects, so the two agree by construction —
-///   before #710 they disagreed silently, with `detect_encoding` reporting `KOI8-U` at
-///   confidence 0.95 for the bytes `decode_to_utf8` read correctly as UTF-16LE.
+///   [`decode_to_utf8`] performs when it auto-detects, so the two agree by construction;
+///   chardetng alone reports `KOI8-U` at confidence 0.95 for bytes that `decode_to_utf8`
+///   reads correctly as UTF-16LE.
 /// - **BOM-less UTF-16 over ASCII-range text**, where every second byte is `00` and the
 ///   position of the NUL is the endianness. Deterministic, not a frequency guess.
 ///
@@ -1805,7 +1799,7 @@ pub enum KeyForm {
     /// complement of [`FoldCase`](Self::FoldCase) rather than a superset of it.
     Canonicalize,
     /// [`crate::api::canonicalize_strict`] — as above plus the eclipsing-mark
-    /// rule (#615). Destructive for scholarly transliteration and IPA; see that
+    /// rule. Destructive for scholarly transliteration and IPA; see that
     /// function's caveat before using it as a registry key.
     CanonicalizeStrict,
     /// [`crate::api::normalize_confusables`] against
@@ -1856,7 +1850,7 @@ impl std::fmt::Display for KeyForm {
 
 pub use crate::collisions::KeyCollision;
 
-/// Which of `values` reduce to the same identity key under `key` (#620).
+/// Which of `values` reduce to the same identity key under `key`.
 ///
 /// Every other disarm detector is a single-string predicate, and a collision is
 /// not a property of a single string — `groß.txt` is an ordinary German filename,
@@ -1886,7 +1880,7 @@ pub use crate::collisions::KeyCollision;
 /// is deliberately not repeated here — and [`crate::ErrorKind::InvalidArgument`] if a
 /// reducer rejects an input.
 ///
-/// # The return is not a partition, and the two counts do not add (#763)
+/// # The return is not a partition, and the two counts do not add
 ///
 /// A name that collides with nothing never appears in the result, so the groups do not
 /// cover the input. The quantity a registry actually wants — *after reduction, how many
@@ -1955,8 +1949,10 @@ pub use crate::anomalies::{
     has_anomalies, inspect_anomalies, lexicon, AnomalyKind, AnomalyReport, AnomalySeverity, Finding,
 };
 
-/// The level a finding of `kind` carries (#946). The same as [`AnomalyKind::severity`], beside the
-/// other free functions so that every binding's row reads the same.
+/// The level a finding of `kind` carries.
+///
+/// The same as [`AnomalyKind::severity`], beside the other free functions so that every
+/// binding's row reads the same.
 #[must_use]
 pub fn anomaly_severity(kind: AnomalyKind) -> AnomalySeverity {
     kind.severity()
@@ -1973,7 +1969,7 @@ pub use crate::smuggled::{decode_smuggled, Payload, PayloadScheme};
 /// table should fold ASCII `1` onto `l`, because doing so would wreck ordinary text. So
 /// every key reducer misses all twelve such rows in `confusable-bench.v1`, and so does
 /// `find_confusables` — correctly. Edit distance is the defence for that class, and
-/// disarm has had it compiled into the wheel all along without exposing it (#883).
+/// disarm has had it compiled into the wheel all along without exposing it.
 ///
 /// All twelve are **distance 1** from the name they imitate, so a registry guarding a
 /// reserved list needs only `edit_distance(candidate, reserved) <= 1`.

@@ -101,7 +101,7 @@ impl std::str::FromStr for ErrorMode {
 pub mod api;
 
 /// The string extension trait, re-exported at the crate root so callers can
-/// `use disarm::DisarmStr;` for method syntax over the [`api`] functions (#352).
+/// `use disarm::DisarmStr;` for method syntax over the [`api`] functions.
 pub use api::DisarmStr;
 
 // Layer 1: the pure-Rust algorithm cores. `pub(crate)` — reachable by `api` and

@@ -134,17 +134,26 @@ impl MarkTally {
     #[inline]
     fn bump(&mut self, class: u8) -> usize {
         let len = self.len;
-        if let Some(i) = self.classes[..len].iter().position(|&c| c == class) {
-            self.counts[i] += 1;
-            return self.counts[i];
+        if let Some((_, count)) = self
+            .classes
+            .iter()
+            .zip(self.counts.iter_mut())
+            .take(len)
+            .find(|&(&c, _)| c == class)
+        {
+            *count += 1;
+            return *count;
         }
-        if len == TALLY_SLOTS {
-            return usize::MAX;
+        match (self.classes.get_mut(len), self.counts.get_mut(len)) {
+            (Some(slot), Some(count)) => {
+                *slot = class;
+                *count = 1;
+                self.len = len + 1;
+                1
+            }
+            // All `TALLY_SLOTS` slots hold other classes.
+            _ => usize::MAX,
         }
-        self.classes[len] = class;
-        self.counts[len] = 1;
-        self.len = len + 1;
-        1
     }
 }
 
@@ -153,7 +162,8 @@ impl MarkTally {
 /// `run` to a fresh [`MarkTally`] or [`RepeatTracker`] reaches the states the walk over
 /// the whole text's NFD reaches there.
 fn any_mark_run(text: &str, mut visit: impl FnMut(Option<char>, &str) -> bool) -> bool {
-    crate::normalize::mark_runs(text).any(|run| visit(run.base, &text[run.start..run.end]))
+    crate::normalize::mark_runs(text)
+        .any(|run| visit(run.base, text.get(run.start..run.end).unwrap_or_default()))
 }
 
 /// `text` with each mark run replaced by what `rewrite(base, run, out)` appends to `out`:
@@ -166,12 +176,18 @@ fn rewrite_mark_runs(
 ) -> String {
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
+    // `mark_runs` yields ascending, non-overlapping runs on character boundaries, so
+    // every `get` below finds its slice.
     for run in crate::normalize::mark_runs(text) {
-        out.push_str(&text[copied..run.start]);
-        rewrite(run.base, &text[run.start..run.end], &mut out);
+        out.push_str(text.get(copied..run.start).unwrap_or_default());
+        rewrite(
+            run.base,
+            text.get(run.start..run.end).unwrap_or_default(),
+            &mut out,
+        );
         copied = run.end;
     }
-    out.push_str(&text[copied..]);
+    out.push_str(text.get(copied..).unwrap_or_default());
     out
 }
 

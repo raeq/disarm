@@ -24,7 +24,7 @@ pub(crate) fn decimal_system(ch: char) -> Option<u32> {
         Err(0) => return None,
         Err(i) => i - 1,
     };
-    let zero = DECIMAL_DIGIT_ZEROS[idx];
+    let zero = *DECIMAL_DIGIT_ZEROS.get(idx)?;
     (cp - zero < 10).then_some(zero)
 }
 
@@ -43,13 +43,13 @@ pub(crate) fn system_count(text: &str) -> usize {
         // A fixed array rather than a set: the answer is interesting at 2, so a token
         // reaching 8 distinct systems is already far past every threshold and stopping
         // there costs nothing. No allocation on a path that runs per token.
-        if seen[..n].contains(&zero) {
+        if seen.iter().take(n).any(|&z| z == zero) {
             continue;
         }
-        if n == seen.len() {
+        let Some(slot) = seen.get_mut(n) else {
             return seen.len();
-        }
-        seen[n] = zero;
+        };
+        *slot = zero;
         n += 1;
     }
     n

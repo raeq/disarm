@@ -23,14 +23,21 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     let mut curr = vec![0usize; b.len() + 1];
     for (i, ca) in a.chars().enumerate() {
-        curr[0] = i + 1;
-        for (j, &cb) in b.iter().enumerate() {
+        // `left` is `curr[j]`, `diag` is `prev[j]` and `up` is `prev[j + 1]` for the
+        // `slot` at `curr[j + 1]`.
+        let mut left = i + 1;
+        if let Some(first) = curr.first_mut() {
+            *first = left;
+        }
+        let diagonals = prev.iter().zip(prev.iter().skip(1));
+        for ((&cb, (&diag, &up)), slot) in b.iter().zip(diagonals).zip(curr.iter_mut().skip(1)) {
             let cost = usize::from(ca != cb);
-            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+            left = (up + 1).min(left + 1).min(diag + cost);
+            *slot = left;
         }
         std::mem::swap(&mut prev, &mut curr);
     }
-    prev[b.len()]
+    prev.last().copied().unwrap_or_default()
 }
 
 /// Return the candidate closest to `got` (case-insensitively) within a small

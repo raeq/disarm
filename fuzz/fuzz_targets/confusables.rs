@@ -30,8 +30,16 @@ fuzz_target!(|data: &[u8]| {
     let policy = DigitPolicy::from(o.policy);
 
     // 1.
-    let folded = d::normalize_confusables_with(&s, target, policy).unwrap();
-    let again = d::normalize_confusables_with(&folded, target, policy).unwrap();
+    let folded = d::NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(policy)
+        .try_run(&s)
+        .unwrap();
+    let again = d::NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(policy)
+        .try_run(&folded)
+        .unwrap();
     assert_eq!(
         folded, again,
         "fold not idempotent ({target}, {policy}) on {s:?}"
@@ -70,5 +78,8 @@ fuzz_target!(|data: &[u8]| {
     for u in d::find_unmapped_confusables(&s, target) {
         assert!(located(&s, u.offset, u.ch), "{u:?} is not in {s:?}");
     }
-    let _ = d::find_confusables_with(&s, target, &["Latin", "Cyrillic", "Greek"]);
+    let _ = d::FindConfusables::new()
+        .target(target)
+        .allowed_scripts(&["Latin", "Cyrillic", "Greek"])
+        .try_run(&s);
 });

@@ -104,8 +104,11 @@ pub(crate) fn find_key_collisions(
     for (index, value) in values.iter().enumerate() {
         let reduced = reduce(value, key, lang)?;
         let first_sighting = seen_values.insert(value);
-        if let Some(&slot) = slot_of.get(reduced.as_ref()) {
-            let group = &mut groups[slot];
+        // `slot_of` holds only indices of groups already pushed.
+        if let Some(group) = slot_of
+            .get(reduced.as_ref())
+            .and_then(|&slot| groups.get_mut(slot))
+        {
             if first_sighting {
                 group.values.push((*value).to_owned());
             }

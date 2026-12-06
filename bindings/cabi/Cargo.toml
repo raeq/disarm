@@ -29,7 +29,7 @@ crate-type = ["cdylib", "staticlib", "lib"]
 
 [dependencies]
 # The features are the groups this glue exposes; it exposes nothing of `encoding`.
-disarm_core = { package = "disarm", version = "0.21", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
+disarm_core = { package = "disarm", version = "0.22", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 safer-ffi = "0.1"
 # Structured reports (HostnameAnalysis, AnomalyReport, …) cross the C boundary as a
 # JSON string (#553): one transport, one free (`disarm_string_free`), trivially parsed

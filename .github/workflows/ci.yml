@@ -516,8 +516,13 @@ jobs:
         #
         # `not serial`: this `-m` replaces the one in `addopts`, so it has to deselect
         # the serial tier itself. The next step runs it.
+        #
+        # `DISARM_REQUIRE_CARGO_LIST`: `maturin build` above filled cargo's cache, so
+        # `cargo package --list --offline` works here and on no matrix leg. On this leg the
+        # check in tests/test_crate_package.py fails instead of skipping.
         env:
           COVERAGE_CORE: sysmon
+          DISARM_REQUIRE_CARGO_LIST: "1"
         run: pytest tests/ --ignore=tests/test_typing.py -m "not formal and not hypothesis and not serial" -q --tb=short -rs --cov=disarm --cov-report=xml --cov-report=term-missing
 
       - name: Python coverage to the job summary (report only)

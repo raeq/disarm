@@ -40,6 +40,13 @@ few tests read the host's `unicodedata`, whose UCD differs by CPython version (1
 3.11, 17.0.0 in 3.15). Where a test's figure holds only for some of those tables, it says
 which and skips on the others; the `test` job's 3.12 still checks it.
 
+Other guards skip where a tool is missing (git, bash, jq, node, cargo), or on Windows,
+where a Linux runner's bash script cannot run. Every pytest run in CI prints its skip
+reasons (`-rs`), so a guard that fires on a runner that has the tool shows in the log. One
+check, `cargo package --list --offline` in `test_crate_package.py`, can run only in the
+`test` job, whose wheel build fills cargo's cache. That job sets
+`DISARM_REQUIRE_CARGO_LIST=1`, which turns the check's skip into a failure.
+
 `build.rs` compile-time assertions are always on at zero runtime cost: they assert that
 every transliteration table value is ASCII, that the `tr39` digit-policy override values
 are ASCII (#587), and that entry counts match expectations. If one fails, `cargo build`

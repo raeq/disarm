@@ -9,19 +9,24 @@ not the tests.
 The list is read as cargo reads it (gitignore-style patterns: `/` anchors to the crate
 root, `*` stays within a directory, `**` crosses them, `!` excludes, and the last match
 wins) and applied to the tracked files. `test_the_matcher_agrees_with_cargo` holds that
-reading to `cargo package --list` wherever cargo can list the package offline.
+reading to `cargo package --list` wherever cargo can list the package offline. CI's Test
+job is the one leg that can, so it sets `DISARM_REQUIRE_CARGO_LIST=1`, and there the check
+fails instead of skipping.
 """
 
 from __future__ import annotations
 
+import os
 import posixpath
 import re
 import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -138,10 +143,17 @@ def test_the_check_reaches_the_tests() -> None:
     assert "src/lib.rs" in packaged
 
 
+def _cannot_list(reason: str) -> NoReturn:
+    """Skip, or fail where CI requires the listing (`DISARM_REQUIRE_CARGO_LIST=1`)."""
+    if os.environ.get("DISARM_REQUIRE_CARGO_LIST") == "1":
+        pytest.fail(f"DISARM_REQUIRE_CARGO_LIST=1, but {reason}")
+    pytest.skip(reason)
+
+
 def test_the_matcher_agrees_with_cargo() -> None:
     """The reading above is cargo's, on this tree, wherever cargo can list it offline."""
     if shutil.which("cargo") is None:
-        pytest.skip("cargo is not installed")
+        _cannot_list("cargo is not installed")
     result = subprocess.run(  # noqa: S603 - fixed argv, no shell
         ["cargo", "package", "--list", "--allow-dirty", "--offline"],
         cwd=ROOT,
@@ -150,11 +162,67 @@ def test_the_matcher_agrees_with_cargo() -> None:
         check=False,
     )
     if result.returncode != 0:
-        pytest.skip(f"cargo cannot list the package offline: {result.stderr.strip()[:200]}")
+        _cannot_list(f"cargo cannot list the package offline: {result.stderr.strip()[:200]}")
     tracked = set(_tracked_files())
     by_cargo = {p.replace("\\", "/") for p in result.stdout.split()} & tracked
     # Cargo adds the lockfile to every package whatever the list says.
     assert by_cargo - {"Cargo.lock"} == _packaged() - {"Cargo.lock"}
+
+
+def _outcome() -> str:
+    """How `test_the_matcher_agrees_with_cargo` ended, so a skip cannot pass for a fail."""
+    try:
+        test_the_matcher_agrees_with_cargo()
+    except pytest.fail.Exception as e:
+        return f"failed: {e}"
+    except pytest.skip.Exception as e:
+        return f"skipped: {e}"
+    return "ran"
+
+
+def test_a_required_listing_fails_where_cargo_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DISARM_REQUIRE_CARGO_LIST", "1")
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    outcome = _outcome()
+    assert outcome.startswith("failed: "), outcome
+    assert "cargo is not installed" in outcome
+
+
+def test_a_required_listing_fails_where_cargo_cannot_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DISARM_REQUIRE_CARGO_LIST", "1")
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    failed = subprocess.CompletedProcess(
+        args=[], returncode=101, stdout="", stderr="error: offline"
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: failed)
+    outcome = _outcome()
+    assert outcome.startswith("failed: "), outcome
+    assert "cannot list the package offline" in outcome
+
+
+def test_an_unrequired_listing_skips_where_cargo_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DISARM_REQUIRE_CARGO_LIST", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    assert _outcome() == "skipped: cargo is not installed"
+
+
+def test_ci_requires_the_listing_on_the_leg_that_can_list() -> None:
+    """The Test job's `maturin build` fills cargo's cache; no matrix leg builds the crate.
+
+    So `cargo package --list --offline` succeeds on that one leg and skips on the other
+    fourteen. Without the requirement, a change to the job's steps would make it skip
+    there too, and nothing would report it.
+    """
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))[
+        "jobs"
+    ]
+    (step,) = [s for s in jobs["test"]["steps"] if s.get("name") == "Run tests"]
+    assert "maturin build" in str(
+        next(s for s in jobs["test"]["steps"] if s.get("name") == "Build wheel and install")["run"]
+    )
+    assert step.get("env", {}).get("DISARM_REQUIRE_CARGO_LIST") == "1"
 
 
 @pytest.mark.parametrize(

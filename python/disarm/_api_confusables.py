@@ -37,13 +37,19 @@ def is_confusable(
 ) -> bool:
     """True if text contains characters confusable with target-script characters.
 
-    **Printable ASCII is never a detection.** ``"``, the backtick and ``|`` are TR39
-    confusable sources and the fold rewrites all three — deliberately, and recorded under
-    *Five surfaces rewrite printable ASCII* in the limitations page. Counting them here
-    made this return ``True`` for every quoted sentence and every JSON document; 588 of
-    the 1,342 pure-ASCII lines of this repository's own prose fired. The rows stay in the
-    fold and stop being reported, so ``normalize_confusables('|')`` is still ``'l'`` while
-    ``is_confusable('|')`` is ``False``.
+    **ASCII punctuation, symbols and digits are never a detection.** ``"``, the backtick
+    and ``|`` are TR39 confusable sources, and counting them made this return ``True`` for
+    every quoted sentence and every JSON document; 588 of the 1,342 pure-ASCII lines of
+    this repository's own prose fired. The hebrew and arabic tables fold some punctuation
+    too (``'`` and ``"`` to Hebrew letters, ``|`` to Arabic alef, ``%`` to the Arabic
+    percent sign), and none of it is reported. The latin fold leaves ``"``, the backtick
+    and ``|`` alone, so ``normalize_confusables('|')`` is ``'|'``; `skeleton_key` is the
+    one surface that folds them.
+
+    ASCII **letters** are a detection wherever the target's table folds them. The latin
+    table folds none. The cyrillic, hebrew and arabic tables fold 44 between them, so a
+    Latin ``o`` in a Cyrillic word is caught under ``target_script="cyrillic"``, and
+    English text checked against one of those targets reports its look-alike letters.
 
     Args:
         text: Input string.
@@ -69,6 +75,13 @@ def is_confusable(
         True
         >>> is_confusable("paypal")  # all genuine Latin
         False
+        >>> is_confusable("\u043co\u0441\u043a\u0432\u0430", target_script="cyrillic")
+        True
+        >>> is_confusable("hello", target_script="cyrillic")  # every letter has a twin
+        True
+        >>> import disarm
+        >>> disarm.normalize_confusables("|"), is_confusable("|")
+        ('|', False)
     """
     if greedy is not None:
         _warnings.warn(
@@ -255,6 +268,10 @@ def find_confusables(
     ``allowed_scripts`` is how you say what legitimate input looks like. A
     character belonging to one of those scripts is not reported; everything else
     still is.
+
+    ASCII punctuation, symbols and digits are never reported. An ASCII letter is
+    reported under a target whose table folds it, which the latin table does for none;
+    see `is_confusable`.
 
     It cannot suppress a scriptless spoof, by construction: ``Common`` and
     ``Inherited`` are never allowed whatever you pass, and the characters that

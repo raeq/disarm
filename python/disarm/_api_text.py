@@ -38,9 +38,16 @@ def normalize_confusables(
 ) -> str:
     """Replace Unicode confusable homoglyphs with target-script equivalents.
 
-    Uses Unicode TR39 confusables table. Characters without a confusable
-    equivalent in the target script pass through unchanged (visual mapping
-    only, not transliteration).
+    Uses Unicode TR39 confusables table. A character without a confusable
+    equivalent in the target script is not replaced (visual mapping only, not
+    transliteration).
+
+    The output is composed cluster by cluster, and it is not NFC. A cluster comes back
+    composed whether or not anything in it folds, so text the fold leaves alone can still
+    change: ``"e\u0301"`` comes back as ``"\u00e9"``, and ``"\u05e9\u05c2"`` (shin and
+    sin dot) as ``"\ufb2b"``, a composition-excluded form NFC never produces. A lone
+    ``"\u212b"`` stays as written, where NFC gives ``"\u00c5"``. Pass the result to
+    `normalize` if you need NFC.
 
     Warning:
         **Folds confusables and nothing else.** Bidi controls, zero-width
@@ -145,6 +152,9 @@ def normalize_confusables(
 
     Raises:
         DisarmError: If *target_script* or *digit_policy* is not a supported value.
+        ResourceLimitError: If the fold is still changing when its pass budget runs
+            out. No known input does that; the error replaces output that could still
+            hold a confusable.
 
     Examples:
         >>> normalize_confusables("Ηello")  # Greek Η looks like Latin H
@@ -159,6 +169,8 @@ def normalize_confusables(
         '२०२४'
         >>> normalize_confusables("g००gle", digit_policy="tr39")  # …or collide
         'google'
+        >>> normalize_confusables("\u05e9\u05c2") == "\ufb2b"  # composed, not NFC
+        True
     """
     if not isinstance(text, str):
         raise TypeError(f"normalize_confusables() expects str, got {type(text).__name__}")

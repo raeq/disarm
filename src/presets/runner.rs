@@ -126,14 +126,15 @@ pub(super) fn run_static_policy_fixed<'a>(
         return Ok(first);
     }
     let mut cur = first.into_owned();
-    for _ in 0..CONFUSABLE_FIXED_POINT_ITERS {
+    let budget = crate::confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS);
+    for _ in 0..budget {
         let next = apply(&cur, ctx)?;
         if next == cur {
-            break;
+            return Ok(Cow::Owned(cur));
         }
         cur = next;
     }
-    Ok(Cow::Owned(cur))
+    Err(crate::confusables::did_not_converge(budget))
 }
 
 /// Apply a step list once via the two-buffer ping-pong, returning the owned result.

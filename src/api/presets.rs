@@ -1301,6 +1301,12 @@ impl IsCanonical {
 
 /// Build the reusable [`Pipeline`] handle for a named policy profile (#404).
 ///
+/// **`normalize_web_input` is for Latin-script input.** It folds confusables toward Latin
+/// without transliterating, so a non-Latin letter with a Latin look-alike is replaced and
+/// the rest of the word is not: Moscow in Cyrillic comes back as `Mockba`, and a Hebrew or
+/// Arabic word gains a Latin `l`. For multilingual input, build keys with
+/// [`canonicalize_strict`] or use a profile that transliterates, such as `search_index`.
+///
 /// `profile` is one of the names returned by [`list_profiles`]. Fails
 /// ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) on an unknown profile,
 /// naming the offending value and the available profiles.

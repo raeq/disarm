@@ -7,7 +7,9 @@ correct for the fold and deliberate (#725), and it made the detector fire on 588
 every quoted sentence and every JSON document.
 
 This file is the control that would have caught it. The passages are public-domain English
-prose — the plainest possible input — and no detector may fire on any of them.
+prose — the plainest possible input — and no detector may fire on any of them under the
+default latin target. Under a non-Latin target an ASCII letter the table folds is a
+detection, and ASCII punctuation is still not.
 
 **Both halves are asserted.** The fold still rewrites `"`, `` ` `` and `|`, because #725's
 contract for the transforming surfaces is unchanged; only the *detectors* stop counting
@@ -105,22 +107,56 @@ def test_the_skeleton_still_folds_what_the_text_surfaces_and_detector_leave(char
 TARGETS = ["latin", "cyrillic", "arabic", "hebrew"]
 
 
-@pytest.mark.parametrize("target", TARGETS)
-def test_every_printable_ascii_character_is_clean(target: str) -> None:
-    """The rule, swept over every target: U+0021-U+007E is never a detection.
+#: Printable ASCII, U+0021-U+007E, split into the letters and everything else.
+PRINTABLE = [chr(c) for c in range(0x21, 0x7F)]
+LETTERS = [c for c in PRINTABLE if c.isalpha()]
+NOT_LETTERS = [c for c in PRINTABLE if not c.isalpha()]
 
-    Target-agnostic on purpose — the skip is a property of the character, not of the table
-    it was going to be looked up in, so a table gained for another script cannot start
-    reporting quoted prose (#960 review).
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_ascii_punctuation_and_digits_are_clean_under_every_target(target: str) -> None:
+    """Punctuation, symbols and digits are never a detection, under any target.
+
+    The hebrew and arabic tables fold some of them (``'`` and ``"`` to Hebrew letters,
+    ``|`` to Arabic alef, ``%`` to the Arabic percent sign), and quoting a sentence must
+    still not fire.
     """
-    firing = [
-        chr(c) for c in range(0x21, 0x7F) if disarm.is_confusable(chr(c), target_script=target)
-    ]
-    assert firing == []
-    located = [
-        chr(c) for c in range(0x21, 0x7F) if disarm.find_confusables(chr(c), target_script=target)
-    ]
-    assert located == []
+    assert [c for c in NOT_LETTERS if disarm.is_confusable(c, target_script=target)] == []
+    assert [c for c in NOT_LETTERS if disarm.find_confusables(c, target_script=target)] == []
+
+
+def test_the_punctuation_half_is_not_vacuous() -> None:
+    """Some of the skipped characters are rows the fold applies."""
+    for target in ("cyrillic", "hebrew", "arabic"):
+        folded = [
+            c for c in NOT_LETTERS if disarm.normalize_confusables(c, target_script=target) != c
+        ]
+        assert folded, target
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_an_ascii_letter_is_a_detection_where_the_fold_rewrites_it(target: str) -> None:
+    """The other half: an ASCII letter the target's table folds is reported, so the
+    detectors and the fold agree on it. The latin table holds no ASCII source, so English
+    stays clean there; under the other three, English reports its look-alike letters."""
+    folded = [c for c in LETTERS if disarm.normalize_confusables(c, target_script=target) != c]
+    assert [c for c in LETTERS if disarm.is_confusable(c, target_script=target)] == folded
+    assert [c for c in LETTERS if disarm.find_confusables(c, target_script=target)] == folded
+    assert bool(folded) is (target != "latin")
+
+
+#: Moscow in Cyrillic with one Latin ``o``.
+MOSCOW_WITH_A_LATIN_O = "\u043co\u0441\u043a\u0432\u0430"
+
+
+def test_a_latin_letter_in_a_cyrillic_word_is_detected_under_the_cyrillic_target() -> None:
+    word = MOSCOW_WITH_A_LATIN_O
+    assert disarm.normalize_confusables(word, target_script="cyrillic") == (
+        "\u043c\u043e\u0441\u043a\u0432\u0430"
+    )
+    assert disarm.is_confusable(word, target_script="cyrillic") is True
+    assert disarm.find_confusables(word, target_script="cyrillic") == [("o", 2, "\u043e")]
+    assert disarm.is_confusable("hello", target_script="latin") is False
 
 
 def test_a_homoglyph_in_prose_is_still_detected() -> None:

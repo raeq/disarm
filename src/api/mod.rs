@@ -56,15 +56,18 @@ pub use transliterate::*;
 /// ```
 /// use disarm::DisarmStr;
 /// use disarm::api::TargetScript;
-/// assert_eq!("раypal".normalize_confusables(TargetScript::Latin), "paypal");
+/// assert_eq!("раypal".normalize_confusables(TargetScript::Latin)?, "paypal");
 /// assert_eq!("café".strip_accents(), "cafe");
 /// assert!("p\u{0430}ypal.com".is_suspicious_hostname());
 /// assert!("p\u{0430}ypal.com".analyze_hostname().mixed_script);
+/// # Ok::<(), disarm::Error>(())
 /// ```
 pub trait DisarmStr: AsRef<str> {
     /// See [`normalize_confusables`].
-    #[must_use]
-    fn normalize_confusables(&self, target: TargetScript) -> Cow<'_, str> {
+    ///
+    /// # Errors
+    /// Propagates [`normalize_confusables`]'s error.
+    fn normalize_confusables(&self, target: TargetScript) -> Result<Cow<'_, str>, Error> {
         normalize_confusables(self.as_ref(), target)
     }
     /// See [`is_confusable`].
@@ -217,11 +220,14 @@ mod tests {
     fn normalize_folds_cyrillic_to_latin() {
         // Cyrillic 'а' (U+0430) → Latin 'a'.
         assert_eq!(
-            normalize_confusables("\u{0430}pple", TargetScript::Latin),
+            normalize_confusables("\u{0430}pple", TargetScript::Latin).unwrap(),
             "apple"
         );
-        assert_eq!(normalize_confusables("hello", TargetScript::Latin), "hello");
-        assert_eq!(normalize_confusables("", TargetScript::Latin), "");
+        assert_eq!(
+            normalize_confusables("hello", TargetScript::Latin).unwrap(),
+            "hello"
+        );
+        assert_eq!(normalize_confusables("", TargetScript::Latin).unwrap(), "");
     }
 
     #[test]

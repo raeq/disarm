@@ -53,6 +53,10 @@ A configured resource limit was exceeded.
 - A batch larger than the maximum batch size.
 - A `grapheme_split` input longer than 10,485,760 characters (code points).
 - The registered-languages or replacements cap.
+- A confusable fold that is still changing when its pass budget runs out: in
+  `normalize_confusables`, a preset, a profile or a key builder that iterates the fold to a
+  fixed point. No known input does that. The error replaces output that could still hold
+  a confusable.
 - **Output** that grows past a limit — registered replacements expanding the input past
   10 MiB, or any step of a preset leaving the text more than 10 MiB **longer than the
   input** the preset was given. NFKC widens some code points by up to 18×, and

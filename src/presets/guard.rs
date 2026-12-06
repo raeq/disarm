@@ -1,6 +1,19 @@
 //! The #458/#464 fast-path guard: which code points a preset's steps can change, and
 //! whether a given text contains any.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use super::bidi::is_bidi_or_format;
 use super::steps::Step;
 use crate::{emoji, invisibles, whitespace};
@@ -80,10 +93,9 @@ impl Actionable {
             demojize: false,
             prototype: false,
         };
-        let mut idx = 0;
-        while idx < steps.len() {
-            let step = steps[idx];
-            idx += 1;
+        let mut rest = steps;
+        while let Some((&step, tail)) = rest.split_first() {
+            rest = tail;
             match step {
                 // `ResolveDeletions` shares the bit: it acts on `BS`/`DEL`, which are
                 // exactly the ASCII controls `is_removed_control` already recognises, so
@@ -139,13 +151,13 @@ impl Actionable {
                     // the `apply_into`/`apply_steps` recursion bounded (it runs in the
                     // equivalence tests over every preset, so a violation is caught).
                     // A hand-rolled loop: `Iterator::any` is not const. Same check.
-                    let mut i = 0;
-                    while i < inner.len() {
+                    let mut nested = inner;
+                    while let Some((first, tail)) = nested.split_first() {
                         assert!(
-                            !matches!(inner[i], Step::FixedPoint(_)),
+                            !matches!(first, Step::FixedPoint(_)),
                             "FixedPoint inner list must not contain a nested FixedPoint"
                         );
-                        i += 1;
+                        nested = tail;
                     }
                     m.union(Self::for_steps(inner));
                 }
@@ -376,8 +388,7 @@ fn scan_ascii_run(
 ) -> Option<AsciiRun> {
     let n = bytes.len();
     let mut i = start;
-    while i < n {
-        let b = bytes[i];
+    while let Some(&b) = bytes.get(i) {
         if b >= 0x80 {
             break;
         }
@@ -458,9 +469,12 @@ pub(super) fn classify(
         prev_space = run.prev_space;
         saw_ws = run.saw_ws;
         if i < n {
-            // SAFETY-free: `i` is always on a char boundary (we advance by 1 for
-            // ASCII and by `len_utf8` for non-ASCII), so the slice decodes cleanly.
-            let ch = text[i..].chars().next().unwrap_or('\u{FFFD}');
+            // `i` is always on a char boundary (we advance by 1 for ASCII and by
+            // `len_utf8` for non-ASCII), so this decodes. If it did not, running the
+            // steps is the answer that cannot be wrong.
+            let Some(ch) = text.get(i..).and_then(|rest| rest.chars().next()) else {
+                return Guard::Actionable;
+            };
             if acts_on_nonascii(ch, mask, conf_map) {
                 return Guard::Actionable;
             }

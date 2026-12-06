@@ -2,6 +2,21 @@
 //! inspection. No pyo3. Shims in `src/py/scripts.rs`; crates.io surface is
 //! `crate::api::{detect_scripts, is_mixed_script, inspect_auto_lang}`.
 
+// Every caller's text reaches these lookups, so they have no panic path outside the tests
+// (#1308).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 /// Detect Unicode scripts present in text, in order of first appearance, by
 /// [`detect_char_script`] (the UCD `Script` property; Common and Inherited are skipped).
 ///
@@ -476,7 +491,8 @@ fn in_ranges(ranges: &[(u32, u32)], cp: u32) -> bool {
     match ranges.binary_search_by(|&(start, _)| start.cmp(&cp)) {
         Ok(_) => true,
         Err(0) => false,
-        Err(idx) => cp <= ranges[idx - 1].1,
+        // `idx` is at least 1 here, so the range before it exists.
+        Err(idx) => ranges.get(idx - 1).is_some_and(|&(_, end)| cp <= end),
     }
 }
 
@@ -516,20 +532,19 @@ pub(crate) fn block_script(ch: char) -> &'static str {
     // Binary search: find the rightmost range whose start <= cp
     match SCRIPT_RANGES.binary_search_by(|&(start, _, _)| start.cmp(&cp)) {
         // Exact match on a range start
-        Ok(idx) => SCRIPT_RANGES[idx].2,
+        Ok(idx) => SCRIPT_RANGES
+            .get(idx)
+            .map_or("Common", |&(_, _, script)| script),
         // cp would be inserted at `idx`; check if it falls within the range before it
         Err(0) => {
             // cp is below all ranges
             "Common"
         }
-        Err(idx) => {
-            let &(_, end, script) = &SCRIPT_RANGES[idx - 1];
-            if cp <= end {
-                script
-            } else {
-                "Common"
-            }
-        }
+        // `idx` is at least 1 here, so the range before it exists.
+        Err(idx) => match SCRIPT_RANGES.get(idx - 1) {
+            Some(&(_, end, script)) if cp <= end => script,
+            _ => "Common",
+        },
     }
 }
 
@@ -568,7 +583,8 @@ pub(crate) fn strong_dir(ch: char) -> Option<StrongDir> {
         Err(0) => return None,
         Err(i) => i - 1,
     };
-    let (_, end, class) = BIDI_STRONG_RANGES[idx];
+    // A `binary_search_by` index, or one less than a nonzero one.
+    let &(_, end, class) = BIDI_STRONG_RANGES.get(idx)?;
     if cp > end {
         return None;
     }

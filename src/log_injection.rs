@@ -27,6 +27,21 @@
 //! source scan. (The `transliterate` DEBUG record also passes the caller's
 //! `lang` through [`strip_log_injection_str`], in `src/transliterate.rs`.)
 
+// A log sink runs every record through this, so it has no panic path outside the tests
+// (#1308).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 /// Whether `c` is a character `strip_log_injection` neutralizes.

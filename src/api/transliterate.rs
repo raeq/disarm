@@ -247,8 +247,8 @@ impl Transliterate {
     /// # Errors
     ///
     /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument) when `lang`
-    /// names no language [`validate_lang`] accepts (the rule Python has enforced since
-    /// #68, now in the core so every binding shares it),
+    /// names no language [`validate_lang`] accepts (the rule is in the core, so every
+    /// binding shares it),
     /// [`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit) when the registered
     /// replacements expand the text past their output cap, and
     /// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
@@ -343,9 +343,8 @@ impl Transliterate {
 ///
 /// Every `lang` argument in the API goes through this rule: the key builders,
 /// [`sanitize_filename`](crate::api::sanitize_filename) and
-/// [`Transliterate::try_run`]. An unknown code used to fall back to the default tables
-/// silently in the Rust API and in every binding but Python (#68), so a typo (`"UK"` for
-/// `"uk"`) produced quietly wrong output (`formal/bindings`, B2).
+/// [`Transliterate::try_run`], in every binding, so a typo (`"UK"` for `"uk"`) is an error
+/// rather than quietly wrong output from the default tables.
 ///
 /// # Errors
 ///

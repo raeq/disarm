@@ -15,6 +15,19 @@
 //! Cyrillic, Greek, Ogham, Runic, currency/symbols, typographic characters,
 //! Gothic, Old Persian Cuneiform, and Linear B Syllabary.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 // Default transliteration table — flat array for BMP, O(1) via index.
 include!(concat!(env!("OUT_DIR"), "/translit_default_flat.rs"));
 

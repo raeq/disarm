@@ -25,6 +25,19 @@
 //!   composed into syllables by pure arithmetic (#483), so a decomposed syllable run
 //!   romanizes like the precomposed one.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::collections::VecDeque;
 
 use unicode_normalization::char::is_combining_mark;

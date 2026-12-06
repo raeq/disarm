@@ -3,6 +3,19 @@
 //! Generated at build time as a PHF map from `case_folding.tsv`.
 //! Provides O(1) lookup for all 1,557 case folding mappings.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 include!(concat!(env!("OUT_DIR"), "/case_folding_phf.rs"));
 // `CASE_FOLD_BMP`: the BMP keys of `CASE_FOLD`, one bit each (build.rs).
 include!(concat!(env!("OUT_DIR"), "/case_folding_bmp.rs"));

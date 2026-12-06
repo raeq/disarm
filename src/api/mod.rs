@@ -10,6 +10,22 @@
 //! `transliterate`, `presets`) whose items are all re-exported here, so every public
 //! item stays addressable as `crate::api::*`. The [`DisarmStr`] extension trait,
 //! which spans all of them, lives here.
+//!
+//! # Presets
+//!
+//! Each preset is a fixed pipeline of steps, listed under *Steps* on its own page.
+//!
+//! | Preset | Purpose | Keeps | Removes |
+//! |---|---|---|---|
+//! | [`canonicalize`] | Compare an identifier, such as a username at login | Case and accents | Bidi, invisible and control characters; compatibility forms; lookalike letters, folded toward Latin; repeated and excess marks |
+//! | [`canonicalize_strict`] | Store or key untrusted input | Case and accents | All that `canonicalize` removes, and combining marks of another script |
+//! | [`strip_obfuscation`] | Match adversarial text against a blocklist or filter | Case and emoji | Every accent and combining mark; bidi, invisible and control characters; compatibility forms; lookalike letters |
+//! | [`strip_format`] | Display user content | Letters, accents, case and compatibility forms | Bidi, invisible and control characters |
+//! | [`ml_normalize`] | Feed a language model or tokenizer | Bidi controls; the script, unless `lang` is given; case, if `fold_case` is false | Accents; case; emoji, named in words; zero-width and control characters; compatibility forms |
+//! | [`catalog_key`] | Deduplicate catalog records | Digits and emoji | The script, by romanizing; accents; case; confusables; bidi, invisible and control characters |
+//! | [`search_key`] | Index text for search | Digits and emoji | The script, by romanizing; accents; case; bidi, invisible and control characters |
+//! | [`sort_key`] | Sort text | Accented Latin letters | Non-Latin scripts, by romanizing; case; bidi, invisible and control characters |
+//! | [`skeleton_key`] | Reject a new name that imitates an existing one | Accents | Case; the difference between lookalike characters; bidi, invisible and control characters |
 
 use std::borrow::Cow;
 

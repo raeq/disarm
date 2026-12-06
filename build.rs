@@ -174,11 +174,11 @@ fn main() {
                     is_latin_letter(ch) || COMMON_SCRIPT_TARGETS.contains(&ch),
                     "confusables_to_latin.tsv: U+{cp:04X} maps to {value:?}, and U+{:04X} \
                      is in neither LATIN_LETTERS nor COMMON_SCRIPT_TARGETS \
-                     (codegen/confusables.rs). LATIN_LETTERS holds the Unicode 17.0 letters \
-                     of the Latin blocks it names. A Greek or Cyrillic target makes this \
-                     fold a partial transliterator: fix the row. A Latin letter the list \
-                     does not hold, from a later Unicode version or another block: widen \
-                     the list. A Script=Common character: name it in \
+                     (codegen/confusables.rs). LATIN_LETTERS holds the Unicode 17.0 \
+                     Script=Latin letters of the blocks it names. A Greek or Cyrillic target \
+                     makes this fold a partial transliterator: fix the row. A Latin letter \
+                     the list does not hold, from a later Unicode version or another block: \
+                     widen the list. A Script=Common character: name it in \
                      COMMON_SCRIPT_TARGETS (#831, #1380).",
                     ch as u32
                 );

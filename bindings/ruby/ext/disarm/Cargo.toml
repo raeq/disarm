@@ -34,3 +34,7 @@ disarm_core = { package = "disarm", version = "0.21", default-features = false }
 # magnus: ergonomic, safe Ruby<->Rust bindings over rb-sys. 0.8 supports Ruby >= 3.0
 # (the gem's required_ruby_version); rb-sys handles the platform glue.
 magnus = "0.9"
+
+[lints.rust]
+# The panic probe (scripts/measure_binding_panics.py) builds under this cfg only.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(disarm_panic_probe)"] }

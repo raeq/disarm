@@ -59,29 +59,18 @@ trade for an introspection entry point that is never on a hot path.
 
 Hangul syllables (U+AC00–U+D7AF) are romanized algorithmically using the Unicode decomposition formula, not table lookups. Each precomposed syllable decomposes into choseong (initial), jungseong (medial), and jongseong (final) indices, which map to Latin strings.
 
-Results are cached via `Box::leak` into `&'static str` and stored in a `RwLock<HashMap<char, &'static str>>`. The cache is naturally bounded at ~11,172 precomposed Hangul syllables plus ~51 compatibility jamo — no eviction policy is needed.
+Each call concatenates the three parts from those index tables (`romanize_hangul` in `src/tables/hangul.rs`). There is no cache and no lock; the compatibility jamo are a fixed array.
 
 **Design tradeoff**: the romanization is context-free (syllable-by-syllable only). Inter-syllable phonological rules like nasalization and palatalization are not applied. This is adequate for URLs and filenames but not phonetically accurate for Korean text.
 
 ## User-registered language tables
 
-`register_lang()` stores user-provided char→string mappings in `LANG_TABLES`, a `RwLock<HashMap<String, HashMap<char, String>>>`. Reads take a read lock (zero contention in steady state); writes take a write lock (rare, typically at startup only).
+`register_lang()` stores user-provided char→string mappings in `LANG_TABLES`, a `RwLock<HashMap<String, Arc<HashMap<char, String>>>>`. A transliteration takes the table for its `lang` once, as an `Arc`, and reads it for the whole text, so a registration that lands mid-text cannot give one output two tables. When no language is registered, that is one atomic load and no lock.
 
-### Leak cache with double-check pattern
-
-Looking up a user-registered mapping returns `&'static str` for API compatibility with the rest of the table system. This requires `Box::leak` to convert the owned `String` to a static reference. Without caching, every call would leak a fresh clone — an unbounded memory leak in long-running servers.
-
-The two-level cache `LANG_LEAK_CACHE` (lang → char → `&'static str`) prevents duplicate leaks:
-
-1. **Read path** (fast): acquire read lock on cache, look up `(lang, char)`. If found, return immediately — zero allocation.
-2. **Slow path**: acquire write lock, double-check that another thread didn't populate the entry while we waited, then read from `LANG_TABLES`, leak, and store.
-
-The double-check ensures at most one thread leaks per `(lang, char)` pair under concurrent access.
-
-### Cache invalidation
-
-`register_lang()` acquires both locks atomically (cache lock first, then table lock) and removes the language's cache entry. This prevents a TOCTOU race where a reader could see stale cached values after re-registration.
+A registration builds the new map outside the lock and exchanges it for the old one under the write lock, so a reader sees the old tables or the new ones. Registrations are serialized by the registration gate, which also holds the seal.
 
 ## Global replacements
 
-`register_replacements()` stores pre-transliteration substitution pairs in `GLOBAL_REPLACEMENTS`. These are applied as a pre-processing step before character-by-character lookup. `remove_replacement()` and `clear_replacements()` mutate the same map.
+`register_replacements()` stores pre-transliteration substitution pairs, together with the Aho-Corasick automaton built from them, in `REPLACEMENTS`. These are applied as a pre-processing step before character-by-character lookup. `remove_replacement()` and `clear_replacements()` build a new pair and swap it in the same way.
+
+A poisoned lock on either registry is an error to every fallible entry point that reads it; see [the threat model](../THREAT_MODEL.md#panics-and-shared-state).

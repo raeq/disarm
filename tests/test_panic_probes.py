@@ -1,0 +1,98 @@
+"""Each binding's panic probe is in place, stays out of every build, and agrees with the
+threat model.
+
+`scripts/measure_binding_panics.py` builds each binding under `--cfg disarm_panic_probe`
+and calls an entry point that panics; its EXPECTED table is what THREAT_MODEL.md states.
+That script needs every binding's toolchain, so it runs on demand. This file builds
+nothing: it checks that each probe exists only under the cfg, that no build turns the cfg
+on, and that the document states the outcomes the script checks.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CFG = "disarm_panic_probe"
+
+# The probe the script calls in each binding, by the shim that defines it.
+PROBES = {
+    "python": ("src/py/mod.rs", "fn _panic_probe("),
+    "node": ("bindings/node/src/lib.rs", "pub fn panic_probe("),
+    "ruby": ("bindings/ruby/ext/disarm/src/lib.rs", "fn panic_probe("),
+    "java": ("bindings/java/rust/src/lib.rs", "pub fn panicProbe<"),
+    "c": ("bindings/cabi/src/lib.rs", "fn disarm_panic_probe("),
+}
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location(
+        "measure_binding_panics", ROOT / "scripts" / "measure_binding_panics.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_every_binding_has_a_probe_and_only_under_the_cfg() -> None:
+    for binding, (rel, signature) in PROBES.items():
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        at = [i for i, line in enumerate(lines) if line.lstrip().startswith(signature)]
+        assert len(at) == 1, f"{binding}: expected one `{signature}` in {rel}, found {len(at)}"
+        attributes = []
+        for line in reversed(lines[: at[0]]):
+            if not line.startswith("#["):
+                break
+            attributes.append(line)
+        assert f"#[cfg({CFG})]" in attributes, f"{binding}: the probe in {rel} is not cfg-gated"
+        # Registration (Python, Ruby) is gated too: every other line that names the
+        # probe is a comment, a cfg, or sits on the line after the cfg.
+        name = re.split(r"[(<]", signature)[0].split()[-1]
+        for i, line in enumerate(lines):
+            code = line.strip()
+            if i == at[0] or name not in code or code.startswith(("//", "#[cfg(")):
+                continue
+            assert lines[i - 1].strip() == f"#[cfg({CFG})]", (
+                f"{binding}: {rel}:{i + 1} reaches the probe ungated"
+            )
+
+
+def test_no_build_turns_the_probe_on() -> None:
+    """The cfg appears in a manifest only to declare it (`check-cfg`), and in no workflow,
+    build script, packaging file or cargo config."""
+    configs = [
+        *ROOT.glob(".github/workflows/*.yml"),
+        *ROOT.glob(".github/actions/**/*.yml"),
+        *ROOT.glob(".cargo/*"),
+        ROOT / "pyproject.toml",
+        ROOT / "build.rs",
+        *ROOT.glob("bindings/**/build.rs"),
+        ROOT / "bindings/node/package.json",
+        ROOT / "bindings/ruby/Rakefile",
+        *ROOT.glob("bindings/ruby/*.gemspec"),
+        *ROOT.glob("bindings/java/**/*.gradle.kts"),
+        *ROOT.glob("Cargo.toml"),
+        *ROOT.glob("bindings/**/Cargo.toml"),
+    ]
+    for path in configs:
+        if not path.is_file() or "node_modules" in path.parts:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if CFG in line and "check-cfg" not in line:
+                raise AssertionError(f"{path.relative_to(ROOT)}:{number} sets {CFG}: {line}")
+
+
+def test_the_threat_model_states_what_the_script_checks() -> None:
+    text = (ROOT / "THREAT_MODEL.md").read_text(encoding="utf-8")
+    section = re.search(r"^## Panics and shared state\n(.*?)^## ", text, re.S | re.M)
+    assert section, "THREAT_MODEL.md has no 'Panics and shared state' section"
+    expected = _script().EXPECTED
+    assert set(expected) == set(PROBES)
+    for binding, (outcome, _stderr) in expected.items():
+        label = "C" if binding == "c" else binding.capitalize()
+        row = re.search(rf"^\| {label} \|.*\| `([^`]*)` \|$", section.group(1), re.M)
+        assert row, f"THREAT_MODEL.md has no row for {label}"
+        assert row.group(1) == outcome, f"{label}: the document says {row.group(1)!r}"

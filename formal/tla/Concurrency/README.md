@@ -7,7 +7,9 @@ Python reproduction for each counterexample TLC found.
 
 > **Status.** F1-F3 are fixed in #1009, F5 in #1012, and F8 in #1014, which also
 > documents F4 as outside the startup-only contract. F6 is withdrawn: #1268 removed the
-> code it covered. F7 is latent and open.
+> code it covered. F7 is closed: #1307 replaced `recover_lock` with fail-closed access
+> that never attaches to the interpreter. The same change takes one language table per
+> text, so F4's single-string case (b) no longer occurs; batches still read per item.
 > `Registration_fixed.cfg` models #1014's registration gate and passes.
 > `run_tlc.sh` checks every verdict against `expected.tsv`.
 
@@ -295,7 +297,10 @@ which no later call looks up. `CachedTransliterator_fixed.cfg` passes this.
 
 Withdrawn: the code it covered was removed in #1268.
 
-### F7: `recover_lock` attaches to the GIL while holding the recovered guard (latent)
+### F7: `recover_lock` attaches to the GIL while holding the recovered guard (latent, closed)
+
+Closed by #1307: a poisoned registry lock is now an error, and nothing on that path
+attaches to the interpreter. The analysis below describes the code before that change.
 
 `recover_lock` (`src/lock.rs:13-41`) receives a `LockResult` whose `Err` already
 contains the guard, then calls `Python::attach` → `warnings.warn` (`src/py/mod.rs:243-250`).

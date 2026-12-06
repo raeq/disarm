@@ -130,3 +130,50 @@ def test_the_threat_model_states_what_the_script_checks() -> None:
         row = re.search(rf"^\| {label} \|.*\| `([^`]*)` \|$", section.group(1), re.M)
         assert row, f"THREAT_MODEL.md has no row for {label}"
         assert row.group(1) == outcome, f"{label}: the document says {row.group(1)!r}"
+
+
+# Where each binding's exports are, and how to find their names: Node's `#[napi]` items
+# and Ruby's methods (the functions `init` registers). Each export's body must run inside
+# the binding's `guard` (or `guard_ok`), which turns a panic into the binding's error.
+GUARDED_EXPORTS = {
+    "node": ("bindings/node/src/lib.rs", "napi"),
+    "ruby": ("bindings/ruby/ext/disarm/src/lib.rs", "registered"),
+}
+NAPI_ATTRIBUTE = re.compile(r"\s*#\[napi(\((constructor|getter)\))?\]")
+FN = re.compile(r"\s*(?:pub )?fn (\w+)")
+
+
+def _exports(lines: list[str], kind: str) -> list[str]:
+    """The names of the functions a binding exports."""
+    if kind == "registered":
+        return re.findall(r"\b(?:function|method)!\((\w+),", "\n".join(lines))
+    names = []
+    for i, line in enumerate(lines):
+        if NAPI_ATTRIBUTE.fullmatch(line):
+            j = i + 1
+            while lines[j].lstrip().startswith("#["):
+                j += 1
+            if found := FN.match(lines[j]):
+                names.append(found.group(1))
+    return names
+
+
+def _first_body_line(lines: list[str], name: str) -> str:
+    """The first line of the body of the function `name`."""
+    at = [i for i, line in enumerate(lines) if (m := FN.match(line)) and m.group(1) == name]
+    assert len(at) == 1, f"expected one fn {name}, found {len(at)}"
+    i = at[0]
+    while not lines[i].rstrip().endswith("{"):
+        i += 1
+    return lines[i + 1].strip()
+
+
+def test_every_export_runs_inside_the_panic_guard() -> None:
+    for binding, (rel, kind) in GUARDED_EXPORTS.items():
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        names = _exports(lines, kind)
+        assert len(names) > 50, f"{binding}: found only {len(names)} exports in {rel}"
+        bare = [
+            n for n in names if not _first_body_line(lines, n).startswith(("guard(", "guard_ok("))
+        ]
+        assert not bare, f"{binding}: these exports run outside the panic guard: {bare}"

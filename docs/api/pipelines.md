@@ -391,7 +391,8 @@ before `strip_pua`, and the control and zero-width strips run after `normalize`,
 `llm_guardrail` kept a negation overlay on a symbol and then stripped it once the fold had
 made the symbol a letter. A `TextPipeline` built from the same flags runs its steps once;
 the two agree wherever one pass is already a fixed point, which includes every single code
-point.
+point. Their `steps` are the same, and `repr` tells them apart: a profile's reads
+`TextPipeline(fixed_point(...))`.
 
 ```python
 from disarm import get_pipeline

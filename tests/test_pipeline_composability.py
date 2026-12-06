@@ -344,3 +344,31 @@ def test_reproduction_holds_across_the_whole_codespace(name: str) -> None:
 def test_every_shipped_profile_has_a_transcription() -> None:
     """`list_profiles()` is the registry; this file must cover all of it."""
     assert sorted(PROFILE_EQUIVALENTS) == sorted(disarm.list_profiles())
+
+
+@pytest.mark.parametrize("name", sorted(PROFILE_EQUIVALENTS))
+def test_repr_tells_a_profile_from_its_transcription(name: str) -> None:
+    """A profile iterates to a fixed point and its transcription runs once.
+
+    `steps` is the same for both, since it is what the transcription copies, so `repr`
+    is where the difference shows: the profile's wraps the step list in `fixed_point(...)`.
+    """
+    profile = disarm.get_pipeline(name)
+    composed = disarm.TextPipeline(**PROFILE_EQUIVALENTS[name])  # type: ignore[arg-type]
+    assert profile.steps == composed.steps
+    assert "fixed_point" not in repr(composed)
+    inner = repr(composed).removeprefix("TextPipeline(").removesuffix(")")
+    assert repr(profile) == f"TextPipeline(fixed_point({inner}))"
+
+
+def test_the_profile_and_its_transcription_differ_on_two_code_points() -> None:
+    """Every single code point agrees (the codespace test above); a pair need not.
+
+    A negation overlay on a cent sign: the profile's second pass strips the overlay once
+    the first pass has folded the sign to a letter, and one pass keeps it.
+    """
+    profile = disarm.get_pipeline("llm_guardrail")
+    composed = disarm.TextPipeline(**PROFILE_EQUIVALENTS["llm_guardrail"])  # type: ignore[arg-type]
+    cent_negated = "\u00a2\u0338"
+    assert (profile(cent_negated), composed(cent_negated)) == ("c", "c\u0338")
+    assert repr(profile) != repr(composed)

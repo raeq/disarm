@@ -590,11 +590,13 @@ impl Pipeline {
         }
 
         let pipeline = Self {
-            // #918: the same policy a named profile gets. A `TextPipeline` transcribed
-            // from a `ProfileSpec` field for field must behave like the profile, or
-            // composition silently returns text that is not equal to what the profile
-            // produces — #614's failure mode, on the surface the docs point callers at
-            // when no profile fits.
+            // #918: the emoji naming policy a named profile gets. A `TextPipeline`
+            // transcribed from a `ProfileSpec` field for field takes the profile's steps
+            // and this policy, so one pass of each returns the same text; with another
+            // policy, composition returned text the profile does not (#614's failure
+            // mode). It does not take the profile's iteration: `fixed_point` stays off
+            // here and only `ProfileSpec::build` sets it, so the two differ where one
+            // pass is not a fixed point, and `repr` shows which one iterates.
             emoji_name_policy: emoji::NamePolicy::PIPELINE_BASELINE,
             demojize_replacement: demojize_replacement.map(str::to_owned),
             fixed_point: false,
@@ -661,6 +663,9 @@ impl Pipeline {
             .collect()
     }
 
+    /// The steps in order, as `TextPipeline(a -> b="x")`. A named profile wraps them in
+    /// `fixed_point(...)`: its `steps` are the same as those of a pipeline built from the
+    /// same flags, and the iteration is the difference (see the `fixed_point` field).
     pub(crate) fn repr(&self) -> String {
         let parts: Vec<String> = self
             .steps()
@@ -670,7 +675,12 @@ impl Pipeline {
                 None => name.clone(),
             })
             .collect();
-        format!("TextPipeline({})", parts.join(" -> "))
+        let steps = parts.join(" -> ");
+        if self.fixed_point {
+            format!("TextPipeline(fixed_point({steps}))")
+        } else {
+            format!("TextPipeline({steps})")
+        }
     }
 
     /// Process text through the pipeline.
@@ -2337,6 +2347,30 @@ mod tests {
         })
         .unwrap();
         assert_eq!(replace.process("\u{1F600}").unwrap(), "\u{1F600}\u{1F600}");
+    }
+
+    /// A profile and the same steps run once report the same `steps`, so `repr` is where
+    /// the iteration shows: the profile's wraps the step list in `fixed_point(...)`, and
+    /// the hand-built one's does not.
+    #[test]
+    fn a_profile_repr_shows_that_it_iterates() {
+        for name in PROFILE_NAMES {
+            let named = profile(name);
+            let mut once = named.clone();
+            once.fixed_point = false;
+            assert_eq!(named.steps(), once.steps(), "{name}");
+            let once_repr = once.repr();
+            assert!(!once_repr.contains("fixed_point"), "{name}: {once_repr}");
+            let inner = once_repr
+                .strip_prefix("TextPipeline(")
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap();
+            assert_eq!(
+                named.repr(),
+                format!("TextPipeline(fixed_point({inner}))"),
+                "{name}"
+            );
+        }
     }
 
     /// Text a profile leaves unchanged costs one pass and comes back as it went in.

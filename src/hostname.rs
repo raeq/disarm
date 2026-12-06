@@ -73,18 +73,17 @@ fn is_default_ignorable(ch: char) -> bool {
 /// Requires: starts with `[`, ends with `]`, content contains `:`,
 /// only hex digits / colons / dots / `%` (zone ID), and no more than 7 colons.
 fn is_ipv6_literal(normalized: &str) -> bool {
-    if !(normalized.starts_with('[') && normalized.ends_with(']')) {
+    let Some(inner) = normalized
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    else {
         return false;
-    }
-    let inner = &normalized[1..normalized.len() - 1];
+    };
     if inner.is_empty() || !inner.contains(':') {
         return false;
     }
     // Validate colon count on the address portion (before any zone ID).
-    let addr_part = match inner.find('%') {
-        Some(pos) => &inner[..pos],
-        None => inner,
-    };
+    let addr_part = inner.split_once('%').map_or(inner, |(addr, _)| addr);
     let colon_count = addr_part.chars().filter(|&c| c == ':').count();
     if colon_count > 7 {
         return false;
@@ -421,7 +420,7 @@ pub(crate) fn is_suspicious_hostname_opts(
         // `suspicious` — it fires on short non-Latin ccTLDs (`ру`→`py`) and on real
         // words whose every letter is a confusable (`оса`→`oca`). See the fn docs
         // for the precise `wsc(non-TLD) ∧ Latin-TLD` caller policy.
-        let label_wsc = label_scripts.len() == 1 && label_scripts[0] != "Latin" && {
+        let label_wsc = matches!(label_scripts.as_slice(), [only] if *only != "Latin") && {
             // "numeric" (#561): hostname analysis keeps disarm's digit reading. Selecting
             // the TR39 policy here would silently change what `is_suspicious_hostname`
             // flags, which is a security-behaviour change and belongs in its own issue.

@@ -505,7 +505,11 @@ fn selector_base(
     base: &mut Option<char>,
     removed: impl Fn(char) -> bool,
 ) -> Option<char> {
-    if let Some(ch) = out[*seen..].chars().rev().find(|&c| !removed(c)) {
+    // `*seen` is an earlier `out.len()`, and `out` only grows between calls.
+    if let Some(ch) = out
+        .get(*seen..)
+        .and_then(|fresh| fresh.chars().rev().find(|&c| !removed(c)))
+    {
         *base = Some(ch);
     }
     *seen = out.len();

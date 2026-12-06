@@ -203,11 +203,13 @@ fn decode(text: &str, with_percent: bool) -> Vec<Carried> {
     let just_chars: Vec<char> = chars.iter().map(|&(_, c)| c).collect();
     let mut out = Vec::new();
     let mut i = 0;
-    while i < chars.len() {
-        let (offset, ch) = chars[i];
+    while let Some(&(offset, ch)) = chars.get(i) {
         // A valid subdivision flag is skipped whole, so its tag letters never reach the
         // tag-ascii scan below.
-        if let Some(len) = crate::invisibles::subdivision_flag_len(&just_chars[i..]) {
+        if let Some(len) = just_chars
+            .get(i..)
+            .and_then(crate::invisibles::subdivision_flag_len)
+        {
             i += len;
             continue;
         }
@@ -308,16 +310,16 @@ fn is_tag_byte(ch: char) -> bool {
 }
 
 fn scan_tag_ascii(chars: &[(usize, char)], i: usize, offset: usize) -> Option<Payload> {
-    if !is_tag_byte(chars[i].1) {
+    let run = chars.get(i..)?;
+    if !run.first().is_some_and(|&(_, c)| is_tag_byte(c)) {
         return None;
     }
-    let mut bytes = Vec::new();
-    let mut j = i;
-    while j < chars.len() && is_tag_byte(chars[j].1) {
-        // Every value in the range is ASCII by construction, so the cast cannot truncate.
-        bytes.push((chars[j].1 as u32 - 0xE0000) as u8);
-        j += 1;
-    }
+    // Every value in the range is ASCII by construction, so the cast cannot truncate.
+    let bytes: Vec<u8> = run
+        .iter()
+        .map_while(|&(_, c)| is_tag_byte(c).then(|| (c as u32 - 0xE0000) as u8))
+        .collect();
+    let mut j = i + bytes.len();
     // A trailing CANCEL TAG terminates the channel as well as a flag, so it belongs to the
     // run — and the code has to agree with that, or one Tags run is reported as two
     // adjacent spans with the terminator between them (caught in review on #940). It
@@ -333,7 +335,9 @@ fn scan_tag_ascii(chars: &[(usize, char)], i: usize, offset: usize) -> Option<Pa
 
 /// Byte length of `chars[i..j]`, for the case where the run reaches the end of the string.
 fn tail_len(chars: &[(usize, char)], i: usize, j: usize) -> usize {
-    chars[i..j].iter().map(|&(_, c)| c.len_utf8()).sum()
+    chars
+        .get(i..j)
+        .map_or(0, |run| run.iter().map(|&(_, c)| c.len_utf8()).sum())
 }
 
 fn variation_byte(ch: char) -> Option<u8> {
@@ -357,17 +361,11 @@ fn is_presentation_selector(ch: char) -> bool {
 /// leading presentation selector is left out of the payload: it is still consumed, so it
 /// is not rescanned as a run of its own.
 fn scan_variation(chars: &[(usize, char)], i: usize, offset: usize) -> Option<(Payload, usize)> {
-    variation_byte(chars[i].1)?;
-    let mut bytes = Vec::new();
-    let mut j = i;
-    while j < chars.len() {
-        match variation_byte(chars[j].1) {
-            Some(b) => bytes.push(b),
-            None => break,
-        }
-        j += 1;
-    }
-    let consumed = j - i;
+    let run = chars.get(i..)?;
+    variation_byte(run.first()?.1)?;
+    let bytes: Vec<u8> = run.iter().map_while(|&(_, c)| variation_byte(c)).collect();
+    let consumed = bytes.len();
+    let j = i + consumed;
     if consumed < MIN_VARIATION_RUN {
         return None;
     }
@@ -383,19 +381,25 @@ fn scan_variation(chars: &[(usize, char)], i: usize, offset: usize) -> Option<(P
     // `0x0F` are control bytes, so a run that begins with one never decodes as printable
     // with it included: the drop can turn a garbage decode into a real one, never the
     // reverse, and a run that is garbage either way is reported whole as before.
-    let attached =
-        i > 0 && is_presentation_selector(chars[i].1) && variation_byte(chars[i - 1].1).is_none();
+    let attached = run
+        .first()
+        .is_some_and(|&(_, c)| is_presentation_selector(c))
+        && i.checked_sub(1)
+            .and_then(|before| chars.get(before))
+            .is_some_and(|&(_, c)| variation_byte(c).is_none());
     if attached && consumed > MIN_VARIATION_RUN {
-        if let Some(text) = printable(&bytes[1..]) {
-            let payload = Payload {
-                scheme: PayloadScheme::VariationBytes,
-                start: chars[i + 1].0,
-                end,
-                units: consumed - 1,
-                bytes: bytes[1..].to_vec(),
-                text: Some(text),
-            };
-            return Some((payload, consumed));
+        if let (Some(rest), Some(&(start, _))) = (bytes.get(1..), run.get(1)) {
+            if let Some(text) = printable(rest) {
+                let payload = Payload {
+                    scheme: PayloadScheme::VariationBytes,
+                    start,
+                    end,
+                    units: consumed - 1,
+                    bytes: rest.to_vec(),
+                    text: Some(text),
+                };
+                return Some((payload, consumed));
+            }
         }
     }
     Some((
@@ -465,24 +469,29 @@ fn unpadded_readings(bits: &[u8]) -> Vec<String> {
             _ => (0x40..=0x7E).contains(&value(chunk)),
         })
     };
+    // `ways[at]` counts the readings of `bits[at..]`, capped at two; the empty tail has one.
     let mut ways = vec![0u8; bits.len() + 1];
-    ways[bits.len()] = 1;
-    for at in (0..bits.len()).rev() {
-        let mut count = 0;
-        for len in [7, 6] {
-            if valid(at, len) {
-                count += ways[at + len];
-            }
-        }
-        ways[at] = count.min(2);
+    if let Some(end) = ways.last_mut() {
+        *end = 1;
     }
+    for at in (0..bits.len()).rev() {
+        let count: u8 = [7, 6]
+            .into_iter()
+            .filter(|&len| valid(at, len))
+            .filter_map(|len| ways.get(at + len))
+            .sum();
+        if let Some(slot) = ways.get_mut(at) {
+            *slot = count.min(2);
+        }
+    }
+    let readable_from = |at: usize| ways.get(at).is_some_and(|&n| n > 0);
     let walk = |mut skip_first_choice: bool| {
         let mut out = String::new();
         let mut at = 0;
         while at < bits.len() {
             let mut lengths = [7, 6]
                 .into_iter()
-                .filter(|&len| valid(at, len) && ways[at + len] > 0);
+                .filter(|&len| valid(at, len) && readable_from(at + len));
             let first = lengths.next()?;
             let len = match (skip_first_choice, lengths.next()) {
                 (true, Some(other)) => {
@@ -491,12 +500,12 @@ fn unpadded_readings(bits: &[u8]) -> Vec<String> {
                 }
                 _ => first,
             };
-            out.push(char::from(value(&bits[at..at + len])));
+            out.push(char::from(value(bits.get(at..at + len)?)));
             at += len;
         }
         Some(out)
     };
-    match ways[0] {
+    match ways.first().copied().unwrap_or(0) {
         0 => Vec::new(),
         1 => walk(false).into_iter().collect(),
         _ => [walk(false), walk(true)].into_iter().flatten().collect(),
@@ -509,7 +518,7 @@ fn scan_sneaky_bits(
     offset: usize,
 ) -> Option<(Option<Carried>, usize)> {
     let is_bit = |c: char| matches!(c, '\u{2062}' | '\u{2064}');
-    if !is_bit(chars[i].1) {
+    if !chars.get(i).is_some_and(|&(_, c)| is_bit(c)) {
         return None;
     }
     let mut segments: Vec<Vec<u8>> = vec![Vec::new()];
@@ -547,9 +556,10 @@ fn scan_sneaky_bits(
     if per_segment.iter().any(Vec::is_empty) {
         return Some((None, units));
     }
+    // Every segment has a reading (checked above), so `first` and `last` find one.
     let first = per_segment
         .iter()
-        .map(|readings| readings[0].as_str())
+        .map(|readings| readings.first().map_or("", String::as_str))
         .collect::<Vec<_>>()
         .join(" ");
     if first.chars().count() < MIN_SNEAKY_CHARS {
@@ -560,7 +570,7 @@ fn scan_sneaky_bits(
     }
     let second = per_segment
         .iter()
-        .map(|readings| readings[readings.len() - 1].as_str())
+        .map(|readings| readings.last().map_or("", String::as_str))
         .collect::<Vec<_>>()
         .join(" ");
     let mut carried = Carried::plain(payload(first.clone().into_bytes()));
@@ -581,13 +591,16 @@ fn scan_zero_width(
     i: usize,
     offset: usize,
 ) -> Option<(Option<Carried>, usize)> {
-    if !matches!(chars[i].1, '\u{200B}' | '\u{200C}') {
+    if !chars
+        .get(i)
+        .is_some_and(|&(_, c)| matches!(c, '\u{200B}' | '\u{200C}'))
+    {
         return None;
     }
     let mut bits: Vec<u8> = Vec::new();
     let mut j = i;
-    while j < chars.len() {
-        match chars[j].1 {
+    while let Some(&(_, c)) = chars.get(j) {
+        match c {
             '\u{200B}' => bits.push(0),
             '\u{200C}' => bits.push(1),
             c if is_zw_separator(c) => {}
@@ -626,7 +639,7 @@ fn scan_zero_width(
             head,
         ))
     } else {
-        let tail = pack_bits(&bits[extra..]);
+        let tail = pack_bits(bits.get(extra..).unwrap_or_default());
         let (head_text, tail_text) = (printable(&head), printable(&tail));
         let (bytes, text, reading) = match (head_text, tail_text) {
             (Some(t), None) => (head, Some(t.clone()), Some(t)),

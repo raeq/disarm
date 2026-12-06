@@ -62,8 +62,11 @@ pub(crate) fn fold_punctuation(text: &str) -> Cow<'_, str> {
         return Cow::Borrowed(text);
     };
     let mut out = String::with_capacity(text.len() + 2);
-    out.push_str(&text[..first.0]);
-    for c in text[first.0..].chars() {
+    // `first.0` comes from `char_indices`, so the split succeeds; folding the whole text
+    // instead would give the same output, since nothing before it folds.
+    let (head, rest) = text.split_at_checked(first.0).unwrap_or(("", text));
+    out.push_str(head);
+    for c in rest.chars() {
         match ascii_for(c) {
             Some(ascii) => out.push_str(ascii),
             None => out.push(c),

@@ -1388,7 +1388,8 @@ pub(crate) fn lang(code: &str) -> Option<&'static LangRow> {
     LANGS
         .binary_search_by_key(&code, |(k, _)| *k)
         .ok()
-        .map(|i| &LANGS[i].1)
+        .and_then(|i| LANGS.get(i))
+        .map(|(_, row)| row)
 }
 
 /// Look up a script by name (binary search).
@@ -1396,7 +1397,8 @@ pub(crate) fn script(name: &str) -> Option<&'static ScriptRow> {
     SCRIPTS_META
         .binary_search_by_key(&name, |(k, _)| *k)
         .ok()
-        .map(|i| &SCRIPTS_META[i].1)
+        .and_then(|i| SCRIPTS_META.get(i))
+        .map(|(_, row)| row)
 }
 
 #[cfg(test)]

@@ -155,10 +155,7 @@ fn is_windows_reserved(stem: &str) -> bool {
 /// before the first dot, with trailing spaces removed (`"nul.txt"`, `"nul .txt"` and
 /// `"nul"` all open the device).
 fn windows_device_stem(name: &str) -> &str {
-    let stem = match name.find('.') {
-        Some(pos) => &name[..pos],
-        None => name,
-    };
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
     stem.trim_end_matches(' ')
 }
 
@@ -184,9 +181,8 @@ fn apply_max_length(name: &mut String, ext: Option<&str>, max_length: usize, pre
                 // Truncate stem to fit stem + extension within max_length.
                 let stem_budget = max_length - ext_len;
                 let safe = floor_char_boundary(name, stem_budget);
-                let mut new_name = name[..safe].to_owned();
-                new_name.push_str(ext);
-                *name = new_name;
+                name.truncate(safe);
+                name.push_str(ext);
             }
             return;
         }
@@ -408,9 +404,13 @@ fn sanitize_pass(text: &str, config: &PassConfig<'_>) -> String {
 
     // Split extension if preserving
     let (stem, ext) = if preserve_extension {
-        match transliterated.rfind('.') {
-            Some(pos) if pos > 0 => (&transliterated[..pos], Some(&transliterated[pos..])),
-            _ => (transliterated.as_str(), None),
+        match transliterated
+            .rfind('.')
+            .filter(|&pos| pos > 0)
+            .and_then(|pos| transliterated.split_at_checked(pos))
+        {
+            Some((stem, ext)) => (stem, Some(ext)),
+            None => (transliterated.as_str(), None),
         }
     } else {
         (transliterated.as_str(), None)
@@ -453,7 +453,10 @@ fn sanitize_pass(text: &str, config: &PassConfig<'_>) -> String {
         let before = result.len();
         if !separator.is_empty() {
             let mut keep = result.len();
-            while result[..keep].ends_with(separator) {
+            while result
+                .get(..keep)
+                .is_some_and(|head| head.ends_with(separator))
+            {
                 keep -= separator.len();
             }
             if keep == 0 && !result.is_empty() {
@@ -476,7 +479,8 @@ fn sanitize_pass(text: &str, config: &PassConfig<'_>) -> String {
     let sanitized_ext = ext.map(|e| {
         let mut clean = String::with_capacity(e.len());
         clean.push('.'); // always start with the dot
-        for ch in e[1..].chars() {
+                         // `e` is the text from the stem's last `.`, so it starts with the dot.
+        for ch in e.strip_prefix('.').unwrap_or(e).chars() {
             if !illegal_chars.contains(&ch) && !ch.is_control() && !ch.is_whitespace() {
                 clean.push(ch);
             }

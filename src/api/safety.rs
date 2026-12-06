@@ -1,6 +1,19 @@
 //! Layer 2 (part of [`crate::api`]) — cross-script confusable folding, script /
 //! reverse / hostname analysis, and filename / encoding / log-injection safety.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::Error;
 use std::borrow::Cow;
 
@@ -376,8 +389,7 @@ pub fn normalize_confusables_with(
 /// ```
 #[must_use]
 pub fn is_confusable(text: &str, target: TargetScript) -> bool {
-    crate::confusables::is_confusable(text, target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    crate::confusables::scan_is_confusable(text, target.as_str())
 }
 
 // ── Coverage introspection (#563) ────────────────────────────────────────────
@@ -432,9 +444,9 @@ pub struct UnmappedConfusable {
 /// have. Filter on your own threat model at the call site.
 #[must_use]
 pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
-    // A `TargetScript` value can never name an unsupported script.
-    crate::confusables::unmapped_confusables(target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    // A `TargetScript` value can never name an unsupported script, so the core's
+    // validation has nothing to reject.
+    crate::tables::unmapped_confusable_sources(target.as_str())
 }
 
 /// Scan `text` for characters upstream marks as confusable that disarm's `target`
@@ -461,8 +473,7 @@ pub fn unmapped_confusables(target: TargetScript) -> Vec<char> {
 /// ```
 #[must_use]
 pub fn find_unmapped_confusables(text: &str, target: TargetScript) -> Vec<UnmappedConfusable> {
-    crate::confusables::find_unmapped_confusables(text, target.as_str())
-        .expect("TargetScript always maps to a supported target script")
+    crate::confusables::scan_unmapped(text, target.as_str())
         .into_iter()
         .map(|(ch, offset)| UnmappedConfusable { ch, offset })
         .collect()
@@ -511,7 +522,10 @@ pub struct MappedConfusable {
 /// ```
 #[must_use]
 pub fn find_confusables(text: &str, target: TargetScript) -> Vec<MappedConfusable> {
-    mapped_confusables(text, target, &[]).expect("an empty allowed-script list is valid")
+    crate::confusables::scan_mapped(text, target.as_str(), &[])
+        .into_iter()
+        .map(|(ch, offset, target)| MappedConfusable { ch, offset, target })
+        .collect()
 }
 
 /// The Layer-1 scan as [`MappedConfusable`]s, for the plain function, the builder and the

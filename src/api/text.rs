@@ -1,6 +1,19 @@
 //! Layer 2 (part of [`crate::api`]) — text measurement (width, graphemes),
 //! whitespace / zalgo / case / normalization cleanup, output encoders, and emoji.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 #[cfg(feature = "emoji")]
@@ -441,6 +454,18 @@ impl NormalizationForm {
     }
 }
 
+/// The core's form for an API value: a direct mapping, not a token round-trip.
+impl From<NormalizationForm> for crate::normalize::Form {
+    fn from(form: NormalizationForm) -> Self {
+        match form {
+            NormalizationForm::Nfc => Self::Nfc,
+            NormalizationForm::Nfd => Self::Nfd,
+            NormalizationForm::Nfkc => Self::Nfkc,
+            NormalizationForm::Nfkd => Self::Nfkd,
+        }
+    }
+}
+
 impl std::fmt::Display for NormalizationForm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -484,8 +509,9 @@ impl std::str::FromStr for NormalizationForm {
 /// `UNICODE_VERSION`. A `cargo update` that moves the data fails there.
 #[must_use]
 pub fn normalize(text: &str, form: NormalizationForm) -> String {
-    crate::normalize::normalize(text, form.as_str())
-        .expect("NormalizationForm is always a valid form")
+    let mut out = String::new();
+    crate::normalize::normalize_form_into(text, form.into(), &mut out);
+    out
 }
 
 /// True if `text` is already in the given Unicode normalization form.
@@ -493,8 +519,7 @@ pub fn normalize(text: &str, form: NormalizationForm) -> String {
 /// Infallible: a [`NormalizationForm`] is always a valid form.
 #[must_use]
 pub fn is_normalized(text: &str, form: NormalizationForm) -> bool {
-    crate::normalize::is_normalized(text, form.as_str())
-        .expect("NormalizationForm is always a valid form")
+    crate::normalize::is_normalized_form(text, form.into())
 }
 
 /// Apply the Unicode Stream-Safe Text Format (UAX #15).
@@ -543,8 +568,7 @@ pub fn stream_safe(text: &str) -> String {
 /// long a non-starter run is.
 #[must_use]
 pub fn is_normalized_stream_safe(text: &str, form: NormalizationForm) -> bool {
-    crate::normalize::is_normalized_stream_safe(text, form.as_str())
-        .expect("NormalizationForm is always a valid form")
+    crate::normalize::is_stream_safe_form(text, form.into())
 }
 
 // ── Output encoders (encode once, at the sink) ───────────────────────────────
@@ -589,6 +613,18 @@ impl UrlComponent {
     }
 }
 
+/// The core's component for an API value: a direct mapping, not a token round-trip.
+impl From<UrlComponent> for crate::encoders::Component {
+    fn from(component: UrlComponent) -> Self {
+        match component {
+            UrlComponent::Path => Self::Path,
+            UrlComponent::Segment => Self::Segment,
+            UrlComponent::Query => Self::Query,
+            UrlComponent::Form => Self::Form,
+        }
+    }
+}
+
 impl std::fmt::Display for UrlComponent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -627,8 +663,7 @@ impl std::str::FromStr for UrlComponent {
 /// Infallible: a [`UrlComponent`] always names a known component.
 #[must_use]
 pub fn percent_encode(text: &str, component: UrlComponent) -> String {
-    crate::encoders::percent_encode_str(text, component.as_str())
-        .expect("UrlComponent always names a known component")
+    crate::encoders::percent_encode_component(text, component.into())
 }
 
 // ── Emoji ────────────────────────────────────────────────────────────────────

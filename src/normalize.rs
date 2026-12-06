@@ -38,17 +38,14 @@ use unicode_normalization::UnicodeNormalization;
 include!(concat!(env!("OUT_DIR"), "/unicode_version.rs"));
 
 /// Validate normalization form string. Returns an error for invalid forms.
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 #[inline]
 pub(crate) fn validate_form(form: &str) -> Result<(), crate::ErrorRepr> {
-    if !matches!(form, "NFC" | "NFD" | "NFKC" | "NFKD") {
-        return Err(crate::ErrorRepr::InvalidNormForm {
-            got: form.to_owned(),
-        });
-    }
-    Ok(())
+    Form::parse(form).map(|_| ())
 }
 
 /// Unicode normalization (NFC, NFD, NFKC, NFKD). Validates `form`.
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn normalize(text: &str, form: &str) -> Result<String, crate::ErrorRepr> {
     let mut out = String::new();
     normalize_into(text, form, &mut out)?;
@@ -62,34 +59,52 @@ pub(crate) fn normalize_into(
     form: &str,
     out: &mut String,
 ) -> Result<(), crate::ErrorRepr> {
-    validate_form(form)?;
-    out.clear();
-    // ASCII is invariant under all four normalization forms (no decomposition,
-    // no composition), so skip the normalizer for pure-ASCII input. This fast
-    // path moved down from the Python wrapper (#185) so that `form` is still
-    // validated above on every call — the wrapper's version sat *before* its own
-    // validation and would have accepted a typo'd form on ASCII input.
-    if text.is_ascii() {
-        out.push_str(text);
-        return Ok(());
-    }
-    let form = match form {
-        "NFC" => Form::Nfc,
-        "NFD" => Form::Nfd,
-        "NFKC" => Form::Nfkc,
-        "NFKD" => Form::Nfkd,
-        _ => unreachable!("validate_form guarantees a known normalization form"),
-    };
-    normalize_segmented(text, form, out);
+    // `form` is parsed before the ASCII fast path below, so a typo'd form fails on
+    // ASCII input too (#185: the Python wrapper's fast path once sat before its own
+    // validation).
+    normalize_form_into(text, Form::parse(form)?, out);
     Ok(())
 }
 
+/// [`normalize_into`] for a form already parsed: it cannot fail.
+pub(crate) fn normalize_form_into(text: &str, form: Form, out: &mut String) {
+    out.clear();
+    // ASCII is invariant under all four normalization forms (no decomposition,
+    // no composition), so skip the normalizer for pure-ASCII input.
+    if text.is_ascii() {
+        out.push_str(text);
+        return;
+    }
+    normalize_segmented(text, form, out);
+}
+
+/// A normalization form, parsed once from its token.
 #[derive(Clone, Copy)]
-enum Form {
+pub(crate) enum Form {
     Nfc,
     Nfd,
     Nfkc,
     Nfkd,
+}
+
+impl Form {
+    /// Parse `"NFC"` / `"NFD"` / `"NFKC"` / `"NFKD"`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ErrorRepr::InvalidNormForm`] for any other token.
+    #[inline]
+    pub(crate) fn parse(form: &str) -> Result<Self, crate::ErrorRepr> {
+        match form {
+            "NFC" => Ok(Self::Nfc),
+            "NFD" => Ok(Self::Nfd),
+            "NFKC" => Ok(Self::Nfkc),
+            "NFKD" => Ok(Self::Nfkd),
+            _ => Err(crate::ErrorRepr::InvalidNormForm {
+                got: form.to_owned(),
+            }),
+        }
+    }
 }
 
 // `NFC_BOUNDARY`, `NFD_BOUNDARY`, `NFKC_BOUNDARY`, `NFKD_BOUNDARY`: one bit per BMP code
@@ -334,31 +349,33 @@ fn normalize_segmented(text: &str, form: Form, out: &mut String) {
 /// returns `false` we fall back to a full normalize-and-compare, because the
 /// crate's quick-check tables can be stricter than the normalizer itself for
 /// certain unassigned codepoints (e.g. U+1CCD6 in Unicode 15/16 gaps).
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn is_normalized(text: &str, form: &str) -> Result<bool, crate::ErrorRepr> {
-    validate_form(form)?;
+    Ok(is_normalized_form(text, Form::parse(form)?))
+}
+
+/// [`is_normalized`] for a form already parsed: it cannot fail.
+pub(crate) fn is_normalized_form(text: &str, form: Form) -> bool {
     let quick = match form {
-        "NFC" => unicode_normalization::is_nfc(text),
-        "NFD" => unicode_normalization::is_nfd(text),
-        "NFKC" => unicode_normalization::is_nfkc(text),
-        "NFKD" => unicode_normalization::is_nfkd(text),
-        _ => unreachable!("validate_form guarantees a known normalization form"),
+        Form::Nfc => unicode_normalization::is_nfc(text),
+        Form::Nfd => unicode_normalization::is_nfd(text),
+        Form::Nfkc => unicode_normalization::is_nfkc(text),
+        Form::Nfkd => unicode_normalization::is_nfkd(text),
     };
     if quick {
-        return Ok(true);
+        return true;
     }
     // Quick-check said no — verify with a full normalization pass. Compare the
     // normalizer's char stream against the input's element-wise (`Iterator::eq`)
     // rather than collecting a whole `String`: this allocates nothing and exits
     // on the first differing char (O6). Char-sequence equality is equivalent to
     // the former byte equality for valid UTF-8.
-    let already_normalized = match form {
-        "NFC" => text.nfc().eq(text.chars()),
-        "NFD" => text.nfd().eq(text.chars()),
-        "NFKC" => text.nfkc().eq(text.chars()),
-        "NFKD" => text.nfkd().eq(text.chars()),
-        _ => unreachable!("validate_form guarantees a known normalization form"),
-    };
-    Ok(already_normalized)
+    match form {
+        Form::Nfc => text.nfc().eq(text.chars()),
+        Form::Nfd => text.nfd().eq(text.chars()),
+        Form::Nfkc => text.nfkc().eq(text.chars()),
+        Form::Nfkd => text.nfkd().eq(text.chars()),
+    }
 }
 
 /// Apply the Unicode Stream-Safe Text Format (UAX #15).
@@ -389,13 +406,16 @@ pub(crate) fn stream_safe(text: &str) -> String {
 ///
 /// `NFKC`/`NFKD` are answered by their canonical counterparts, since compatibility folding
 /// does not change how long a non-starter run is.
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn is_normalized_stream_safe(text: &str, form: &str) -> Result<bool, crate::ErrorRepr> {
+    Ok(is_stream_safe_form(text, Form::parse(form)?))
+}
+
+/// [`is_normalized_stream_safe`] for a form already parsed: it cannot fail.
+pub(crate) fn is_stream_safe_form(text: &str, form: Form) -> bool {
     match form {
-        "NFC" | "NFKC" => Ok(unicode_normalization::is_nfc_stream_safe(text)),
-        "NFD" | "NFKD" => Ok(unicode_normalization::is_nfd_stream_safe(text)),
-        _ => Err(crate::ErrorRepr::InvalidNormForm {
-            got: form.to_owned(),
-        }),
+        Form::Nfc | Form::Nfkc => unicode_normalization::is_nfc_stream_safe(text),
+        Form::Nfd | Form::Nfkd => unicode_normalization::is_nfd_stream_safe(text),
     }
 }
 

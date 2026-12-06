@@ -121,17 +121,38 @@ fn hex_digit(nibble: u8) -> char {
 
 /// Percent-encode `text` for a named URL component. Pure `&str` core (no
 /// Python). Returns `None` for an unrecognized component name.
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn percent_encode_str(text: &str, component: &str) -> Option<String> {
-    let (keep, space_to_plus): (fn(u8) -> bool, bool) = match component {
-        "path" => (keep_path, false),
-        "segment" => (keep_segment, false),
-        "query" => (keep_value, false),
-        "form" => (keep_value, true),
+    let component = match component {
+        "path" => Component::Path,
+        "segment" => Component::Segment,
+        "query" => Component::Query,
+        "form" => Component::Form,
         _ => return None,
+    };
+    Some(percent_encode_component(text, component))
+}
+
+/// A URL component [`percent_encode_component`] encodes for.
+#[derive(Clone, Copy)]
+pub(crate) enum Component {
+    Path,
+    Segment,
+    Query,
+    Form,
+}
+
+/// [`percent_encode_str`] for a component already parsed: it cannot fail.
+pub(crate) fn percent_encode_component(text: &str, component: Component) -> String {
+    let (keep, space_to_plus): (fn(u8) -> bool, bool) = match component {
+        Component::Path => (keep_path, false),
+        Component::Segment => (keep_segment, false),
+        Component::Query => (keep_value, false),
+        Component::Form => (keep_value, true),
     };
     let mut out = String::with_capacity(text.len());
     percent_encode_into(text, keep, space_to_plus, &mut out);
-    Some(out)
+    out
 }
 
 #[cfg(test)]

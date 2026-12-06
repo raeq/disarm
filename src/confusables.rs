@@ -731,6 +731,7 @@ pub(crate) fn normalize_confusables_into(
 /// # Valid `target_script` values
 /// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
 /// [`crate::ErrorRepr`].
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn unmapped_confusables(target_script: &str) -> Result<Vec<char>, crate::ErrorRepr> {
     validate_target_script(target_script)?;
     Ok(tables::unmapped_confusable_sources(target_script))
@@ -748,11 +749,18 @@ pub(crate) fn unmapped_confusables(target_script: &str) -> Result<Vec<char>, cra
 /// # Valid `target_script` values
 /// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
 /// [`crate::ErrorRepr`].
+#[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
 pub(crate) fn find_unmapped_confusables(
     text: &str,
     target_script: &str,
 ) -> Result<Vec<(char, usize)>, crate::ErrorRepr> {
     validate_target_script(target_script)?;
+    Ok(scan_unmapped(text, target_script))
+}
+
+/// The scan behind [`find_unmapped_confusables`], for a `target_script` already
+/// validated (a `crate::api::TargetScript` always is). It cannot fail.
+pub(crate) fn scan_unmapped(text: &str, target_script: &str) -> Vec<(char, usize)> {
     let map = tables::resolve_confusable_map(target_script);
 
     let mut out = Vec::new();
@@ -767,7 +775,7 @@ pub(crate) fn find_unmapped_confusables(
             out.push((crate::compose::input_char_at(text, offset, ch), offset));
         }
     }
-    Ok(out)
+    out
 }
 
 /// Every **mapped** confusable in `text`, with its byte offset and its fold target (#737).
@@ -796,6 +804,17 @@ pub(crate) fn find_confusables(
 ) -> Result<Vec<(char, usize, &'static str)>, crate::ErrorRepr> {
     validate_target_script(target_script)?;
     let allowed = canonical_scripts(allowed_scripts)?;
+    Ok(scan_mapped(text, target_script, &allowed))
+}
+
+/// The scan behind [`find_confusables`], for a `target_script` already validated (a
+/// `crate::api::TargetScript` always is) and `allowed` scripts already canonical. It
+/// cannot fail.
+pub(crate) fn scan_mapped(
+    text: &str,
+    target_script: &str,
+    allowed: &[&'static str],
+) -> Vec<(char, usize, &'static str)> {
     let map = tables::resolve_confusable_map(target_script);
     let letters_detect = ascii_letters_detect(target_script);
 
@@ -805,7 +824,7 @@ pub(crate) fn find_confusables(
             continue;
         }
         if let Some(target) = map.and_then(|m| m.get(&ch)) {
-            if !allowed.is_empty() && is_allowed(ch, &allowed) {
+            if !allowed.is_empty() && is_allowed(ch, allowed) {
                 continue;
             }
             out.push((
@@ -815,7 +834,7 @@ pub(crate) fn find_confusables(
             ));
         }
     }
-    Ok(out)
+    out
 }
 
 /// Whether `ch` belongs to a script the caller declared legitimate (#900).
@@ -862,9 +881,18 @@ fn canonical_scripts(names: &[&str]) -> Result<Vec<&'static str>, crate::ErrorRe
 /// # Valid `target_script` values
 /// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
 /// [`crate::ErrorRepr`].
+#[cfg_attr(
+    not(any(feature = "hostname", feature = "extension-module")),
+    allow(dead_code)
+)]
 pub(crate) fn is_confusable(text: &str, target_script: &str) -> Result<bool, crate::ErrorRepr> {
     validate_target_script(target_script)?;
+    Ok(scan_is_confusable(text, target_script))
+}
 
+/// The scan behind [`is_confusable`], for a `target_script` already validated (a
+/// `crate::api::TargetScript` always is). It cannot fail.
+pub(crate) fn scan_is_confusable(text: &str, target_script: &str) -> bool {
     // #475/#477: detect on the compose-at-lookup form so a decomposed homoglyph can't
     // evade detection (a composed `ç` is confusable; its decomposed `c`+cedilla
     // otherwise is not). See [`crate::compose`].
@@ -876,10 +904,10 @@ pub(crate) fn is_confusable(text: &str, target_script: &str) -> Result<bool, cra
             continue;
         }
         if map.is_some_and(|m| m.contains_key(&ch)) {
-            return Ok(true);
+            return true;
         }
     }
-    Ok(false)
+    false
 }
 
 #[cfg(test)]

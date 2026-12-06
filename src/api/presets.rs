@@ -8,16 +8,12 @@ use crate::Error;
 
 // ── Precompiled pipeline presets ──────────────────────────────────────────────
 
-/// Canonicalize text for security-sensitive *comparison* (homoglyph / bidi /
-/// zero-width / control neutralization).
+/// Canonicalize untrusted text so that lookalike and invisible-character variants compare
+/// equal; choose it to match a username or other identifier at login.
 ///
-/// Pipeline: resolve deletions → NFKC → strip bidi/format → strip invisible classes
-/// (#413) → strip control → strip zero-width → collapse whitespace → drop repeated marks
-/// → cap combining marks (anti-zalgo, #429) → NFC → confusables and NFC to a fixed point
-/// → drop repeated marks → cap combining marks again. (The confusable fold is iterated with NFC so TR39
-/// skeletoning is normalization-stable and the preset is idempotent — #416/#434.) Fallible only through the confusables stage, whose target script is
-/// fixed internally, so in practice this never errors; the [`Result`] keeps the
-/// surface uniform with the other key/clean presets.
+/// Fallible only through the confusables stage, whose target script is fixed internally,
+/// so in practice this never errors; the [`Result`] keeps the surface uniform with the
+/// other key/clean presets.
 ///
 /// The name describes the mechanism (Unicode canonicalization for matching), not
 /// a safety guarantee: this is **not** an output sanitizer — encode at the sink.
@@ -38,6 +34,25 @@ use crate::Error;
 /// alef becomes `l`, Hebrew yod becomes `'`, `Ελληνικά` comes back as `Eλλnvikά`.
 /// It also removes `U+200C`, which Persian orthography requires. Nothing flags
 /// this first, because ordinary Persian is not an anomaly. See `docs/limitations.md`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip bidi and format controls.
+/// 4. Strip the invisible classes.
+/// 5. Strip control characters.
+/// 6. Strip zero-width characters.
+/// 7. Collapse whitespace.
+/// 8. Drop repeated marks.
+/// 9. Cap combining marks at 3 (anti-zalgo).
+/// 10. NFC.
+/// 11. Fold confusables and recompose to NFC, repeated to a fixed point.
+/// 12. Drop repeated marks.
+/// 13. Cap combining marks again.
+///
+/// The fold is iterated with NFC so the TR39 skeleton is normalization-stable and the
+/// preset is idempotent.
 #[inline]
 pub fn canonicalize(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::canonicalize(text).map_err(Error::from)
@@ -101,9 +116,8 @@ pub fn security_clean(text: &str) -> Result<Cow<'_, str>, Error> {
     canonicalize(text)
 }
 
-/// ML/NLP text normalization: resolve deletions → NFKC → emoji→text → transliterate →
-/// strip accents → emoji→text → [case fold] → strip control → strip zero-width → collapse
-/// whitespace → NFC.
+/// Normalize text for a language model or tokenizer: strip accents, fold case and name
+/// emoji by default, and transliterate when given a language.
 ///
 /// `lang` selects the transliteration table (`None` skips transliteration).
 /// `emoji_style` is `"cldr"` (expand emoji to CLDR short names) or `"none"`
@@ -124,6 +138,19 @@ pub fn security_clean(text: &str) -> Result<Cow<'_, str>, Error> {
 /// [`normalize_confusables`](crate::api::normalize_confusables) if diacritics must
 /// survive too.
 ///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Name emoji, when `emoji_style` is `"cldr"`.
+/// 4. Transliterate, when `lang` is given.
+/// 5. Strip accents.
+/// 6. Name emoji again.
+/// 7. Fold case, when `fold_case` is `true`.
+/// 8. Strip control characters.
+/// 9. Strip zero-width characters.
+/// 10. Collapse whitespace.
+/// 11. NFC.
 #[deprecated(
     since = "0.22.0",
     note = "use `MlNormalize::new().lang(..).emoji_style(..).fold_case(..).try_run(text)`; \
@@ -182,9 +209,8 @@ impl std::str::FromStr for EmojiStyle {
     }
 }
 
-/// Builder for ML/NLP text normalization: resolve deletions → NFKC → emoji→text →
-/// transliterate → strip accents → emoji→text → [case fold] → strip control → strip
-/// zero-width → collapse whitespace → NFC.
+/// Builder for [`ml_normalize`] with its options. `MlNormalize::new().try_run(text)` is
+/// `ml_normalize(text, None, "cldr", true)`.
 ///
 /// [`new`](Self::new) holds Python's defaults: no transliteration language,
 /// [`EmojiStyle::Cldr`], and the case fold on.
@@ -272,12 +298,25 @@ impl MlNormalize {
     }
 }
 
-/// Library catalog deduplication key: resolve deletions → NFKC → strip bidi → strip
-/// invisibles → case fold → (transliterate → confusables → strip accents, to a fixed
-/// point) → case fold → strip control → strip zero-width → collapse whitespace → NFC.
+/// Build a catalog deduplication key that romanizes, strips accents and folds case and
+/// confusables, so variant spellings of one record share a key.
 ///
 /// `strict_iso9` selects the ISO 9:1995 Cyrillic scheme. Fails
 /// ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) on an unknown `lang`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip bidi controls.
+/// 4. Strip the invisible classes.
+/// 5. Fold case.
+/// 6. Transliterate, fold confusables and strip accents, repeated to a fixed point.
+/// 7. Fold case.
+/// 8. Strip control characters.
+/// 9. Strip zero-width characters.
+/// 10. Collapse whitespace.
+/// 11. NFC.
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
@@ -298,10 +337,8 @@ pub fn catalog_key<'a>(
     crate::presets::catalog_key(text, lang, strict_iso9).map_err(Error::from)
 }
 
-/// Builder for the library catalog deduplication key: resolve deletions → NFKC → strip
-/// bidi → strip invisibles → case fold → (transliterate → confusables → strip accents, to
-/// a fixed point) → case fold → strip control → strip zero-width → collapse whitespace →
-/// NFC.
+/// Builder for [`catalog_key`] with its options. `CatalogKey::new().try_run(text)` is
+/// `catalog_key(text, None, false)`.
 ///
 /// [`new`](Self::new) holds Python's defaults: the default tables,
 /// [`Scheme::Default`] and [`DigitPolicy::Numeric`].
@@ -389,9 +426,26 @@ impl CatalogKey {
     }
 }
 
-/// Case/accent/script-insensitive search lookup key (like [`catalog_key`] without
-/// confusable folding). Fails ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument))
-/// on an unknown `lang`.
+/// Build a search index key that romanizes, strips accents and folds case, so a query
+/// matches across scripts and accents, without a confusable fold.
+///
+/// Fails ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) on an unknown
+/// `lang`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip bidi controls.
+/// 4. Strip the invisible classes.
+/// 5. Fold case.
+/// 6. Transliterate.
+/// 7. Strip accents.
+/// 8. Fold case.
+/// 9. Strip control characters.
+/// 10. Strip zero-width characters.
+/// 11. Collapse whitespace.
+/// 12. NFC.
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
@@ -462,9 +516,27 @@ impl SearchKey {
     }
 }
 
-/// Collation sort key (like [`search_key`] but preserves base accented characters
-/// for correct ordering). Fails ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument))
-/// on an unknown `lang`.
+/// Build a collation key that romanizes non-Latin scripts and folds case but keeps
+/// accented Latin letters, so sorted text orders correctly.
+///
+/// Fails ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) on an unknown
+/// `lang`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip bidi controls.
+/// 4. Strip the invisible classes.
+/// 5. Fold case.
+/// 6. Transliterate the non-Latin scripts.
+/// 7. Fold case.
+/// 8. Strip control characters.
+/// 9. Strip zero-width characters.
+/// 10. Collapse whitespace.
+/// 11. Drop repeated marks.
+/// 12. Cap combining marks at 3 (anti-zalgo).
+/// 13. NFC.
 ///
 /// # Stability
 /// A patch release never changes this function's output; a minor release may,
@@ -530,11 +602,18 @@ impl SortKey {
     }
 }
 
-/// Strip bidi/format and other invisible-injection vectors from rendered user
-/// content: strip bidi/format → strip invisibles (rendering policy) → strip control →
-/// strip zero-width → collapse whitespace. Infallible.
+/// Remove bidi controls and invisible characters from user content before it is displayed,
+/// keeping its letters, accents and case.
 ///
-/// Visual hygiene only — **not** markup-safe; still escape at the output layer.
+/// Infallible. Visual hygiene only — **not** markup-safe; still escape at the output layer.
+///
+/// # Steps
+///
+/// 1. Strip bidi and format controls.
+/// 2. Strip the invisible classes, under the rendering policy.
+/// 3. Strip control characters.
+/// 4. Strip zero-width characters.
+/// 5. Collapse whitespace.
 #[must_use]
 #[inline]
 pub fn strip_format(text: &str) -> Cow<'_, str> {
@@ -567,14 +646,11 @@ pub fn strip_bidi(text: &str) -> String {
     crate::presets::strip_bidi(text)
 }
 
-/// Normalize user-submitted input — Unicode hygiene with no transliteration step:
-/// resolve deletions → NFKC → strip bidi/format → strip zero-width → strip control →
-/// strip invisible classes (#413) → confusables and NFC, iterated with the cross-script
-/// mark strip (#638) → drop repeated marks → cap combining marks (anti-zalgo) → collapse
-/// whitespace → NFC. (The invisibles are stripped before the zalgo cap so they cannot
-/// split a mark run, the cap follows the mark strip for the same reason (#862), and the
-/// terminal NFC recomposes any base+mark left adjacent — keeping the preset idempotent,
-/// #121/#416.) The confusable fold still rewrites individual non-Latin letters (#907).
+/// Canonicalize untrusted input before it is stored or used as a key, also removing
+/// combining marks of a script other than their base's.
+///
+/// Unicode hygiene with no transliteration step. The confusable fold still rewrites
+/// individual non-Latin letters.
 ///
 /// Not an output sanitizer (no HTML/JS/SQL escaping). Fallible only through the
 /// fixed-target confusables stage; the [`Result`] keeps the surface uniform.
@@ -584,6 +660,24 @@ pub fn strip_bidi(text: &str) -> String {
 /// alef becomes `l`, Hebrew yod becomes `'`, `Ελληνικά` comes back as `Eλλnvikά`.
 /// It also removes `U+200C`, which Persian orthography requires. Nothing flags
 /// this first, because ordinary Persian is not an anomaly. See `docs/limitations.md`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip bidi and format controls.
+/// 4. Strip zero-width characters.
+/// 5. Strip control characters.
+/// 6. Strip the invisible classes.
+/// 7. Fold confusables and NFC, then strip cross-script marks, repeated to a fixed point.
+/// 8. Drop repeated marks.
+/// 9. Cap combining marks (anti-zalgo).
+/// 10. Collapse whitespace.
+/// 11. NFC.
+///
+/// The invisibles are stripped before the zalgo cap so they cannot split a mark run, the
+/// cap follows the mark strip for the same reason, and the final NFC recomposes any
+/// base+mark left adjacent, which keeps the preset idempotent.
 #[inline]
 pub fn canonicalize_strict(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::canonicalize_strict(text).map_err(Error::from)
@@ -641,10 +735,10 @@ pub fn normalize_user_input(text: &str) -> Result<Cow<'_, str>, Error> {
     canonicalize_strict(text)
 }
 
-/// Maximum-strength deobfuscation: resolve deletions → NFKC → strip all combining marks
-/// → strip bidi → strip zero-width → strip invisibles → confusables → strip accents →
-/// strip control → collapse whitespace → NFC. Preserves case; does not transliterate, and
-/// leaves emoji where they stand (#910).
+/// Remove as much obfuscation as possible, every accent and combining mark included, to
+/// match adversarial text against a blocklist or moderation filter.
+///
+/// Preserves case; does not transliterate, and leaves emoji where they stand.
 ///
 /// Fallible only through the fixed-target confusables stage; the [`Result`] keeps
 /// the surface uniform.
@@ -657,6 +751,20 @@ pub fn normalize_user_input(text: &str) -> Result<Cow<'_, str>, Error> {
 /// Hebrew yod becomes `'`, `Ελληνικά` comes back as `Eλλnvikά`. `U+200C`, which
 /// Persian orthography requires, goes too. Nothing flags any of it first, because
 /// ordinary Bengali is not an anomaly. See `docs/limitations.md`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. NFKC.
+/// 3. Strip all combining marks.
+/// 4. Strip bidi controls.
+/// 5. Strip zero-width characters.
+/// 6. Strip the invisible classes.
+/// 7. Fold confusables.
+/// 8. Strip accents.
+/// 9. Strip control characters.
+/// 10. Collapse whitespace.
+/// 11. NFC.
 #[inline]
 pub fn strip_obfuscation(text: &str) -> Result<Cow<'_, str>, Error> {
     crate::presets::strip_obfuscation(text).map_err(Error::from)
@@ -919,9 +1027,11 @@ pub fn catalog_key_with<'a>(
         .map_err(Error::from)
 }
 
-/// The TR39 identifier skeleton, plus the two prototype classes disarm's table keeps
-/// apart (#650). A **spoof key**: its only job is to make two confusable identifiers
-/// collide, and its output is never for display.
+/// Build a spoof key that visually confusable identifiers share, to reject a new name that
+/// imitates an existing one; never display it.
+///
+/// The TR39 identifier skeleton, plus the two prototype classes disarm's table keeps apart.
+/// Its only job is to make two confusable identifiers collide.
 ///
 /// TR39 puts `I`, `l` and `1` in one equivalence class and `O`/`0` in another. disarm's
 /// table stops short of both — every member of the capital-I family folds to `I` and stops
@@ -935,7 +1045,7 @@ pub fn catalog_key_with<'a>(
 /// same class costs 264 groups of ordinary vocabulary — `boiling`/`bolling`, `doit`/`dolt`,
 /// `ail`/`all`. A factor of 44.
 ///
-/// No existing key builder offers that position. [`catalog_key`] folds case at step 3 and
+/// No existing key builder offers that position. [`catalog_key`] folds case at step 5 and
 /// reaches its confusable step at step 6, and the two cannot be swapped: fold-before-
 /// transliterate is required for idempotency (#419).
 ///
@@ -945,6 +1055,19 @@ pub fn catalog_key_with<'a>(
 /// `"tr39"` adds the digit half — `1 ≡ l` and `0 ≡ O` — which is what an identifier
 /// skeleton wants and what a deduplication key must not have: `SKU-100`, `SKU-1O0`,
 /// `SKU-IOO` and `SKU-l00` all become one key, as do `v1.0.1`, `vI.O.I` and `vl.o.l`.
+///
+/// # Steps
+///
+/// 1. Resolve deletions.
+/// 2. Strip bidi controls.
+/// 3. Strip the invisible classes.
+/// 4. Strip control characters.
+/// 5. Strip zero-width characters.
+/// 6. NFKC.
+/// 7. Fold confusables.
+/// 8. Fold the prototype classes.
+/// 9. Fold case, fold confusables and apply NFKC, repeated to a fixed point.
+/// 10. Collapse whitespace.
 ///
 /// # Errors
 ///
@@ -1177,6 +1300,12 @@ impl IsCanonical {
 }
 
 /// Build the reusable [`Pipeline`] handle for a named policy profile (#404).
+///
+/// **`normalize_web_input` is for Latin-script input.** It folds confusables toward Latin
+/// without transliterating, so a non-Latin letter with a Latin look-alike is replaced and
+/// the rest of the word is not: Moscow in Cyrillic comes back as `Mockba`, and a Hebrew or
+/// Arabic word gains a Latin `l`. For multilingual input, build keys with
+/// [`canonicalize_strict`] or use a profile that transliterates, such as `search_index`.
 ///
 /// `profile` is one of the names returned by [`list_profiles`]. Fails
 /// ([`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument)) on an unknown profile,

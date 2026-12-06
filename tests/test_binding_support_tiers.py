@@ -140,6 +140,38 @@ def test_java_runs_on_every_os() -> None:
     assert matrix["java"] == ["21", "25"]
 
 
+def _gradle_cache_step() -> dict:
+    steps = _jobs()["java"]["steps"]
+    (step,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")]
+    gradle = [i for i, s in enumerate(steps) if "./gradlew" in str(s.get("run", ""))]
+    assert gradle and steps.index(step) < gradle[0], "the cache must be restored before Gradle runs"
+    return step
+
+
+def test_java_restores_what_gradle_downloads() -> None:
+    """A required Java leg failed on a 429 from Maven Central and on a plugin-portal miss,
+    while Gradle downloaded its distribution, the Kotlin plugin and the test dependencies.
+    Those come from the cache, keyed on the files that choose them."""
+    step = _gradle_cache_step()
+    paths = step["with"]["path"].split()
+    assert "~/.gradle/caches/modules-2" in paths
+    assert "~/.gradle/wrapper/dists" in paths
+    key = step["with"]["key"]
+    assert "runner.os" in key and "runner.arch" in key
+    for chooses in ("bindings/java/**/*.gradle.kts", "gradle-wrapper.properties"):
+        assert chooses in key, f"the key does not follow {chooses}"
+    assert "matrix.java" not in key, "both JDK legs on one OS download the same files"
+
+
+def test_the_weekly_run_saves_the_gradle_cache_for_every_pull_request() -> None:
+    """A pull request reads the default branch's cache and not another pull request's, and
+    this workflow runs on the default branch only on its schedule."""
+    workflow = _workflow()
+    triggers = workflow.get(True, workflow.get("on"))  # YAML 1.1 reads a bare `on` as True
+    assert "schedule" in triggers
+    assert "github.event_name == 'schedule'" in _jobs()["java"]["if"]
+
+
 def test_the_rust_core_is_tested_off_linux() -> None:
     job = _jobs()["rust-os"]
     assert set(job["strategy"]["matrix"]["os"]) == OSES - {"ubuntu-latest"}

@@ -132,7 +132,8 @@ pub(super) enum Step {
     Demojize {
         only_if_cldr: bool,
         /// Which CLDR name rows to leave for the rest of the pipeline (#614, #757).
-        /// Standalone `demojize` and the explicit `TextPipeline` step name every row.
+        /// Standalone `demojize` names every row. A `TextPipeline` leaves the non-emoji
+        /// rows for the fold, under `emoji::NamePolicy::PIPELINE_BASELINE`.
         policy: crate::emoji::NamePolicy,
     },
 }
@@ -222,7 +223,7 @@ fn confusables_nfc_fixed_point_into(
     // byte-identical to normalizing on every pass.
     let mut cur_is_nfc = false;
     let mut settled = false;
-    for _ in 0..CONFUSABLE_FIXED_POINT_ITERS {
+    for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
         confusables::normalize_confusables_into(&cur, target, digits, &mut conf)?;
         if conf == cur && cur_is_nfc {
             settled = true;
@@ -268,11 +269,13 @@ fn confusables_mark_fixed_point_into(
     let mut conf = String::new();
     let mut nxt = String::new();
     let mut stripped = String::new();
-    for _ in 0..CONFUSABLE_FIXED_POINT_ITERS {
+    let budget = confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS);
+    let mut stripped_nothing = false;
+    for _ in 0..budget {
         // Inner fold-to-fixed-point, same shape as ConfusablesNfcFixedPoint.
         let mut cur_is_nfc = false;
         let mut settled = false;
-        for _ in 0..CONFUSABLE_FIXED_POINT_ITERS {
+        for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
             confusables::normalize_confusables_into(&cur, target, digits, &mut conf)?;
             if conf == cur && cur_is_nfc {
                 settled = true;
@@ -293,9 +296,14 @@ fn confusables_mark_fixed_point_into(
         if stripped == cur {
             // Nothing was removed, so nothing new can be exposed: the pair is
             // already at its fixed point and the outer loop has no work.
+            stripped_nothing = true;
             break;
         }
         std::mem::swap(&mut cur, &mut stripped);
+    }
+    if !stripped_nothing {
+        // The last strip removed a mark and nothing folded what it exposed.
+        return Err(confusables::did_not_converge(budget));
     }
     if cur == input {
         Ok(false)
@@ -495,7 +503,8 @@ pub(super) fn apply_into(
             // it converges in a couple of passes and is bounded by the cap.
             let mut cur = input.to_owned();
             let mut settled = false;
-            for _ in 0..CONFUSABLE_FIXED_POINT_ITERS {
+            let budget = confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS);
+            for _ in 0..budget {
                 let next = apply_steps(inner, &cur, ctx)?;
                 if next == cur {
                     settled = true;
@@ -504,8 +513,12 @@ pub(super) fn apply_into(
                 cur = next;
             }
             // `skeleton_key`'s loop meets the fold cycles too (`c` + U+0327 NFKCs to `ç`,
-            // which folds to `c`). Its steps are ones the cycle skip is proved for.
-            if !settled && cycle_skip_applies(inner) {
+            // which folds to `c`). Its steps are ones the cycle skip is proved for. Any
+            // other loop that is still changing at the cap is refused.
+            if !settled {
+                if !cycle_skip_applies(inner) {
+                    return Err(confusables::did_not_converge(budget));
+                }
                 let pass = |text: &str| apply_steps(inner, text, ctx);
                 let folds = |c: char| {
                     let alone = c.to_string();

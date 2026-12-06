@@ -146,7 +146,7 @@ Detect it with `is_mixed_script`, and fold it to a single script with
 
     assert!(api::is_mixed_script(&s)); // => true
 
-    let pure = api::normalize_confusables(&s, TargetScript::Latin);
+    let pure = api::normalize_confusables(&s, TargetScript::Latin).unwrap();
     assert_eq!(pure, "paypal");        // => "paypal"
     assert!(!api::is_mixed_script(&pure)); // => false
     ```

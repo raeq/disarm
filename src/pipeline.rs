@@ -1504,31 +1504,85 @@ mod tests {
         }
     }
 
-    /// Independent oracle: apply each active step via the public *returning*
-    /// functions (the pre-#236-item-7 strategy), used to prove the new
-    /// double-buffered `process()` produces byte-identical output.
-    fn process_via_returning_fns(p: &Pipeline, text: &str) -> Result<String, ErrorRepr> {
-        let mut s = text.to_owned();
-        for (flag, _name) in STEP_ORDER {
-            if !p.steps.contains(*flag) {
-                continue;
-            }
-            s = if *flag == PipelineSteps::NORMALIZE {
+    /// The strips that remove a character wherever it stands, which the marks step and
+    /// `demojize` read past when one of them runs later in the same pipeline (#1279, #1286).
+    /// Written out here rather than read from `LATER_STRIPS`, so the oracle does not share
+    /// the pipeline's constant; which of them run later it derives from [`STEP_ORDER`].
+    const ORACLE_REMOVAL_STRIPS: [PipelineSteps; 5] = [
+        PipelineSteps::STRIP_BIDI,
+        PipelineSteps::STRIP_PLANE14,
+        PipelineSteps::STRIP_CONTROL,
+        PipelineSteps::STRIP_ZERO_WIDTH,
+        PipelineSteps::STRIP_PUA,
+    ];
+
+    /// One step of `p`, through the returning functions and a fresh `String` each time.
+    ///
+    /// Every step has a branch, and a flag without one panics rather than passing the text
+    /// through. Each branch follows the pipeline's own parameters: `demojize` names under
+    /// `p.emoji_name_policy` and reads a keycap past a later strip, the marks step reads its
+    /// base past one, and the confusable fold iterates with `p`'s form to a fixed point.
+    fn oracle_step(p: &Pipeline, flag: PipelineSteps, s: &str) -> Result<String, ErrorRepr> {
+        let position = |f| STEP_ORDER.iter().position(|(g, _)| *g == f).unwrap();
+        let later: Vec<PipelineSteps> = ORACLE_REMOVAL_STRIPS
+            .into_iter()
+            .filter(|&f| p.steps.contains(f) && position(f) > position(flag))
+            .collect();
+        // Whether a later strip removes `ch`: ask each one for its output on `ch` alone.
+        let removed = |ch: char| {
+            later.iter().any(|&f| {
+                oracle_step(p, f, ch.encode_utf8(&mut [0; 4]))
+                    .unwrap()
+                    .is_empty()
+            })
+        };
+        let fold = |t: &str| -> Result<String, ErrorRepr> {
+            let mut out = String::new();
+            confusables::normalize_confusables_into(t, "latin", p.digit_policy, &mut out)?;
+            Ok(out)
+        };
+        Ok(
+            if flag == PipelineSteps::NORMALIZE || flag == PipelineSteps::NORMALIZE_POST {
                 match p.normalize_form {
-                    Some(ref form) => normalize::normalize(&s, form)?,
-                    None => s,
+                    Some(ref form) => normalize::normalize(s, form)?,
+                    None => s.to_owned(),
                 }
-            } else if *flag == PipelineSteps::STRIP_ZALGO {
-                zalgo::strip_zalgo(&s, p.zalgo_max_marks.unwrap_or(0))
-            } else if *flag == PipelineSteps::STRIP_BIDI {
-                crate::presets::strip_bidi(&s)
-            } else if *flag == PipelineSteps::DEMOJIZE {
-                emoji::demojize_rust(&s, false)
-            } else if *flag == PipelineSteps::STRIP_ACCENTS {
-                transliterate::strip_accents(&s)
-            } else if *flag == PipelineSteps::TRANSLITERATE {
+            } else if flag == PipelineSteps::RESOLVE_DELETIONS {
+                let mut out = String::new();
+                if crate::deletions::resolve_deletions_into(s, p.resolve_cr, &mut out) {
+                    out
+                } else {
+                    s.to_owned()
+                }
+            } else if flag == PipelineSteps::STRIP_INVISIBLE_MARKS {
+                let mut out = String::new();
+                crate::invisibles::strip_invisible_marks_into(s, removed, &mut out);
+                out
+            } else if flag == PipelineSteps::STRIP_ZALGO {
+                zalgo::strip_zalgo(s, p.zalgo_max_marks.unwrap_or(0))
+            } else if flag == PipelineSteps::STRIP_BIDI {
+                crate::presets::strip_bidi(s)
+            } else if flag == PipelineSteps::STRIP_PLANE14 {
+                crate::invisibles::strip_tags(s)
+            } else if flag == PipelineSteps::DEMOJIZE {
+                let mut closed = String::new();
+                let s = if emoji::close_keycaps_into(s, removed, &mut closed) {
+                    closed.as_str()
+                } else {
+                    s
+                };
+                if let Some(replacement) = p.demojize_replacement.as_deref() {
+                    emoji::demojize_rust_replace(s, replacement)
+                } else {
+                    let mut out = String::new();
+                    emoji::demojize_rust_into(s, false, p.emoji_name_policy, &mut out);
+                    out
+                }
+            } else if flag == PipelineSteps::STRIP_ACCENTS {
+                transliterate::strip_accents(s)
+            } else if flag == PipelineSteps::TRANSLITERATE {
                 transliterate::transliterate_impl(
-                    &s,
+                    s,
                     p.lang.as_deref(),
                     ErrorMode::Ignore,
                     "",
@@ -1537,19 +1591,59 @@ mod tests {
                     false,
                 )
                 .into_owned()
-            } else if *flag == PipelineSteps::CONFUSABLES {
-                confusables::normalize_confusables(&s, "latin", "numeric")?
-            } else if *flag == PipelineSteps::FOLD_CASE {
-                case_fold::fold_case_impl(&s)
-            } else if *flag == PipelineSteps::STRIP_CONTROL {
-                whitespace::strip_control_chars(&s)
-            } else if *flag == PipelineSteps::STRIP_ZERO_WIDTH {
-                whitespace::strip_zero_width_chars(&s)
-            } else if *flag == PipelineSteps::COLLAPSE_WS {
-                whitespace::collapse_whitespace(&s)
+            } else if flag == PipelineSteps::CONFUSABLES || flag == PipelineSteps::CONFUSABLES_POST
+            {
+                match p.normalize_form {
+                    None => fold(s)?,
+                    // The fixed point of the fold and then the pipeline's form.
+                    Some(ref form) => {
+                        let mut cur = s.to_owned();
+                        let mut passes = 0;
+                        loop {
+                            let next = normalize::normalize(&fold(&cur)?, form)?;
+                            if next == cur {
+                                break cur;
+                            }
+                            passes += 1;
+                            assert!(passes < 64, "the oracle's fold did not settle on {s:?}");
+                            cur = next;
+                        }
+                    }
+                }
+            } else if flag == PipelineSteps::FOLD_CASE || flag == PipelineSteps::FOLD_CASE_POST {
+                case_fold::fold_case_impl(s)
+            } else if flag == PipelineSteps::STRIP_CONTROL {
+                whitespace::strip_control_chars(s)
+            } else if flag == PipelineSteps::STRIP_ZERO_WIDTH {
+                whitespace::strip_zero_width_chars(s)
+            } else if flag == PipelineSteps::STRIP_PUA {
+                crate::invisibles::strip_pua(s)
+            } else if flag == PipelineSteps::COLLAPSE_WS {
+                whitespace::collapse_whitespace(s)
             } else {
-                s
-            };
+                panic!("the oracle has no branch for {flag:?}")
+            },
+        )
+    }
+
+    /// Independent oracle: apply each active step through [`oracle_step`] (the pre-#236-item-7
+    /// strategy, a fresh `String` per step), used to prove the double-buffered `process()`
+    /// produces byte-identical output. Adds to `changed` each step that changed its input.
+    fn process_via_returning_fns(
+        p: &Pipeline,
+        text: &str,
+        changed: &mut PipelineSteps,
+    ) -> Result<String, ErrorRepr> {
+        let mut s = text.to_owned();
+        for (flag, _name) in STEP_ORDER {
+            if !p.steps.contains(*flag) {
+                continue;
+            }
+            let next = oracle_step(p, *flag, &s)?;
+            if next != s {
+                *changed |= *flag;
+            }
+            s = next;
         }
         Ok(s)
     }
@@ -1571,11 +1665,43 @@ mod tests {
             "  leading and   trailing  ",
             "a\u{0000}\u{200b}\u{feff}b",
             "\u{0410}pple \u{0405}cam", // Cyrillic homoglyphs
+            // The steps and readings the twelve above do not reach.
+            "aX\u{8}b c\u{7F}d",           // resolve_deletions: BS and DEL
+            "abc\rX",                      // resolve_deletions with `cr`
+            "a\u{FE01}b \u{2122}\u{FE0F}", // strip_invisible_marks
+            "a\u{034F}\u{0301}",           // normalize again, once the joiner is gone
+            "#\u{0}\u{FE0F}",              // the marks step reads its base past a later strip
+            "1\u{0}\u{FE0F}\u{20E3}",      // and `demojize` reads a keycap past one
+            "x\u{E0041}\u{E0042}y",        // strip_plane14
+            "p\u{E000}q\u{F0000}",         // strip_pua
+            "\u{DE}orn",                   // the confusable fold after the case fold
+            "\u{13F8}",                    // and the case fold after that
+            "film\u{2019}s \u{1F600}",     // demojize leaves the apostrophe to the fold
+            "\u{A5}\u{300} \u{A2}\u{338}", // the fold iterates with the form
+            "g\u{A66}ogle",                // a digit row, for the policy
         ];
 
         let mut all = pipeline(PipelineSteps::all(), Some("NFKC"));
         all.lang = Some("ru".to_owned());
         all.zalgo_max_marks = Some(0);
+
+        // Transliteration romanizes everything after it, which leaves the confusable folds
+        // and the PUA strip nothing to do; this list runs them on what it would consume.
+        let mut untransliterated = pipeline(
+            PipelineSteps::all() & !PipelineSteps::TRANSLITERATE,
+            Some("NFKC"),
+        );
+        untransliterated.zalgo_max_marks = Some(0);
+
+        // And without the two steps that take every mark, so what the marks step and the
+        // second normalization do to a mark reaches the output.
+        let marked = pipeline(
+            PipelineSteps::all()
+                - PipelineSteps::TRANSLITERATE
+                - PipelineSteps::STRIP_ZALGO
+                - PipelineSteps::STRIP_ACCENTS,
+            Some("NFC"),
+        );
 
         let mut disarm = pipeline(
             PipelineSteps::NORMALIZE
@@ -1595,18 +1721,69 @@ mod tests {
             Some("NFKC"),
         );
 
+        // The single-pass fold, with no form to iterate against, under the other policy.
+        let unnormalized = pipeline(
+            PipelineSteps::CONFUSABLES
+                | PipelineSteps::FOLD_CASE
+                | PipelineSteps::CONFUSABLES_POST
+                | PipelineSteps::FOLD_CASE_POST,
+            None,
+        )
+        .with_digit_policy(confusables::DigitPolicy::Tr39)
+        .unwrap();
+
+        let mut terminal = pipeline(
+            PipelineSteps::RESOLVE_DELETIONS | PipelineSteps::STRIP_CONTROL,
+            None,
+        );
+        terminal.resolve_cr = true;
+
+        let replace = Pipeline {
+            demojize_replacement: Some("<emoji>".to_owned()),
+            ..pipeline(PipelineSteps::DEMOJIZE | PipelineSteps::STRIP_CONTROL, None)
+        };
+
         let empty = pipeline(PipelineSteps::empty(), None);
 
-        for p in [&all, &disarm, &security, &empty] {
+        // Each step on its own, so a step a later one masks is still compared.
+        let single = STEP_ORDER.iter().map(|(flag, _)| {
+            let mut p = pipeline(*flag, Some("NFC"));
+            p.zalgo_max_marks = Some(0);
+            p
+        });
+
+        let mut changed = PipelineSteps::empty();
+        for p in [
+            all,
+            untransliterated,
+            marked,
+            disarm,
+            security,
+            unnormalized,
+            terminal,
+            replace,
+            empty,
+        ]
+        .into_iter()
+        .chain(single)
+        {
             for input in inputs {
                 assert_eq!(
                     p.process(input).unwrap(),
-                    process_via_returning_fns(p, input).unwrap(),
+                    process_via_returning_fns(&p, input, &mut changed).unwrap(),
                     "double-buffer output diverged for steps={:?} input={input:?}",
                     p.steps
                 );
             }
         }
+        // Every step changed at least one input, so no branch is compared only on text it
+        // passes through.
+        assert_eq!(
+            changed,
+            PipelineSteps::all(),
+            "no input changes {:?}",
+            PipelineSteps::all() - changed
+        );
     }
 
     #[test]

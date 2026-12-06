@@ -2,6 +2,19 @@
 //!
 //! Shim in `src/py/case_fold.rs`; crates.io surface is `crate::api::fold_case`.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::tables::case_folding_data;
 
 // disarm does not cap input size — bounding untrusted input is the caller's

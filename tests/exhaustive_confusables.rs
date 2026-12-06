@@ -39,8 +39,16 @@ fn exhaustive_marked_base_idempotence() {
             for base in bmp_bases() {
                 for &mark in MARKS {
                     let input = format!("{base}{mark}");
-                    let once = api::normalize_confusables_with(&input, target, policy).unwrap();
-                    let twice = api::normalize_confusables_with(&once, target, policy).unwrap();
+                    let once = api::NormalizeConfusables::new()
+                        .target(target)
+                        .digit_policy(policy)
+                        .try_run(&input)
+                        .unwrap();
+                    let twice = api::NormalizeConfusables::new()
+                        .target(target)
+                        .digit_policy(policy)
+                        .try_run(&once)
+                        .unwrap();
                     if once != twice {
                         failures.push(format!(
                             "U+{:04X}+U+{:04X} {target:?}/{policy:?}: once={once:?}, twice={twice:?}",
@@ -78,7 +86,11 @@ fn exhaustive_folded_output_is_never_confusable() {
             for base in bmp_bases() {
                 for &mark in MARKS {
                     let input = format!("{base}{mark}");
-                    let folded = api::normalize_confusables_with(&input, target, policy).unwrap();
+                    let folded = api::NormalizeConfusables::new()
+                        .target(target)
+                        .digit_policy(policy)
+                        .try_run(&input)
+                        .unwrap();
                     if api::is_confusable(&folded, target) {
                         failures.push(format!(
                             "U+{:04X}+U+{:04X} {target:?}/{policy:?}: folded to {folded:?}, still confusable",

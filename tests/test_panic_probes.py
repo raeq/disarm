@@ -5,7 +5,8 @@ threat model.
 and calls an entry point that panics; its EXPECTED table is what THREAT_MODEL.md states.
 That script needs every binding's toolchain, so it runs on demand. This file builds
 nothing: it checks that each probe exists only under the cfg, that no build turns the cfg
-on, and that the document states the outcomes the script checks.
+on, and that the document states the outcomes the script checks. It also checks that each
+shim denies the same no-panic restriction lints, which the binding's clippy gate enforces.
 """
 
 from __future__ import annotations
@@ -25,6 +26,18 @@ PROBES = {
     "java": ("bindings/java/rust/src/lib.rs", "pub fn panicProbe<"),
     "c": ("bindings/cabi/src/lib.rs", "fn disarm_panic_probe("),
 }
+
+# The restriction lints every shim denies outside its tests.
+NO_PANIC_LINTS = {
+    "clippy::unwrap_used",
+    "clippy::expect_used",
+    "clippy::indexing_slicing",
+    "clippy::string_slice",
+    "clippy::panic",
+    "clippy::todo",
+    "clippy::unimplemented",
+}
+NO_PANIC_BLOCK = re.compile(r"^#!\[cfg_attr\(\s*not\(test\),\s*deny\(([^)]*)\),?\s*\)\]", re.M)
 
 
 def _script():
@@ -58,6 +71,17 @@ def test_every_binding_has_a_probe_and_only_under_the_cfg() -> None:
             assert lines[i - 1].strip() == f"#[cfg({CFG})]", (
                 f"{binding}: {rel}:{i + 1} reaches the probe ungated"
             )
+
+
+def test_every_shim_denies_the_no_panic_lints() -> None:
+    """One inner `#![cfg_attr(not(test), deny(...))]` block per shim, naming the same lints."""
+    for binding, (rel, _signature) in PROBES.items():
+        blocks = NO_PANIC_BLOCK.findall((ROOT / rel).read_text(encoding="utf-8"))
+        assert len(blocks) == 1, (
+            f"{binding}: expected one no-panic lint block in {rel}, found {len(blocks)}"
+        )
+        lints = {lint.strip() for lint in blocks[0].split(",") if lint.strip()}
+        assert lints == NO_PANIC_LINTS, f"{binding}: {rel} denies {sorted(lints)}"
 
 
 def test_no_build_turns_the_probe_on() -> None:

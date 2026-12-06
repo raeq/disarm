@@ -9,6 +9,19 @@
 //! UCD 17.0.0 has 77 of them and every run is complete, so the table is just the zeros
 //! and membership is arithmetic. (UTS #39 and #777 both say 76; that is UCD 16.0.0.)
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 // The zeros, generated from `src/tables/data/decimal_digit_zeros.tsv` by build.rs.
 include!(concat!(env!("OUT_DIR"), "/decimal_digit_zeros.rs"));
 

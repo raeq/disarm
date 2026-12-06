@@ -21,6 +21,23 @@
 //! one transport for every nested shape, trivially parsed by a Go/C/Swift consumer.
 //! The reusable handles from the JNI binding can still be layered on as needed.
 
+// This shim is an FFI boundary that must never panic across into C. Lock that in
+// structurally with the no-panic restriction lints the other binding shims carry
+// (enforced by the crate's clippy gate). A genuine invariant violation should be
+// returned to the caller, not raised as an `unwrap`/`panic`.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::borrow::Cow;
 
 use disarm_core::api;
@@ -31,7 +48,7 @@ use safer_ffi::prelude::*;
 /// disarm outputs never contain an interior NUL, so this cannot realistically
 /// fail; if one ever did we substitute an empty string rather than panicking.
 fn to_c(s: String) -> char_p::Box {
-    char_p::Box::try_from(s).unwrap_or_else(|_| char_p::Box::try_from(String::new()).unwrap())
+    char_p::Box::try_from(s).unwrap_or_else(|_| char_p::Ref::EMPTY.to_owned())
 }
 
 /// Result of a fallible transform: exactly one of `value` / `error` is non-NULL.
@@ -186,7 +203,10 @@ fn build_normalize_confusables(text: &str, target: &str, digit_policy: &str) -> 
         Ok(d) => d,
         Err(e) => return err(&e),
     };
-    match api::normalize_confusables_with(text, target, digit_policy) {
+    let fold = api::NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(digit_policy);
+    match fold.try_run(text) {
         Ok(folded) => ok(folded.into_owned()),
         Err(e) => err(&e),
     }

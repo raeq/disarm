@@ -137,6 +137,7 @@ jobs:
             v0-rust-doc-tests-
             v0-rust-java-
             v0-rust-lint-
+            v0-rust-msrv-
             v0-rust-node-
             v0-rust-practitioner-sandbox-
             v0-rust-python-wheel-

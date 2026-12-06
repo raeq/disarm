@@ -1,11 +1,54 @@
 //! The PHF emitters: `phf::Map` and `phf::Set` source for the char and string tables.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
+use std::hash::Hasher;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
+use phf_shared::{FmtConst, PhfHash};
+
+use super::literals::{char_literal, str_literal};
 use super::readers::{read_char_set_tsv, read_char_str_tsv, read_str_str_tsv};
+
+// ─── Keys ────────────────────────────────────────────────────────────
+
+/// A `char` table key whose literal is the same on every toolchain.
+///
+/// `phf_codegen` writes a `char` or `&str` key with `Debug`, which reads the compiling
+/// toolchain's Unicode tables (see `literals.rs`). The wrapper hashes exactly as the key it
+/// holds, so the map's layout does not move; only the spelling of the key does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct CharKey(pub(crate) char);
+
+impl PhfHash for CharKey {
+    fn phf_hash<H: Hasher>(&self, state: &mut H) {
+        self.0.phf_hash(state);
+    }
+}
+
+impl FmtConst for CharKey {
+    fn fmt_const(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&char_literal(self.0))
+    }
+}
+
+/// A `&str` table key whose literal is the same on every toolchain; see [`CharKey`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct StrKey<'a>(pub(crate) &'a str);
+
+impl PhfHash for StrKey<'_> {
+    fn phf_hash<H: Hasher>(&self, state: &mut H) {
+        self.0.phf_hash(state);
+    }
+}
+
+impl FmtConst for StrKey<'_> {
+    fn fmt_const(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&str_literal(self.0))
+    }
+}
 
 // ─── Code generators ─────────────────────────────────────────────────
 
@@ -20,9 +63,9 @@ pub(crate) fn build_char_str_map(entries: &BTreeMap<u32, String>, name: &str, vi
             (ch, format!("\"{}\"", escape_str(value)))
         })
         .collect();
-    let mut builder = phf_codegen::Map::<char>::new();
+    let mut builder = phf_codegen::Map::<CharKey>::new();
     for (ch, val) in &formatted {
-        builder.entry(*ch, val);
+        builder.entry(CharKey(*ch), val);
     }
     let vis_prefix = if vis.is_empty() {
         String::new()
@@ -75,9 +118,9 @@ pub(crate) fn generate_excluded_compositions_map(
             (key, format!("'\\u{{{cp:04X}}}'"))
         })
         .collect();
-    let mut builder = phf_codegen::Map::<&str>::new();
+    let mut builder = phf_codegen::Map::<StrKey>::new();
     for (key, val) in &formatted {
-        builder.entry(key.as_str(), val);
+        builder.entry(StrKey(key), val);
     }
     let vis_prefix = if vis.is_empty() {
         String::new()
@@ -138,9 +181,9 @@ pub(crate) fn generate_str_str_map(tsv_path: &Path, out_path: &Path, name: &str,
         .iter()
         .map(|(key, value)| (key.as_str(), format!("\"{}\"", escape_str(value))))
         .collect();
-    let mut builder = phf_codegen::Map::<&str>::new();
+    let mut builder = phf_codegen::Map::<StrKey>::new();
     for (key, v) in &formatted {
-        builder.entry(*key, v);
+        builder.entry(StrKey(key), v);
     }
     let vis_prefix = if vis.is_empty() {
         String::new()
@@ -160,12 +203,12 @@ pub(crate) fn generate_str_str_map(tsv_path: &Path, out_path: &Path, name: &str,
 /// Generate a char set file.
 pub(crate) fn generate_char_set(tsv_path: &Path, out_path: &Path, name: &str, vis: &str) {
     let entries = read_char_set_tsv(tsv_path);
-    let mut builder = phf_codegen::Set::<char>::new();
+    let mut builder = phf_codegen::Set::<CharKey>::new();
     for &cp in &entries {
         let ch = char::from_u32(cp).unwrap_or_else(|| {
             panic!("Invalid codepoint U+{cp:04X}");
         });
-        builder.entry(ch);
+        builder.entry(CharKey(ch));
     }
     let vis_prefix = if vis.is_empty() {
         String::new()

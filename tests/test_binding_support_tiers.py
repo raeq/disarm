@@ -99,7 +99,7 @@ def test_a_best_effort_binding_does_not_block(job: str) -> None:
     assert "::warning" in result.stdout, "a best-effort failure must still be visible"
 
 
-@pytest.mark.parametrize("job", [*FULL, "python", "python-wheel", "rust-os", "test"])
+@pytest.mark.parametrize("job", [*FULL, "python", "python-wheel", "rust-os", "test", "msrv"])
 def test_a_fully_supported_surface_blocks(job: str) -> None:
     result = _gate({job: "failure"})
     assert result.returncode == 1, result.stdout + result.stderr
@@ -124,7 +124,7 @@ def test_a_failed_audit_fails_a_manual_run_too() -> None:
 
 def test_every_fully_supported_job_is_awaited() -> None:
     needs = _jobs()["all-ok"]["needs"]
-    for job in (*FULL, "python", "python-wheel", "rust-os", "test"):
+    for job in (*FULL, "python", "python-wheel", "rust-os", "test", "msrv"):
         assert job in needs, job
 
 

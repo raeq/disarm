@@ -330,6 +330,7 @@ dependencies = [
  "log",
  "phf",
  "phf_codegen",
+ "phf_shared",
  "proptest",
  "pyo3",
  "stats_alloc",

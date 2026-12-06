@@ -12,15 +12,20 @@ true: the number a comment states must be the number the manifest states.
 The same holds for the documentation, which is where a user reads the floor. The second
 half of this file applies the rule to the README, `docs/`, the binding READMEs,
 CONTRIBUTING and the crate's rustdoc, and to the `rust-version` each binding crate
-declares.
+declares. The last part checks that CI builds the library at the declared version.
 """
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 #: Prose forms that name the crate's minimum Rust version.
@@ -185,3 +190,105 @@ def test_every_binding_crate_declares_the_core_floor(manifest: str) -> None:
         f"{manifest} declares rust-version {match.group(1)}; the core it wraps needs "
         f"{_declared_msrv()}, so the binding cannot build below that either"
     )
+
+
+# ---------------------------------------------------------------------------
+# CI builds at the declared floor (#1380)
+# ---------------------------------------------------------------------------
+#
+# The gates above hold the prose to the manifest, and `tests/msrv_declared.rs` holds the
+# manifest to the dependency graph. None of them builds anything, so a floor the crate's
+# own build script set went unseen: `build.rs` asked the toolchain's Unicode tables whether
+# a fold target was a letter, and every rustc below 1.92 failed the build while the
+# manifest said 1.88. The `msrv` job in ci.yml builds the library at the declared version.
+# These check that it reads the version from the manifest, builds both feature sets, and
+# that the roll-up waits for it.
+
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+MSRV_JOB = "msrv"
+#: The step that reads `rust-version` and hands it to the toolchain step.
+VERSION_STEP = "Read rust-version from Cargo.toml"
+
+runs_bash = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="the step is a bash script; CI runs it on ubuntu",
+)
+
+
+def _ci_jobs() -> dict:
+    return yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+
+
+def _msrv_job() -> dict:
+    jobs = _ci_jobs()
+    assert MSRV_JOB in jobs, "ci.yml has no job that builds at the declared rust-version"
+    return jobs[MSRV_JOB]
+
+
+def _run_version_step(cwd: Path, out: Path) -> subprocess.CompletedProcess:
+    """Run the version step in `cwd` with the shell options GitHub gives a `run:` step."""
+    (step,) = [s for s in _msrv_job()["steps"] if s.get("name") == VERSION_STEP]
+    env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+    return subprocess.run(  # noqa: S603 — fixed argv, the script is the workflow's own
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],  # noqa: S607
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@runs_bash
+def test_ci_reads_the_floor_from_the_manifest(tmp_path: Path) -> None:
+    out = tmp_path / "github_output"
+    result = _run_version_step(ROOT, out)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"version={_declared_msrv()}" in out.read_text(encoding="utf-8").splitlines()
+
+
+@runs_bash
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        '[package]\nname = "x"\n',
+        '[package]\nname = "x"\nrust-version = "stable"\n',
+        '[package]\nname = "x"\nrust-version = "1.88; touch pwned"\n',
+    ],
+    ids=["missing", "not-a-version", "injected"],
+)
+def test_the_version_step_refuses_a_manifest_without_a_floor(tmp_path: Path, manifest: str) -> None:
+    """A step that printed nothing would install the action's default, stable, and pass."""
+    (tmp_path / "Cargo.toml").write_text(manifest, encoding="utf-8")
+    out = tmp_path / "github_output"
+    result = _run_version_step(tmp_path, out)
+    assert result.returncode != 0, result.stdout + result.stderr
+    # Refused by the check, not by a crash that would also stop a good manifest.
+    assert "declares no usable rust-version" in result.stdout, result.stdout + result.stderr
+    assert not out.exists() or "version=" not in out.read_text(encoding="utf-8")
+
+
+def test_the_msrv_job_builds_both_feature_sets_at_that_version() -> None:
+    job = _msrv_job()
+    steps = job["steps"]
+    (version_step,) = [s for s in steps if s.get("name") == VERSION_STEP]
+    toolchains = [s for s in steps if str(s.get("uses", "")).startswith("dtolnay/rust-toolchain@")]
+    assert len(toolchains) == 1, "the job installs one toolchain"
+    expected = "${{ steps." + version_step["id"] + ".outputs.version }}"
+    assert toolchains[0].get("with", {}).get("toolchain") == expected, (
+        "the toolchain step must install the version the manifest declares"
+    )
+    builds = [s["run"] for s in steps if "cargo build" in s.get("run", "")]
+    assert any("--no-default-features" in run for run in builds), "no --no-default-features build"
+    assert any("--no-default-features" not in run and "--features" not in run for run in builds), (
+        "no build with the default features"
+    )
+    for run in builds:
+        assert "--lib" in run, "dev-dependencies may need a newer toolchain; build the library"
+        assert "--locked" in run, "build the committed lockfile, as the release packages it"
+
+
+def test_the_roll_up_waits_for_the_msrv_job() -> None:
+    rollup = _ci_jobs()["all-ok"]
+    assert MSRV_JOB in rollup["needs"]
+    assert "needs.msrv.result" in rollup["steps"][0]["run"]

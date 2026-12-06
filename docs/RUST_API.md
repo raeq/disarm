@@ -715,7 +715,8 @@ The default build needs Rust 1.88, and so does a build with `default-features = 
 Turning `hostname` off removes `idna` and the ICU4X crates, which need 1.88, and leaves
 no dependency that needs more than 1.85 (`phf` 0.14 and `unicode-segmentation` 1.13 set
 that). The crate's own code calls `<[T]>::as_chunks`, stable since 1.88, so the floor
-stays where it is either way.
+stays where it is either way. CI builds the library at the `rust-version` in `Cargo.toml`,
+with and without the default features.
 
 ## Feature flags
 

@@ -30,6 +30,8 @@ mod emoji_candidate;
 mod hangul;
 #[path = "codegen/hangul_table.rs"]
 mod hangul_table;
+#[path = "codegen/literals.rs"]
+mod literals;
 #[path = "codegen/norm_boundary.rs"]
 mod norm_boundary;
 #[path = "codegen/phf_tables.rs"]
@@ -45,7 +47,7 @@ use confusables::{
 };
 use phf_tables::{
     build_char_str_map, escape_str, generate_char_set, generate_char_str_map,
-    generate_excluded_compositions_map, generate_str_str_map,
+    generate_excluded_compositions_map, generate_str_str_map, StrKey,
 };
 use ranges::{
     generate_bidi_strong_ranges, generate_decimal_digit_zeros, generate_ideographic_sequences,
@@ -170,9 +172,15 @@ fn main() {
             for ch in value.chars() {
                 assert!(
                     is_latin_letter(ch) || COMMON_SCRIPT_TARGETS.contains(&ch),
-                    "confusables_to_latin.tsv: U+{cp:04X} maps to {value:?}, which is not \
-                     Latin. A non-ASCII target must stay inside the script this table \
-                     folds toward, or be listed in COMMON_SCRIPT_TARGETS (#831)."
+                    "confusables_to_latin.tsv: U+{cp:04X} maps to {value:?}, and U+{:04X} \
+                     is in neither LATIN_LETTERS nor COMMON_SCRIPT_TARGETS \
+                     (codegen/confusables.rs). LATIN_LETTERS holds the Unicode 17.0 letters \
+                     of the Latin blocks it names. A Greek or Cyrillic target makes this \
+                     fold a partial transliterator: fix the row. A Latin letter the list \
+                     does not hold, from a later Unicode version or another block: widen \
+                     the list. A Script=Common character: name it in \
+                     COMMON_SCRIPT_TARGETS (#831, #1380).",
+                    ch as u32
                 );
             }
         }
@@ -706,9 +714,9 @@ fn main() {
             .iter()
             .map(|(key, value)| (key.as_str(), format!("\"{}\"", escape_str(value))))
             .collect();
-        let mut builder = phf_codegen::Map::<&str>::new();
+        let mut builder = phf_codegen::Map::<StrKey>::new();
         for (key, v) in &formatted {
-            builder.entry(*key, v);
+            builder.entry(StrKey(key), v);
         }
         write!(
             all_reverse_code,

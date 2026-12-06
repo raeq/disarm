@@ -72,6 +72,54 @@ fn demojize_strip_modifiers() {
     assert!(!without_mods.is_empty());
 }
 
+/// `strip_modifiers` drops the skin tones and the hair components from a name and keeps
+/// every other part of its qualifier: a flag's country, a keycap's key, a family's members.
+#[test]
+fn strip_modifiers_drops_only_the_modifier_parts() {
+    let strip = disarm::api::Demojize::new().strip_modifiers(true);
+    for (input, expected) in [
+        // The issue's acceptance rows.
+        ("\u{1F1FA}\u{1F1F8}", "flag: United States"),
+        ("1\u{FE0F}\u{20E3}", "keycap: 1"),
+        ("\u{1F44D}\u{1F3FD}", "thumbs up"),
+        ("\u{1F9D4}\u{200D}\u{2642}\u{FE0F}", "man: beard"),
+        // A family, and a kiss and a couple with two skin tones.
+        (
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "family: man, woman, girl",
+        ),
+        (
+            "\u{1F468}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F48B}\u{200D}\u{1F468}\u{1F3FC}",
+            "kiss: man, man",
+        ),
+        (
+            "\u{1F468}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F468}\u{1F3FC}",
+            "couple with heart: man, man",
+        ),
+        // A skin tone before a part that stays.
+        (
+            "\u{1F3C3}\u{1F3FB}\u{200D}\u{27A1}\u{FE0F}",
+            "person running: facing right",
+        ),
+        // A hair component goes with the skin tone; blond hair and beard name base emoji.
+        ("\u{1F468}\u{1F3FB}\u{200D}\u{1F9B0}", "man"),
+        ("\u{1F471}\u{1F3FD}", "person: blond hair"),
+        ("\u{1F9D4}\u{1F3FB}\u{200D}\u{2642}\u{FE0F}", "man: beard"),
+    ] {
+        assert_eq!(strip.run(input), expected, "{input:?}");
+    }
+    // The names in full, so the rows above are not passing on a different name.
+    let keep = disarm::api::Demojize::new();
+    assert_eq!(
+        keep.run("\u{1F44D}\u{1F3FD}"),
+        "thumbs up: medium skin tone"
+    );
+    assert_eq!(
+        keep.run("\u{1F3C3}\u{1F3FB}\u{200D}\u{27A1}\u{FE0F}"),
+        "person running: light skin tone, facing right"
+    );
+}
+
 // --- Non-ASCII non-emoji text ---
 
 #[test]

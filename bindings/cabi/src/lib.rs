@@ -267,9 +267,12 @@ fn disarm_is_case_fold_stable(text: char_p::Ref<'_>) -> bool {
     api::is_case_fold_stable(&arg(text))
 }
 
-/// Replace emoji with their plain names; `strip_modifiers` drops skin-tone marks. An
-/// emoji CLDR cannot name (a regional indicator or a Plane 14 tag character standing
-/// alone) becomes `[?]`, as in every binding.
+/// Replace emoji with their plain names; `strip_modifiers` drops the skin tones and the
+/// hair components (red hair, curly hair, white hair, bald) from each name and keeps the
+/// rest: `flag: United States` stays whole. `blond hair` and `beard` stay, because they
+/// name base emoji (U+1F471, U+1F9D4), not a modifier. An emoji CLDR cannot name (a
+/// regional indicator or a Plane 14 tag character standing alone) becomes `[?]`, as in
+/// every binding.
 #[ffi_export]
 fn disarm_demojize(text: char_p::Ref<'_>, strip_modifiers: bool) -> char_p::Box {
     to_c(

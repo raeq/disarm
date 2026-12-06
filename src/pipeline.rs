@@ -715,8 +715,12 @@ impl Pipeline {
             // no composed form to converge on, and a bare `confusables` pipeline stays
             // the single pass a caller asked for.
             let Some(ref form) = self.normalize_form else {
-                confusables::normalize_confusables_into(input, "latin", self.digit_policy, out)?;
-                return Ok(true);
+                return confusables::normalize_confusables_into(
+                    input,
+                    "latin",
+                    self.digit_policy,
+                    out,
+                );
             };
             // Same shape as `presets::Step::ConfusablesNfcFixedPoint`, including the
             // reused buffers: a fresh `String` per iteration showed up in the preset
@@ -727,17 +731,17 @@ impl Pipeline {
             let mut cur_is_normal = false;
             let mut settled = false;
             for _ in 0..confusables::pass_budget(crate::presets::CONFUSABLE_FIXED_POINT_ITERS) {
-                confusables::normalize_confusables_into(
+                let folded = confusables::normalize_confusables_into(
                     &cur,
                     "latin",
                     self.digit_policy,
                     &mut conf,
                 )?;
-                if conf == cur && cur_is_normal {
+                if !folded && cur_is_normal {
                     settled = true;
                     break;
                 }
-                normalize::normalize_into(&conf, form, &mut nxt)?;
+                normalize::normalize_into(if folded { &conf } else { &cur }, form, &mut nxt)?;
                 if nxt == cur {
                     settled = true;
                     break;
@@ -1538,8 +1542,11 @@ mod tests {
         };
         let fold = |t: &str| -> Result<String, ErrorRepr> {
             let mut out = String::new();
-            confusables::normalize_confusables_into(t, "latin", p.digit_policy, &mut out)?;
-            Ok(out)
+            if confusables::normalize_confusables_into(t, "latin", p.digit_policy, &mut out)? {
+                Ok(out)
+            } else {
+                Ok(t.to_owned())
+            }
         };
         Ok(
             if flag == PipelineSteps::NORMALIZE || flag == PipelineSteps::NORMALIZE_POST {

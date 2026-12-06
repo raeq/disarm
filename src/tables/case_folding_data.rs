@@ -16,7 +16,11 @@ include!(concat!(env!("OUT_DIR"), "/case_folding_bmp.rs"));
 #[inline]
 pub fn lookup(ch: char) -> Option<&'static str> {
     let cp = u32::from(ch);
-    if cp <= 0xFFFF && CASE_FOLD_BMP[(cp >> 6) as usize] >> (cp & 63) & 1 == 0 {
+    if cp <= 0xFFFF
+        && CASE_FOLD_BMP
+            .get((cp >> 6) as usize)
+            .is_some_and(|word| word >> (cp & 63) & 1 == 0)
+    {
         return None;
     }
     CASE_FOLD.get(&ch).copied()

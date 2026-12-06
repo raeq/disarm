@@ -100,7 +100,10 @@ fn is_boundary(c: char, form: Form) -> bool {
         Form::Nfkc => &NFKC_BOUNDARY,
         Form::Nfkd => &NFKD_BOUNDARY,
     };
-    table[(cp >> 6) as usize] >> (cp & 63) & 1 == 1
+    // `cp <= 0xFFFF` here, so the word index is below the table's 1024.
+    table
+        .get((cp >> 6) as usize)
+        .is_some_and(|word| word >> (cp & 63) & 1 == 1)
 }
 
 /// Whether a normalization boundary sits before `c`: a starter that passes `form`'s quick
@@ -141,7 +144,16 @@ pub(crate) fn is_nfd_plain(c: char) -> bool {
     if cp > 0xFFFF {
         return is_nfd_plain_lookup(c);
     }
-    NFD_PLAIN[(cp >> 6) as usize] >> (cp & 63) & 1 == 1
+    NFD_PLAIN
+        .get((cp >> 6) as usize)
+        .is_some_and(|word| word >> (cp & 63) & 1 == 1)
+}
+
+/// The character that starts at byte `i` of `text`: `None` past the end, or where `i` is
+/// not a character boundary.
+#[inline]
+fn char_at(text: &str, i: usize) -> Option<char> {
+    text.get(i..)?.chars().next()
 }
 
 fn is_nfd_plain_lookup(c: char) -> bool {
@@ -201,7 +213,12 @@ impl Iterator for MarkRuns<'_> {
                 i += 1;
                 continue;
             }
-            let c = text[i..].chars().next().expect("`i` is a char boundary");
+            // `i` only ever advances by a whole character, so it is a boundary.
+            let Some(c) = char_at(text, i) else {
+                self.i = text.len();
+                self.base = base;
+                return None;
+            };
             if !is_nfd_plain(c) {
                 break i;
             }
@@ -213,7 +230,9 @@ impl Iterator for MarkRuns<'_> {
             if b < 0x80 {
                 break;
             }
-            let c = text[i..].chars().next().expect("`i` is a char boundary");
+            let Some(c) = char_at(text, i) else {
+                break;
+            };
             if is_nfd_plain(c) {
                 break;
             }
@@ -263,18 +282,22 @@ fn normalize_segmented(text: &str, form: Form, out: &mut String) {
     let mut copied = 0; // text[..copied] is in `out`
     let mut segment = 0; // start of the segment being read: a boundary, or 0
     let mut dirty = false; // text[segment..i] needs the normalizer
+                           // `i`, `segment` and `copied` only ever sit on character boundaries, with
+                           // `copied <= segment <= i`, so every `get` below finds its slice.
     let mut i = 0;
-    while i < bytes.len() {
-        let (boundary, len) = if bytes[i] < 0x80 {
+    while let Some(&b) = bytes.get(i) {
+        let (boundary, len) = if b < 0x80 {
             (true, 1)
         } else {
-            let c = text[i..].chars().next().expect("`i` is a char boundary");
+            let Some(c) = char_at(text, i) else {
+                break;
+            };
             (is_boundary(c, form), c.len_utf8())
         };
         if boundary {
             if dirty {
-                out.push_str(&text[copied..segment]);
-                append_normalized(&text[segment..i], form, out);
+                out.push_str(text.get(copied..segment).unwrap_or_default());
+                append_normalized(text.get(segment..i).unwrap_or_default(), form, out);
                 copied = i;
                 dirty = false;
             }
@@ -285,10 +308,10 @@ fn normalize_segmented(text: &str, form: Form, out: &mut String) {
         i += len;
     }
     if dirty {
-        out.push_str(&text[copied..segment]);
-        append_normalized(&text[segment..], form, out);
+        out.push_str(text.get(copied..segment).unwrap_or_default());
+        append_normalized(text.get(segment..).unwrap_or_default(), form, out);
     } else {
-        out.push_str(&text[copied..]);
+        out.push_str(text.get(copied..).unwrap_or_default());
     }
 }
 

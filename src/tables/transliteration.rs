@@ -37,14 +37,16 @@ pub fn lookup(ch: char) -> Option<&'static str> {
         // (unpopulated pages alias the shared empty page at base 0). A cell of
         // `u32::MAX` is None; otherwise `(offset << 8) | len` slices the blob,
         // with `len == 0` yielding `Some("")` (drop the char).
-        let base = DEFAULT_BMP_PAGES[(cp >> 8) as usize] as usize;
-        let cell = DEFAULT_BMP_ENTRIES[base + (cp & 0xFF) as usize];
+        // build.rs writes every page base, cell and blob range in bounds; a miss reads
+        // as no entry.
+        let base = *DEFAULT_BMP_PAGES.get((cp >> 8) as usize)? as usize;
+        let cell = *DEFAULT_BMP_ENTRIES.get(base + (cp & 0xFF) as usize)?;
         if cell == u32::MAX {
             None
         } else {
             let off = (cell >> 8) as usize;
             let len = (cell & 0xFF) as usize;
-            Some(&DEFAULT_BMP_BLOB[off..off + len])
+            DEFAULT_BMP_BLOB.get(off..off + len)
         }
     } else if cp >= 0x10000 {
         // SMP: ancient/historic scripts — PHF lookup

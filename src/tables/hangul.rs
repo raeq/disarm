@@ -175,7 +175,7 @@ static COMPAT_JAMO: &[&str] = &[
 pub fn lookup_compat_jamo(ch: char) -> Option<&'static str> {
     let cp = ch as u32;
     if (COMPAT_JAMO_BASE..=COMPAT_JAMO_END).contains(&cp) {
-        Some(COMPAT_JAMO[(cp - COMPAT_JAMO_BASE) as usize])
+        COMPAT_JAMO.get((cp - COMPAT_JAMO_BASE) as usize).copied()
     } else {
         None
     }
@@ -193,10 +193,17 @@ pub fn romanize_hangul(ch: char) -> Option<String> {
         let jung = ((index % (JUNGSEONG_COUNT * JONGSEONG_COUNT)) / JONGSEONG_COUNT) as usize;
         let jong = (index % JONGSEONG_COUNT) as usize;
 
+        // `index <= 11_171`, so `cho < 19`, `jung < 21` and `jong < 28`: the tables'
+        // lengths.
+        let (Some(cho), Some(jung), Some(jong)) =
+            (CHOSEONG.get(cho), JUNGSEONG.get(jung), JONGSEONG.get(jong))
+        else {
+            return None;
+        };
         let mut result = String::with_capacity(8);
-        result.push_str(CHOSEONG[cho]);
-        result.push_str(JUNGSEONG[jung]);
-        result.push_str(JONGSEONG[jong]);
+        result.push_str(cho);
+        result.push_str(jung);
+        result.push_str(jong);
         return Some(result);
     }
 

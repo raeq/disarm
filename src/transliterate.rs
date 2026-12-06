@@ -542,48 +542,28 @@ fn transliterate_impl_inner<'a>(
         composed.push(ch);
     }
 
-    match untranslatable {
-        Some(collector) => {
-            let start = collector.len();
-            let out = transliterate_dispatch(
-                &composed,
-                lang,
-                error_mode,
-                replace_with,
-                strict_iso9,
-                gost7034,
-                tones,
-                Some(&mut *collector),
-                stop_on_first,
-                false,
-            )
-            .expect("compose pass never bails (detect_compose = false)")
-            .into_owned();
-            // The character reported is the input's at that offset, not the composed one,
-            // which the input may not contain (#1040).
-            for entry in &mut collector[start..] {
-                entry.1 = remap_composed_offset(entry.1, &origin);
-                entry.0 = crate::compose::input_char_at(text, entry.1, entry.0);
-            }
-            Cow::Owned(out)
+    let start = untranslatable.as_ref().map(|collector| collector.len());
+    let out = transliterate_total(
+        &composed,
+        lang,
+        error_mode,
+        replace_with,
+        strict_iso9,
+        gost7034,
+        tones,
+        untranslatable.as_deref_mut(),
+        stop_on_first,
+    )
+    .into_owned();
+    if let (Some(collector), Some(start)) = (untranslatable, start) {
+        // The character reported is the input's at that offset, not the composed one,
+        // which the input may not contain (#1040).
+        for entry in collector.get_mut(start..).unwrap_or_default() {
+            entry.1 = remap_composed_offset(entry.1, &origin);
+            entry.0 = crate::compose::input_char_at(text, entry.1, entry.0);
         }
-        None => Cow::Owned(
-            transliterate_dispatch(
-                &composed,
-                lang,
-                error_mode,
-                replace_with,
-                strict_iso9,
-                gost7034,
-                tones,
-                None,
-                stop_on_first,
-                false,
-            )
-            .expect("compose pass never bails (detect_compose = false)")
-            .into_owned(),
-        ),
     }
+    Cow::Owned(out)
 }
 
 /// Map a byte offset into the composed buffer back to the originating byte offset in
@@ -592,7 +572,7 @@ fn transliterate_impl_inner<'a>(
 /// composed char boundary, so the exact-match arm is taken.
 fn remap_composed_offset(composed_offset: usize, origin: &[(usize, usize)]) -> usize {
     match origin.binary_search_by_key(&composed_offset, |&(c, _)| c) {
-        Ok(i) => origin[i].1,
+        Ok(i) => origin.get(i).map_or(composed_offset, |&(_, o)| o),
         // Defensive: not a char boundary (never happens) — fall back to the preceding
         // cluster's origin, or the raw offset if there is none.
         Err(i) => origin
@@ -721,6 +701,39 @@ fn transliterate_dispatch<'a>(
     }
 }
 
+/// [`transliterate_dispatch`] with `detect_compose = false`: a run that never bails, for
+/// the compose pass and the NFKC recovery pass.
+#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::expect_used,
+    reason = "the run's only `return None` sits behind `detect_compose`, which is false here"
+)]
+fn transliterate_total<'a>(
+    text: &'a str,
+    lang: Option<&str>,
+    error_mode: ErrorMode,
+    replace_with: &str,
+    strict_iso9: bool,
+    gost7034: bool,
+    tones: bool,
+    untranslatable: Option<&mut Vec<(char, usize)>>,
+    stop_on_first: bool,
+) -> Cow<'a, str> {
+    transliterate_dispatch(
+        text,
+        lang,
+        error_mode,
+        replace_with,
+        strict_iso9,
+        gost7034,
+        tones,
+        untranslatable,
+        stop_on_first,
+        false,
+    )
+    .expect("a run with detect_compose = false never bails")
+}
+
 /// [`transliterate_run`] for a language with a registered table, taken once for the
 /// whole text so a registration that lands mid-text cannot give one output two tables.
 /// Out of line, so the common path's frame holds no `Arc` to drop.
@@ -782,23 +795,20 @@ fn default_lookup(ch: char, tones: bool) -> Option<Cow<'static, str>> {
 fn first_non_ascii(bytes: &[u8]) -> usize {
     const CHUNK: usize = 8;
     const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
-    let n = bytes.len();
+    let (chunks, _) = bytes.as_chunks::<CHUNK>();
     let mut i = 0;
-    while i + CHUNK <= n {
-        let word = u64::from_ne_bytes(
-            bytes[i..i + CHUNK]
-                .try_into()
-                .expect("slice is exactly CHUNK bytes"),
-        );
-        if word & HIGH_BITS != 0 {
+    for &chunk in chunks {
+        if u64::from_ne_bytes(chunk) & HIGH_BITS != 0 {
             break; // a non-ASCII byte lives in this chunk; pinpoint it below
         }
         i += CHUNK;
     }
-    while i < n && bytes[i] < 0x80 {
-        i += 1;
-    }
-    i
+    i + bytes
+        .get(i..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&b| b < 0x80)
+        .count()
 }
 
 /// The per-character transliteration loop, generic over the resolved per-call
@@ -832,9 +842,10 @@ where
     let mut last_was_indic_consonant = false;
 
     let bytes = text.as_bytes();
-    let len = bytes.len();
     let mut i = 0;
-    while i < len {
+    // `i` only ever advances past a whole ASCII run or a whole character, so it is a
+    // character boundary, and every `get` below finds its slice.
+    while let Some(&lead) = bytes.get(i) {
         // #235 item 4: bulk-skip ASCII runs. Scan word-at-a-time to the next
         // non-ASCII byte and copy the whole run with one `push_str` (memcpy)
         // instead of a per-character push + capacity check. The ideograph/
@@ -842,11 +853,11 @@ where
         // character, so it is applied once at the run boundary; every later
         // character in the run has `prev_class == Latin` and never inserts a
         // space.
-        if bytes[i] < 0x80 {
-            let run_end = i + first_non_ascii(&bytes[i..]);
-            let run = &text[i..run_end];
+        if lead < 0x80 {
+            let run_end = i + first_non_ascii(bytes.get(i..).unwrap_or_default());
+            let run = text.get(i..run_end).unwrap_or_default();
             last_was_indic_consonant = false;
-            let first = bytes[i] as char;
+            let first = char::from(lead);
             if matches!(prev_class, ScriptClass::Ideograph | ScriptClass::Hangul)
                 && first.is_ascii_alphanumeric()
             {
@@ -858,7 +869,9 @@ where
             }
             result.push_str(run);
             // `run` is non-empty and all ASCII, so its last byte is its last char.
-            last_appended = Some(bytes[run_end - 1] as char);
+            if let Some(&last) = run.as_bytes().last() {
+                last_appended = Some(char::from(last));
+            }
             prev_class = ScriptClass::Latin;
             i = run_end;
             continue;
@@ -866,10 +879,9 @@ where
 
         // Non-ASCII: decode one scalar and advance `i` immediately, so the
         // mid-body `continue` on NFKC recovery cannot skip the increment.
-        let ch = text[i..]
-            .chars()
-            .next()
-            .expect("i is at a char boundary inside the string");
+        let Some(ch) = text.get(i..).and_then(|rest| rest.chars().next()) else {
+            break;
+        };
         let byte_offset = i;
         i += ch.len_utf8();
 
@@ -954,10 +966,7 @@ where
         //
         // Genuinely unmapped characters (`None`) still reach `handle_unmapped`, so
         // `Preserve` keeps doing its job for them.
-        let is_mapped = mapped.is_some();
-
-        if is_mapped {
-            let s = mapped.as_deref().unwrap();
+        if let Some(s) = mapped.as_deref() {
             if is_cjk && prev_class != ScriptClass::None && needs_cjk_space(prev_class, char_class)
             {
                 if let Some(last) = last_appended {
@@ -1044,18 +1053,26 @@ fn handle_unmapped(
     let mut blen = 0usize;
     let mut overflow = false;
     for d in ch.nfkc() {
-        if blen + d.len_utf8() > buf.len() {
+        let Some(free) = buf
+            .get_mut(blen..)
+            .filter(|free| free.len() >= d.len_utf8())
+        else {
             overflow = true;
             break;
-        }
-        blen += d.encode_utf8(&mut buf[blen..]).len();
+        };
+        blen += d.encode_utf8(free).len();
     }
+    // The stack bytes are whole encoded scalars, so they are valid UTF-8.
+    let stack = buf
+        .get(..blen)
+        .filter(|_| !overflow)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
     let heap: String;
-    let decomposed: &str = if overflow {
+    let decomposed: &str = if let Some(stack) = stack {
+        stack
+    } else {
         heap = ch.nfkc().collect();
         heap.as_str()
-    } else {
-        std::str::from_utf8(&buf[..blen]).expect("nfkc output is valid utf8")
     };
 
     // #110: derive nfkc_unchanged by comparing the decomposition against the
@@ -1079,7 +1096,7 @@ fn handle_unmapped(
         // own offset (#1040). Before, it was counted as recovered, and
         // `find_untranslatable` reported nothing for input that `run` did not translate.
         let mut unrecovered: Vec<(char, usize)> = Vec::new();
-        let sub = transliterate_dispatch(
+        let sub = transliterate_total(
             decomposed,
             lang,
             error_mode,
@@ -1089,9 +1106,7 @@ fn handle_unmapped(
             tones,
             untranslatable.is_some().then_some(&mut unrecovered),
             false,
-            false,
-        )
-        .expect("NFKC recovery pass never bails (detect_compose = false)");
+        );
         if !sub.is_empty() {
             result.push_str(&sub);
             *last_appended = sub.chars().next_back();
@@ -1235,6 +1250,10 @@ const fn class_of_cp_const(cp: u32) -> BlockClass {
     }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "evaluated at compile time: an index out of range fails the build, not a caller"
+)]
 const BLOCK_CLASS: [BlockClass; 256] = {
     let mut t = [BlockClass::Other; 256];
     let mut b = 0usize;
@@ -1305,13 +1324,15 @@ fn classify_char(ch: char) -> ScriptClass {
     if !(CLASSIFY_LO..=CLASSIFY_HI).contains(&cp) {
         return ScriptClass::Other;
     }
-    match BLOCK_CLASS[(cp >> 8) as usize] {
-        BlockClass::Ideograph => ScriptClass::Ideograph,
-        BlockClass::Hangul => ScriptClass::Hangul,
-        BlockClass::Kana => ScriptClass::Kana,
-        BlockClass::Indic => ScriptClass::Indic,
-        BlockClass::Other => ScriptClass::Other,
-        BlockClass::Mixed => classify_char_slow(ch),
+    // `cp <= CLASSIFY_HI < 0x10000`, so the block is below the table's 256; the slow
+    // path gives the same answer for any block in any case.
+    match BLOCK_CLASS.get((cp >> 8) as usize) {
+        Some(BlockClass::Ideograph) => ScriptClass::Ideograph,
+        Some(BlockClass::Hangul) => ScriptClass::Hangul,
+        Some(BlockClass::Kana) => ScriptClass::Kana,
+        Some(BlockClass::Indic) => ScriptClass::Indic,
+        Some(BlockClass::Other) => ScriptClass::Other,
+        Some(BlockClass::Mixed) | None => classify_char_slow(ch),
     }
 }
 
@@ -1791,7 +1812,8 @@ pub(crate) fn strip_accents_cow(text: &str) -> std::borrow::Cow<'_, str> {
     use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
     if text.is_ascii()
         || (!crate::normalize::mark_runs(text).any(|run| {
-            text[run.start..run.end]
+            text.get(run.start..run.end)
+                .unwrap_or_default()
                 .nfd()
                 .any(unicode_normalization::char::is_combining_mark)
         })
@@ -1827,11 +1849,13 @@ pub fn strip_accents_into(text: &str, out: &mut String) {
     // with no overlay kept, which is where the walk over the whole NFD stood.
     let mut kept = String::with_capacity(text.len());
     let mut copied = 0;
+    // `mark_runs` yields ascending, non-overlapping runs on character boundaries, so
+    // every `get` below finds its slice.
     for run in crate::normalize::mark_runs(text) {
-        kept.push_str(&text[copied..run.start]);
+        kept.push_str(text.get(copied..run.start).unwrap_or_default());
         let mut base = run.base;
         let mut negation_kept = false;
-        for ch in text[run.start..run.end].nfd() {
+        for ch in text.get(run.start..run.end).unwrap_or_default().nfd() {
             if unicode_normalization::char::is_combining_mark(ch) {
                 // Exactly one negation overlay per base, matching `strip_zalgo_into`. A
                 // relation carries a single stroke; a run of them is stacking, and this
@@ -1848,7 +1872,7 @@ pub fn strip_accents_into(text: &str, out: &mut String) {
         }
         copied = run.end;
     }
-    kept.push_str(&text[copied..]);
+    kept.push_str(text.get(copied..).unwrap_or_default());
     crate::normalize::nfc_into(&kept, out);
 }
 

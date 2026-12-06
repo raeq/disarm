@@ -27,7 +27,10 @@ pub fn lookup_hanzi(ch: char) -> Option<&'static str> {
     let off = usize::try_from((ch as u32).checked_sub(HANZI_PINYIN_BASE)?).ok()?;
     let id = *HANZI_PINYIN_IDS.get(off)?;
     // id 0 is the no-entry sentinel; any real entry indexes a non-empty value.
-    (id != 0).then(|| HANZI_PINYIN_VALUES[id as usize])
+    if id == 0 {
+        return None;
+    }
+    HANZI_PINYIN_VALUES.get(usize::from(id)).copied()
 }
 
 /// Look up toned pinyin for a Hanzi character.

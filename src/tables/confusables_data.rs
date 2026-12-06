@@ -136,7 +136,12 @@ impl ConfusableMap {
     #[inline]
     pub fn get(&self, ch: &char) -> Option<&'static &'static str> {
         let cp = u32::from(*ch);
-        if cp <= 0xFFFF && self.bmp[(cp >> 6) as usize] >> (cp & 63) & 1 == 0 {
+        if cp <= 0xFFFF
+            && self
+                .bmp
+                .get((cp >> 6) as usize)
+                .is_some_and(|word| word >> (cp & 63) & 1 == 0)
+        {
             return None;
         }
         self.map.get(ch)

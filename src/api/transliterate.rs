@@ -446,7 +446,9 @@ pub fn register_lang(code: &str, mappings: HashMap<String, String>) -> Result<()
 /// shares that code). The deprecated [`Transliterate::run`] runs the tables alone.
 ///
 /// Fails ([`ErrorKind::ResourceLimit`](crate::ErrorKind::ResourceLimit)) past the replacement cap
-/// or ([`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)) once sealed.
+/// or when the keys are too large to compile into the matcher (about 2 GiB of key bytes),
+/// or ([`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)) once sealed. A failed
+/// registration leaves the replacements as they were.
 pub fn register_replacements(replacements: HashMap<String, String>) -> Result<(), Error> {
     crate::transliterate::register_replacements(replacements).map_err(Error::from)
 }

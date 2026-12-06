@@ -16,6 +16,19 @@
 //! Nothing here writes to stderr. A poisoned lock leaves a structured `tl_error!`
 //! record (with the `log` feature) and the error itself.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use crate::ErrorRepr;
@@ -108,6 +121,25 @@ pub(crate) fn fault_point(point: &'static str) {
 #[cfg(not(test))]
 #[inline(always)]
 pub(crate) fn fault_point(_point: &'static str) {}
+
+/// True, once, if a test armed this `point` on this thread ([`arm_fault`]): the caller
+/// fails there with an error instead of panicking. Always false outside the unit tests.
+#[cfg(test)]
+pub(crate) fn fault_fails(point: &'static str) -> bool {
+    FAULT.with(|f| {
+        let armed = f.get() == Some(point);
+        if armed {
+            f.set(None);
+        }
+        armed
+    })
+}
+
+#[cfg(not(test))]
+#[inline]
+pub(crate) fn fault_fails(_point: &'static str) -> bool {
+    false
+}
 
 #[cfg(test)]
 mod tests {

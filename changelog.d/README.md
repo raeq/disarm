@@ -74,10 +74,38 @@ Two conventions the repository already had, unchanged:
   because `CHANGELOG.md` is read both from the repository root and, through a symlink,
   as a page on the docs site, where a relative link would resolve differently.
 
-**An upgrade note opens with who must act and what to do.** Its first sentence names the
-readers the change affects, such as anyone who stores `search_key` output, and the action
-they take, such as rebuilding the stored keys. Counts and measurements follow it. A reader
-who stops after that sentence knows whether the release asks anything of them.
+## Writing an upgrade note
+
+An upgrade note is for a reader who scans a release to learn whether it asks anything of
+them. The *Changed (breaking)* or *Fixed* entry for the same change says what changed and
+why; the upgrade note says only what to do about it.
+
+- **Lead with the action.** The bold lead-in is an imperative that names the reader's change
+  and carries the issue numbers: `**Rebuild stored sort_key values built under bg, ja, ru or
+  uk (#1285).**` A reader who stops there knows whether to read on.
+- **Say who is affected in one sentence.** Name the binding, the feature or the stored data,
+  such as Rust callers of `api::transliterate`, or anyone who stores `sort_key` output.
+- **Show the change as code when there is one.** One before and after pair is enough.
+- **End with what does not change.** One sentence naming the bindings, functions or keys a
+  reader might worry about.
+- **Leave the measurements in the pull request.** Code-point counts, per-function figures and
+  the description of a sweep are evidence for a reviewer, and the note cites the pull request
+  instead. Keep a number only when it decides who is affected, such as 18 characters in four
+  languages.
+- **Put long lists on a reference page.** More than about four names go in a table in
+  `docs/upgrading.md` or `docs/RUST_API.md`, and the note names the page.
+
+For example:
+
+```markdown
+- **Handle the `Result` from Rust's `normalize_confusables` (#1320).** Rust callers add `?`
+  to `api::normalize_confusables` and `DisarmStr::normalize_confusables`, or match on the
+  error. The Node, Ruby, Java and C signatures do not change.
+```
+
+`tests/test_changelog_fragments.py` holds the parts a test can check: at most six lines of
+at most 100 columns per note, a lead-in that ends in its issue numbers, and no
+comma-grouped count such as `141,731`.
 
 ## Reading what is unreleased
 

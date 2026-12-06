@@ -1539,9 +1539,10 @@ mod tests {
     /// and in no more passes at 64 marks than at 40. The spans hold no digit, so the digit
     /// policy cannot change them.
     ///
-    /// The worst takes 19 passes, under the fold-then-NFC pass, on `g` and 16 cedillas: by
-    /// the time the run of U+0307 holds [`CYCLE_RUN_MIN`] copies, fewer than that many
-    /// cedillas are left to skip, and the passes take them one at a time.
+    /// The worst takes 19 passes, under the fold-then-NFC pass, on `g` and 17 cedillas or
+    /// more. The cedillas go one a pass until the run of U+0307 holds [`CYCLE_RUN_MIN`]
+    /// copies, and the fewer than [`CYCLE_RUN_MIN`] left then, after a skip or without one,
+    /// go one a pass too.
     #[test]
     fn every_span_whose_passes_grow_with_a_run_is_skipped() {
         use std::collections::BTreeSet;

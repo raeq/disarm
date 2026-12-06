@@ -8,19 +8,6 @@
 //! *specific* sinks — see `THREAT_MODEL.md`. disarm remains *not* a
 //! context-aware auto-escaper.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::borrow::Cow;
 
 // Layer 1 (pure-Rust core): no pyo3. Shims in `src/py/encoders.rs`; crates.io

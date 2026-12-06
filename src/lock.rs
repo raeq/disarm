@@ -16,19 +16,6 @@
 //! Nothing here writes to stderr. A poisoned lock leaves a structured `tl_error!`
 //! record (with the `log` feature) and the error itself.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use crate::ErrorRepr;

@@ -13,19 +13,6 @@
 //! and a rendering-context policy keeps the emoji/text presentation selectors
 //! `U+FE0E`/`U+FE0F` after a base character.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 /// Per-preset policy for [`strip_invisible_classes`].
 #[derive(Clone, Copy)]
 pub(crate) struct StripPolicy {

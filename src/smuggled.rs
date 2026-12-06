@@ -15,19 +15,6 @@
 //! The three schemes, and the printable-only rule, follow `juriku/untrace`'s
 //! `internal/decode`.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 /// Which carrier a [`Payload`] was hidden in, and so how its bytes were decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

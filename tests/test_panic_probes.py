@@ -39,6 +39,12 @@ NO_PANIC_LINTS = {
 }
 NO_PANIC_BLOCK = re.compile(r"^#!\[cfg_attr\(\s*not\(test\),\s*deny\(([^)]*)\),?\s*\)\]", re.M)
 
+# Where each shim's block lives: the root of its own crate. The Python shim is a module
+# of the core crate, so the core's block in `src/lib.rs` is the one that covers it.
+LINT_HOMES = {binding: rel for binding, (rel, _signature) in PROBES.items()} | {
+    "python": "src/lib.rs"
+}
+
 
 def _script():
     spec = importlib.util.spec_from_file_location(
@@ -74,8 +80,12 @@ def test_every_binding_has_a_probe_and_only_under_the_cfg() -> None:
 
 
 def test_every_shim_denies_the_no_panic_lints() -> None:
-    """One inner `#![cfg_attr(not(test), deny(...))]` block per shim, naming the same lints."""
-    for binding, (rel, _signature) in PROBES.items():
+    """One inner `#![cfg_attr(not(test), deny(...))]` block per shim's crate root, naming the
+    same lints."""
+    assert re.search(r"^mod py;$", (ROOT / "src/lib.rs").read_text(encoding="utf-8"), re.M), (
+        "python: src/lib.rs no longer declares the shim, so its block does not cover it"
+    )
+    for binding, rel in LINT_HOMES.items():
         blocks = NO_PANIC_BLOCK.findall((ROOT / rel).read_text(encoding="utf-8"))
         assert len(blocks) == 1, (
             f"{binding}: expected one no-panic lint block in {rel}, found {len(blocks)}"

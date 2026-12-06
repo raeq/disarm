@@ -2,21 +2,6 @@
 //! inspection. No pyo3. Shims in `src/py/scripts.rs`; crates.io surface is
 //! `crate::api::{detect_scripts, is_mixed_script, inspect_auto_lang}`.
 
-// Every caller's text reaches these lookups, so they have no panic path outside the tests
-// (#1308).
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 /// Detect Unicode scripts present in text, in order of first appearance, by
 /// [`detect_char_script`] (the UCD `Script` property; Common and Inherited are skipped).
 ///

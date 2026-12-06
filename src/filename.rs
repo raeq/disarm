@@ -5,19 +5,6 @@
 //! the `lang` parameter is validated against the registrable transliteration
 //! language set, and the `separator` against what a filename may carry.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use unicode_normalization::UnicodeNormalization;
 
 use crate::transliterate;

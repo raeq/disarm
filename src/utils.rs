@@ -1,18 +1,5 @@
 //! Shared utility functions used across multiple modules.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 /// Find the largest byte index `<= index` that lies on a UTF-8 char boundary.
 ///
 /// Equivalent to the nightly-only `str::floor_char_boundary()`.

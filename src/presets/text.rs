@@ -1,19 +1,6 @@
 //! The text presets: `canonicalize`, `canonicalize_strict`, `strip_obfuscation`,
 //! `strip_format` and `ml_normalize`, each a step list that returns normalized text.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use std::borrow::Cow;
 
 use super::guard::Actionable;

@@ -209,10 +209,10 @@ command (0.16.0 to 0.19.0).
 A panic on any input is a bug. Three test tiers look for one: the fuzz targets in
 `fuzz/fuzz_targets/` (on a pull request that touches `src/`, and nightly), the proptests in
 the core's unit and integration tests (`cargo test`), and the Hypothesis tier
-(`pytest -m hypothesis`, nightly). No lint holds the core to it, because the core indexes and
-calls `unwrap` under its own invariants. The no-panic lints (`clippy::panic`, `unwrap_used`,
-`expect_used`, `indexing_slicing` and others, denied outside tests) cover the Python, Node,
-Ruby and Java shims. The C ABI shim has none.
+(`pytest -m hypothesis`, nightly). The no-panic lints (`clippy::panic`, `unwrap_used`,
+`expect_used`, `indexing_slicing` and others) also hold the code to it. They are denied outside
+tests in the core, which includes the Python binding, and in the Node, Ruby, Java and C ABI
+shims. Where a bound is a proven invariant, the item carries an `#[expect]` that names it.
 
 **What a panic becomes.** Each binding has a probe, an entry point that panics, and
 `scripts/measure_binding_panics.py` builds each binding with it and calls it in a child

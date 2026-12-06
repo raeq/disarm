@@ -8,19 +8,6 @@
 //! `EmojiProvider` override (and the provider-aware demojize loop) is
 //! binding-layer-only and lives in the PyO3 shim `crate::py::emoji`.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use crate::tables;
 
 /// Zero-Width Joiner — joins emoji into compound sequences (e.g. family groups).

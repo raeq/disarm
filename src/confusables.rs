@@ -9,19 +9,6 @@
 //! private-in-public leak). They are promoted to `pub` together with the opaque
 //! public `Error` in the first fallible-module extraction sub-PR (#38).
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::indexing_slicing,
-        clippy::string_slice,
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::todo,
-        clippy::unimplemented
-    )
-)]
-
 use crate::tables;
 /// Whether a *detection* should ignore `ch`: printable ASCII that is not a letter the
 /// target's table can fold (#957).

@@ -61,7 +61,11 @@ static void show(const char *label, char *out) {
 }
 static void f_strip_bidi(void) { show("disarm_strip_bidi ->", disarm_strip_bidi(cur)); }
 static void f_fold_case(void) { show("disarm_fold_case ->", disarm_fold_case(cur)); }
-static void f_transliterate(void) { show("disarm_transliterate ->", disarm_transliterate(cur)); }
+static void f_transliterate(void) {
+    DisarmResult_t r = disarm_transliterate(cur);
+    show("disarm_transliterate value ->", r.value);
+    show("disarm_transliterate error ->", r.error);
+}
 static void f_collapse(void) { show("disarm_collapse_whitespace ->", disarm_collapse_whitespace(cur)); }
 static void f_canonicalize(void) {
     DisarmResult_t r = disarm_canonicalize(cur);
@@ -72,7 +76,8 @@ static void f_suspicious(void) {
     printf("  %-34s%d\n", "disarm_is_suspicious_hostname ->", disarm_is_suspicious_hostname(cur));
 }
 static void f_edit(void) {
-    printf("  %-34s%zu\n", "disarm_edit_distance(in, \"cafe\")", disarm_edit_distance(cur, "cafe"));
+    printf("  %-34s%lld\n", "disarm_edit_distance(in, \"cafe\")",
+           (long long)disarm_edit_distance(cur, "cafe"));
 }
 
 static void run(const char *name, void (*f)(void));
@@ -92,8 +97,8 @@ static void case_utf8(void) {
 static void case_null(void) {
     printf("disarm_transliterate(NULL) ...\n");
     fflush(stdout);
-    char *s = disarm_transliterate(NULL);
-    printf("  returned %p\n", (void *)s);
+    DisarmResult_t r = disarm_transliterate(NULL);
+    printf("  returned value=%p error=%p\n", (void *)r.value, (void *)r.error);
 }
 
 /* C3: every empty result is the same pointer, into read-only memory. */

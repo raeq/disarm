@@ -79,7 +79,7 @@ int main(void) {
     size_t nt = sizeof TEXTS / sizeof *TEXTS;
     for (size_t i = 0; i < nt; i++) {
         const char *t = TEXTS[i];
-        str_("transliterate", disarm_transliterate(t));
+        res_("transliterate", disarm_transliterate(t), 1);
         res_("transliterate_opts", disarm_transliterate_opts(t, "default", NULL), 1);
         res_("transliterate_opts iso9 uk", disarm_transliterate_opts(t, "strict_iso9", "uk"), 1);
         res_("transliterate_opts bad scheme", disarm_transliterate_opts(t, "nope", NULL), 0);

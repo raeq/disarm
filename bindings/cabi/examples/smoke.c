@@ -21,6 +21,13 @@ static void check(const char *label, const char *got, const char *want) {
     if (!ok) failures++;
 }
 
+static void check_int(const char *label, int64_t got, int64_t want) {
+    int ok = got == want;
+    printf("%-28s %-6s got=%lld want=%lld\n", label, ok ? "OK" : "FAIL", (long long)got,
+           (long long)want);
+    if (!ok) failures++;
+}
+
 int main(void) {
     /* transliterate is fallible: fullwidth H + accented e -> "Hello", no error. */
     DisarmResult_t ascii = disarm_transliterate("Ｈéllo");
@@ -45,10 +52,24 @@ int main(void) {
     disarm_string_free(bad.value);
     disarm_string_free(bad.error);
 
-    /* Predicate: Cyrillic spoof hostname. */
-    int spoof = disarm_is_suspicious_hostname("аpple.com");
-    printf("%-28s %-6s\n", "suspicious hostname", spoof ? "OK" : "FAIL");
-    if (!spoof) failures++;
+    /* Predicates return int8_t: 1 yes, 0 no, -1 if the call panicked. A bare `if` reads
+       -1 as true, so each check compares with 1 or 0. */
+    check_int("suspicious hostname", disarm_is_suspicious_hostname("аpple.com"), 1);
+    check_int("suspicious hostname (ASCII)", disarm_is_suspicious_hostname("apple.com"), 0);
+    check_int("is_case_fold_stable", disarm_is_case_fold_stable("gross.txt"), 1);
+    check_int("is_case_fold_stable (sharp s)", disarm_is_case_fold_stable("gro\xc3\x9f.txt"), 0);
+    check_int("is_mixed_script", disarm_is_mixed_script("hello \xd0\xbc\xd0\xb8\xd1\x80"), 1);
+    check_int("is_mixed_script (Latin)", disarm_is_mixed_script("Hello"), 0);
+    check_int("has_bidi_conflict", disarm_has_bidi_conflict("abc \xd7\x90\xd7\x91\xd7\x92"), 1);
+    check_int("has_bidi_conflict (LTR)", disarm_has_bidi_conflict("abc"), 0);
+    check_int("has_bidi_control", disarm_has_bidi_control("a\xe2\x80\xae" "b"), 1);
+    check_int("has_bidi_control (none)", disarm_has_bidi_control("ab"), 0);
+
+    /* Counts return int64_t, -1 if the call panicked. */
+    check_int("grapheme_len", disarm_grapheme_len("e\xcc\x81\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"), 2);
+    check_int("terminal_width CJK", disarm_terminal_width("\xe6\x97\xa5\xe6\x9c\xac", false), 4);
+    check_int("terminal_width ambiguous", disarm_terminal_width("\xc2\xb1", false), 1);
+    check_int("terminal_width ambiguous wide", disarm_terminal_width("\xc2\xb1", true), 2);
 
     /* Structured report (JSON transport, #553): whole-script spoof аррӏе -> apple. */
     char *analysis = disarm_analyze_hostname("аррӏе.com");
@@ -175,8 +196,7 @@ int main(void) {
     disarm_string_free(nn.value);
     disarm_string_free(nn.error);
 
-    /* #730: the verification path. 1 canonical, 0 not, -1 unknown preset — a tri-state
-       because every other predicate here is infallible and this one takes a name. */
+    /* #730: the verification path. 1 canonical, 0 not, -1 unknown preset. */
     if (disarm_is_canonical("paypal", "canonicalize") != 1) {
         fprintf(stderr, "is_canonical: expected 1 for clean ASCII\n");
         return 1;

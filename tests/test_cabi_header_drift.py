@@ -162,6 +162,39 @@ def test_header_declares_the_stable_two_arg_entry_points() -> None:
         )
 
 
+#: The return type of each C function with no `DisarmResult` or `char *` to carry an error.
+#: The ones that can panic return a value no answer takes: `-1` from an `int8_t` predicate
+#: (`1` yes, `0` no) and from an `int64_t` count. The two that cannot panic keep theirs.
+RETURN_TYPES = {
+    "disarm_has_bidi_conflict": "int8_t",
+    "disarm_has_bidi_control": "int8_t",
+    "disarm_is_case_fold_stable": "int8_t",
+    "disarm_is_mixed_script": "int8_t",
+    "disarm_is_suspicious_hostname": "int8_t",
+    "disarm_edit_distance": "int64_t",
+    "disarm_grapheme_len": "int64_t",
+    "disarm_terminal_width": "int64_t",
+    "disarm_key_schema_version": "uint32_t",
+    "disarm_string_free": "void",
+}
+
+
+def test_every_function_that_can_panic_has_an_error_value() -> None:
+    if not HEADER.exists():  # pragma: no cover
+        pytest.skip("bindings/cabi/disarm.h not present")
+    header = HEADER.read_text(encoding="utf-8")
+    found = {symbol: _return_type(header, symbol) for symbol in RETURN_TYPES}
+    assert found == RETURN_TYPES
+
+
+def _return_type(header: str, symbol: str) -> str | None:
+    """The return type safer-ffi writes on the line above `symbol`'s declaration."""
+    import re
+
+    match = re.search(rf"^([^\n]+)\n{re.escape(symbol)} \(", header, re.M)
+    return match.group(1).strip() if match else None
+
+
 def _declaration(header: str, symbol: str) -> str | None:
     """The single-line declaration for `symbol`, with newlines collapsed."""
     import re

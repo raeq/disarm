@@ -51,9 +51,10 @@ disarm_analyze_hostname_opts (
  *
  *  A panic in the Rust under a call does not unwind into C. A function that returns a
  *  `DisarmResult` returns its `error` half, with a message that starts
- *  `disarm panicked:`; one that returns a bare `char *` returns NULL; and
- *  `disarm_is_canonical` returns `-1`. A function that returns a `bool` or a number has
- *  no error value, so a panic in one still aborts the process.
+ *  `disarm panicked:`; one that returns a bare `char *` returns NULL; and one that returns
+ *  an `int8_t` or an `int64_t` returns `-1`. The two functions with no error value cannot
+ *  panic: `disarm_key_schema_version` returns a constant, and `disarm_string_free` only
+ *  drops a string.
  */
 typedef struct DisarmResult {
     /** \brief
@@ -189,8 +190,11 @@ disarm_demojize (
 /** \brief
  *  Levenshtein edit distance between `a` and `b`, in characters (#894). The one class of
  *  registry spoofing the confusable tables deliberately do not model: `paypa1`, `adm1n`.
+ *
+ *  Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+ *  distance.
  */
-size_t
+int64_t
 disarm_edit_distance (
     char const * a,
     char const * b);
@@ -235,15 +239,21 @@ disarm_fold_case (
 
 /** \brief
  *  Number of grapheme clusters (user-perceived characters) in `text`.
+ *
+ *  Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+ *  length.
  */
-uint64_t
+int64_t
 disarm_grapheme_len (
     char const * text);
 
 /** \brief
  *  Whether `text` mixes strong LTR and strong RTL characters ("BiDi Swap").
+ *
+ *  Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+ *  `-1` as "unknown", never as either answer.
  */
-bool
+int8_t
 disarm_has_bidi_conflict (
     char const * text);
 
@@ -253,8 +263,11 @@ disarm_has_bidi_conflict (
  *  blind to these; the two are disjoint. The anomaly detector's `bidi` kind reports nine
  *  of the twelve, holding back LRM, RLM and ALM because a lone directional mark is
  *  ordinary in right-to-left text.
+ *
+ *  Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+ *  `-1` as "unknown", never as either answer.
  */
-bool
+int8_t
 disarm_has_bidi_control (
     char const * text);
 
@@ -285,11 +298,11 @@ disarm_inspect_auto_lang (
  *  Whether `text` is already its own canonical form under `preset` (#730).
  *
  *  Returns `1` for canonical, `0` for not, and `-1` when the question could not be
- *  answered: `preset` names neither a preset nor a profile, or running the preset hit a
- *  resource limit (an input whose normalized form exceeds the output cap, #768). A
- *  tri-state rather than a `bool`, because every other predicate here is infallible and
- *  this one can fail — answering `0` would report "not canonical" for a question that was
- *  never answered. Treat `-1` as "unknown", never as either answer; the preset functions
+ *  answered: `preset` names neither a preset nor a profile, running the preset hit a
+ *  resource limit (an input whose normalized form exceeds the output cap, #768), or the
+ *  call panicked. A tri-state rather than a `bool`, because answering `0` would report
+ *  "not canonical" for a question that was never answered. Test `== 1`, and treat `-1`
+ *  as "unknown", never as either answer; the preset functions
  *  (`disarm_canonicalize` and the rest) return the reason in their `DisarmResult`.
  *
  *  `-1` used to be documented as the unknown-preset case alone (`formal/bindings`, E3).
@@ -304,22 +317,31 @@ disarm_is_canonical (
 /** \brief
  *  Whether case folding and simple lowercasing agree, so `text` is a stable
  *  identity key ("groß.txt" is not; "gross.txt" is).
+ *
+ *  Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+ *  `-1` as "unknown", never as either answer.
  */
-bool
+int8_t
 disarm_is_case_fold_stable (
     char const * text);
 
 /** \brief
  *  Whether `text` mixes characters from more than one script.
+ *
+ *  Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+ *  `-1` as "unknown", never as either answer.
  */
-bool
+int8_t
 disarm_is_mixed_script (
     char const * text);
 
 /** \brief
  *  Whether the hostname looks like a mixed-script / confusable / bidi IDN spoof.
+ *
+ *  Returns `1` for yes, `0` for no, and `-1` if the call panicked. Test `== 1`, and treat
+ *  `-1` as "unknown", never as either answer.
  */
-bool
+int8_t
 disarm_is_suspicious_hostname (
     char const * host);
 
@@ -621,8 +643,11 @@ disarm_strip_zero_width_chars (
 /** \brief
  *  Total terminal display width of `text` (`ambiguous_wide` treats ambiguous
  *  East-Asian width characters as wide).
+ *
+ *  Returns `-1` if the call panicked. Test `>= 0`, and treat `-1` as "unknown", never as a
+ *  width.
  */
-uint64_t
+int64_t
 disarm_terminal_width (
     char const * text,
     bool ambiguous_wide);

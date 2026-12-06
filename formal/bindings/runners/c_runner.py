@@ -37,17 +37,15 @@ lib.disarm_string_free.restype = None
 
 STR = "str"
 RES = "res"
-BOOL = "bool"
-U64 = "u64"
-USIZE = "usize"
+PRED = "pred"
+COUNT = "count"
 I8 = "i8"
 
 _restypes = {
     STR: C.c_void_p,
     RES: DisarmResult,
-    BOOL: C.c_bool,
-    U64: C.c_uint64,
-    USIZE: C.c_size_t,
+    PRED: C.c_int8,
+    COUNT: C.c_int64,
     I8: C.c_int8,
 }
 
@@ -81,6 +79,13 @@ def fn(name: str, ret: str, *argtypes: Any) -> Callable[..., Any]:
             if error is not None:
                 raise Err("c", error)
             return value
+        # A predicate is 1 or 0 and a count is not negative; -1 means the call panicked.
+        if ret == PRED:
+            if r not in (0, 1):
+                raise Err("c", f"predicate returned {r}")
+            return r == 1
+        if ret == COUNT and r < 0:
+            raise Err("c", f"count returned {r}")
         return r
 
     return call
@@ -110,7 +115,7 @@ s1 = {
     )
 }
 b1 = {
-    n: fn("disarm_" + n, BOOL, P)
+    n: fn("disarm_" + n, PRED, P)
     for n in (
         "is_case_fold_stable",
         "is_mixed_script",
@@ -134,13 +139,13 @@ search_key = fn("disarm_search_key_opts", RES, P, P, P)
 sort_key = fn("disarm_sort_key_opts", RES, P, P, P)
 catalog_key = fn("disarm_catalog_key_opts", RES, P, P, C.c_bool, P)
 ah = fn("disarm_analyze_hostname_opts", STR, P, C.c_bool)
-glen = fn("disarm_grapheme_len", U64, P)
-tw = fn("disarm_terminal_width", U64, P, C.c_bool)
+glen = fn("disarm_grapheme_len", COUNT, P)
+tw = fn("disarm_terminal_width", COUNT, P, C.c_bool)
 is_canonical = fn("disarm_is_canonical", I8, P, P)
 mln = fn("disarm_ml_normalize", RES, P, P, P, C.c_bool)
 sfn = fn("disarm_sanitize_filename", RES, P, P, C.c_size_t, P, P, C.c_bool)
 ia = fn("disarm_inspect_anomalies", STR, P, P)
-ed = fn("disarm_edit_distance", USIZE, P, P)
+ed = fn("disarm_edit_distance", COUNT, P, P)
 fuc = fn("disarm_find_unmapped_confusables", RES, P, P)
 
 

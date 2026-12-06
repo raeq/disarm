@@ -83,6 +83,15 @@ That is not all of CI: `cargo doc`, a current clippy, the ruff version CI pins a
 every binding's suite are in [Linting and formatting][linting]. If you touched `docs/`,
 also run the [doc-tests][doc-tests] and `mkdocs build --strict`.
 
+## Public docs
+
+The first line of every public doc, whether a `///` or `//!` comment or a Python
+docstring, is one plain sentence that says what the item does. Issue numbers, review tags
+and history go in the commit message, the changelog fragment or a `//` comment. CI fails
+a public doc that cites an issue: `tests/test_public_docstrings.py` reads every public
+Python docstring and stub, and the *Rustdoc* job reads every page `cargo doc` renders. A
+Unicode standard number such as `UAX #9` is not an issue number.
+
 ## Sign your work — Developer Certificate of Origin
 
 By submitting a contribution, you agree it is licensed under the project's

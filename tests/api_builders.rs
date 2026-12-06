@@ -10,9 +10,9 @@ use std::borrow::Cow;
 
 use disarm::api::{
     self, AmbiguousWidth, AnalyzeHostname, Canonicalize, CanonicalizeStrict, CatalogKey,
-    DecodeToUtf8, Demojize, DigitPolicy, EmojiStyle, GraphemeWidth, IsCanonical, MlNormalize,
-    OnMalformed, OnUnknown, Platform, Preset, SanitizeFilename, Scheme, SearchKey, SortKey,
-    StripLogInjection, StripObfuscation, TerminalWidth,
+    DecodeToUtf8, Demojize, DigitPolicy, EmojiStyle, FindConfusables, GraphemeWidth, IsCanonical,
+    MlNormalize, NormalizeConfusables, OnMalformed, OnUnknown, Platform, Preset, SanitizeFilename,
+    Scheme, SearchKey, SortKey, StripLogInjection, StripObfuscation, TargetScript, TerminalWidth,
 };
 use disarm::{Error, ErrorKind};
 
@@ -470,4 +470,83 @@ fn log_injection_builder_matches_the_wide_function() {
             }
         }
     }
+}
+
+#[test]
+fn normalize_confusables_builder_matches_the_plain_and_with_forms() {
+    for text in CORPUS {
+        same(
+            "normalize_confusables",
+            text,
+            NormalizeConfusables::new().try_run(text),
+            api::normalize_confusables(text, TargetScript::Latin),
+        );
+        for target in TargetScript::ALL {
+            same(
+                "normalize_confusables",
+                text,
+                NormalizeConfusables::new().target(*target).try_run(text),
+                api::normalize_confusables(text, *target),
+            );
+            for policy in POLICIES {
+                same(
+                    "normalize_confusables_with",
+                    text,
+                    NormalizeConfusables::new()
+                        .target(*target)
+                        .digit_policy(policy)
+                        .try_run(text),
+                    api::normalize_confusables_with(text, *target, policy),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn find_confusables_builder_matches_the_plain_and_with_forms() {
+    let script_sets: [&[&str]; 4] = [&[], &["Cyrillic"], &["latin", "Greek"], &["Klingon"]];
+    for text in CORPUS {
+        same(
+            "find_confusables",
+            text,
+            FindConfusables::new().try_run(text),
+            Ok(api::find_confusables(text, TargetScript::Latin)),
+        );
+        for target in TargetScript::ALL {
+            same(
+                "find_confusables",
+                text,
+                FindConfusables::new().target(*target).try_run(text),
+                Ok(api::find_confusables(text, *target)),
+            );
+            for scripts in script_sets {
+                same(
+                    "find_confusables_with",
+                    text,
+                    FindConfusables::new()
+                        .target(*target)
+                        .allowed_scripts(scripts)
+                        .try_run(text),
+                    api::find_confusables_with(text, *target, scripts),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn find_confusables_builder_names_an_unknown_script() {
+    let err = FindConfusables::new()
+        .allowed_scripts(&["Cyrillic", "Klingon"])
+        .try_run("x")
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidArgument);
+    assert!(err.to_string().contains("Klingon"), "{err}");
+    // The lowercase spelling a `TargetScript` prints names the same script.
+    let found = FindConfusables::new()
+        .allowed_scripts(&["cyrillic"])
+        .try_run("\u{41C}\u{43E}\u{441}\u{43A}\u{432}\u{430}")
+        .unwrap();
+    assert!(found.is_empty());
 }

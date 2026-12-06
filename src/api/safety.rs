@@ -149,7 +149,96 @@ impl std::str::FromStr for TargetScript {
 /// No known input does that. The text it had reached is not returned, because
 /// [`is_confusable`] could still flag it.
 pub fn normalize_confusables(text: &str, target: TargetScript) -> Result<Cow<'_, str>, Error> {
-    normalize_confusables_with(text, target, DigitPolicy::Numeric)
+    NormalizeConfusables::new().target(target).try_run(text)
+}
+
+/// Builder for the TR39 confusable fold, with the options [`normalize_confusables`]
+/// leaves at their defaults: the [`TargetScript`] and the [`DigitPolicy`].
+///
+/// `new()` folds to [`TargetScript::Latin`] under [`DigitPolicy::Numeric`]. The fold is
+/// the one [`normalize_confusables`] documents: cluster by cluster, to a fixed point,
+/// borrowing when nothing changes.
+///
+/// ```
+/// use disarm::api::{DigitPolicy, NormalizeConfusables, TargetScript};
+///
+/// // Devanagari zeros. Numeric keeps the number; tr39 makes the skeleton collide.
+/// let spoof = "g\u{0966}\u{0966}gle";
+/// assert_eq!(NormalizeConfusables::new().try_run(spoof)?, "g00gle");
+/// let tr39 = NormalizeConfusables::new().digit_policy(DigitPolicy::Tr39);
+/// assert_eq!(tr39.try_run(spoof)?, "google");
+///
+/// // Moscow, with a Latin `o`, folded onto Cyrillic.
+/// let cyrillic = NormalizeConfusables::new().target(TargetScript::Cyrillic);
+/// assert_eq!(
+///     cyrillic.try_run("\u{43C}o\u{441}\u{43A}\u{432}\u{430}")?,
+///     "\u{43C}\u{43E}\u{441}\u{43A}\u{432}\u{430}"
+/// );
+/// # Ok::<(), disarm::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NormalizeConfusables {
+    target: TargetScript,
+    digit_policy: DigitPolicy,
+}
+
+// `#[inline]` throughout, for the reason given at `FindConfusables`: a target that is a
+// constant at the call site stays one.
+impl Default for NormalizeConfusables {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            target: TargetScript::Latin,
+            digit_policy: DigitPolicy::Numeric,
+        }
+    }
+}
+
+impl NormalizeConfusables {
+    /// A new builder: [`TargetScript::Latin`], [`DigitPolicy::Numeric`].
+    #[must_use]
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The script whose prototypes the fold writes.
+    #[must_use]
+    #[inline]
+    pub fn target(mut self, target: TargetScript) -> Self {
+        self.target = target;
+        self
+    }
+
+    /// How the fold treats a non-Latin digit.
+    #[must_use]
+    #[inline]
+    pub fn digit_policy(mut self, digit_policy: DigitPolicy) -> Self {
+        self.digit_policy = digit_policy;
+        self
+    }
+
+    /// Fold the confusables in `text`.
+    ///
+    /// # Errors
+    ///
+    /// As [`normalize_confusables`]: if the fold is still changing when its pass budget
+    /// runs out, which no known input does.
+    #[inline]
+    pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        // The Layer-1 fn fails on an unsupported target or policy *string*, which neither
+        // enum can produce, and on a fold that does not settle within its pass budget.
+        //
+        // The *fixed-point* form, not the single-pass `_cow`: folding and canonical
+        // composition expose work for each other, so one pass can return output that
+        // `is_confusable` still flags. It borrows on a no-op exactly as `_cow` does.
+        crate::confusables::normalize_confusables_fixed_cow(
+            text,
+            self.target.as_str(),
+            self.digit_policy.as_str(),
+        )
+        .map_err(Error::from)
+    }
 }
 
 /// How the fold treats non-Latin **digits**.
@@ -193,6 +282,7 @@ pub enum DigitPolicy {
 impl DigitPolicy {
     /// The canonical token (`"numeric"` / `"tr39"`) the bindings pass across the boundary.
     #[must_use]
+    #[inline]
     pub fn as_str(self) -> &'static str {
         match self {
             DigitPolicy::Numeric => "numeric",
@@ -235,53 +325,28 @@ impl std::fmt::Display for DigitPolicy {
     }
 }
 
-/// [`normalize_confusables`] with an explicit [`DigitPolicy`].
-///
-/// Kept as a separate entry point rather than a third parameter on
-/// [`normalize_confusables`]: that function is the crate's most-used security primitive,
-/// and the policy is a rarely-exercised option, so widening it would tax every call site
-/// for something almost none of them set.
-///
-/// ```
-/// use disarm::api::{normalize_confusables_with, DigitPolicy, TargetScript};
-///
-/// // Devanagari zeros. Numeric keeps the number; tr39 makes the skeleton collide.
-/// let spoof = "g\u{0966}\u{0966}gle";
-/// assert_eq!(
-///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Numeric)?,
-///     "g00gle"
-/// );
-/// assert_eq!(
-///     normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39)?,
-///     "google"
-/// );
-/// # Ok::<(), disarm::Error>(())
-/// ```
+/// [`normalize_confusables`] with an explicit [`DigitPolicy`]. Use
+/// [`NormalizeConfusables`], which sets the policy with
+/// [`digit_policy`](NormalizeConfusables::digit_policy).
 ///
 /// # Errors
 ///
 /// As [`normalize_confusables`]: if the fold is still changing when its pass budget runs
 /// out, which no known input does.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `NormalizeConfusables::new().target(..).digit_policy(..).try_run(text)`; \
+            this three-argument form is removed in 1.0"
+)]
 pub fn normalize_confusables_with(
     text: &str,
     target: TargetScript,
     digit_policy: DigitPolicy,
 ) -> Result<Cow<'_, str>, Error> {
-    // The Layer-1 fn fails on an unsupported target or policy *string*, which neither enum
-    // can produce, and on a fold that does not settle within its pass budget, which no
-    // known input reaches.
-    //
-    // #586: the *fixed-point* form, not the single-pass `_cow`. Folding and canonical
-    // composition expose work for each other, so one pass can return output that
-    // `is_confusable` still flags — and every non-Python binding reaches the API through
-    // here, so a single pass made the same call answer differently per language. Borrows
-    // on a no-op exactly as `_cow` does, so the common case still never allocates.
-    crate::confusables::normalize_confusables_fixed_cow(
-        text,
-        target.as_str(),
-        digit_policy.as_str(),
-    )
-    .map_err(Error::from)
+    NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(digit_policy)
+        .try_run(text)
 }
 
 /// True if `text` contains any character confusable with a `target`-script
@@ -446,52 +511,13 @@ pub struct MappedConfusable {
 /// ```
 #[must_use]
 pub fn find_confusables(text: &str, target: TargetScript) -> Vec<MappedConfusable> {
-    find_confusables_with(text, target, &[]).expect("an empty allowed-script list is valid")
+    mapped_confusables(text, target, &[]).expect("an empty allowed-script list is valid")
 }
 
-/// [`find_confusables`], with the scripts the caller considers legitimate.
-///
-/// ASCII punctuation, symbols and digits are never reported, and an ASCII letter is
-/// reported only under a target whose table folds it, as [`is_confusable`] describes.
-///
-/// `find_confusables` asks *"could this character imitate a `target` letter"*, one
-/// character at a time, with no reference to the string around it. That is the right
-/// question for a registry of English brands and the wrong one for a service whose users
-/// write Russian: `Москва` comes back as six findings out of six letters, and a caller
-/// who gates registration on the result has built a registry that rejects its own users'
-/// language.
-///
-/// `allowed_scripts` is how the caller says what legitimate input looks like. A character
-/// belonging to one of those scripts is not reported; everything else still is.
-///
-/// ```
-/// use disarm::api::{find_confusables, find_confusables_with, TargetScript};
-///
-/// // Moscow, in Russian — six findings by default.
-/// assert_eq!(find_confusables("Москва", TargetScript::Latin).len(), 6);
-/// // ...and none once Cyrillic is declared legitimate.
-/// let found = find_confusables_with("Москва", TargetScript::Latin, &["Cyrillic"]).unwrap();
-/// assert!(found.is_empty());
-///
-/// // Not a blanket exemption: a Cyrillic `о` inside a Latin word is still a finding,
-/// // because the caller declared Latin, not Cyrillic.
-/// let mixed = find_confusables_with("hell\u{043E}", TargetScript::Latin, &["Latin"]).unwrap();
-/// assert_eq!(mixed.len(), 1);
-/// ```
-///
-/// **It cannot suppress a scriptless spoof, by construction.** `Common` and `Inherited`
-/// are never allowed whatever the caller passes, and the characters that carry a spoof
-/// without belonging to any script — `ℐ`, `Ⅰ`, `𝐈`, the mathematical alphanumerics —
-/// resolve to `Common`. Declaring a script narrows the false positives without reopening
-/// the whole-script substitutions this function exists to catch.
-///
-/// Script names are the ones [`crate::api::detect_scripts`] returns (`"Cyrillic"`), matched
-/// case-insensitively so the lowercase spelling `target` uses also works.
-///
-/// # Errors
-///
-/// [`Error`] naming the first entry of `allowed_scripts` that is not a known script.
-pub fn find_confusables_with(
+/// The Layer-1 scan as [`MappedConfusable`]s, for the plain function, the builder and the
+/// deprecated form alike.
+#[inline]
+fn mapped_confusables(
     text: &str,
     target: TargetScript,
     allowed_scripts: &[&str],
@@ -502,6 +528,127 @@ pub fn find_confusables_with(
             .map(|(ch, offset, target)| MappedConfusable { ch, offset, target })
             .collect(),
     )
+}
+
+/// Builder for [`find_confusables`], with the scripts the caller considers legitimate.
+///
+/// ASCII punctuation, symbols and digits are never reported, and an ASCII letter is
+/// reported only under a target whose table folds it, as [`is_confusable`] describes.
+///
+/// [`find_confusables`] asks *"could this character imitate a `target` letter"*, one
+/// character at a time, with no reference to the string around it. That is the right
+/// question for a registry of English brands and the wrong one for a service whose users
+/// write Russian: `Москва` comes back as six findings out of six letters, and a caller
+/// who gates registration on the result has built a registry that rejects its own users'
+/// language.
+///
+/// [`allowed_scripts`](Self::allowed_scripts) is how the caller says what legitimate input
+/// looks like. A character belonging to one of those scripts is not reported; everything
+/// else still is.
+///
+/// ```
+/// use disarm::api::{find_confusables, FindConfusables, TargetScript};
+///
+/// // Moscow, in Russian — six findings by default.
+/// assert_eq!(find_confusables("Москва", TargetScript::Latin).len(), 6);
+/// // ...and none once Cyrillic is declared legitimate.
+/// let russian = FindConfusables::new().allowed_scripts(&["Cyrillic"]);
+/// assert!(russian.try_run("Москва")?.is_empty());
+///
+/// // Not a blanket exemption: a Cyrillic `о` inside a Latin word is still a finding,
+/// // because the caller declared Latin, not Cyrillic.
+/// let english = FindConfusables::new().allowed_scripts(&["Latin"]);
+/// assert_eq!(english.try_run("hell\u{043E}")?.len(), 1);
+/// # Ok::<(), disarm::Error>(())
+/// ```
+///
+/// **It cannot suppress a scriptless spoof, by construction.** `Common` and `Inherited`
+/// are never allowed whatever the caller passes, and the characters that carry a spoof
+/// without belonging to any script — `ℐ`, `Ⅰ`, `𝐈`, the mathematical alphanumerics —
+/// resolve to `Common`. Declaring a script narrows the false positives without reopening
+/// the whole-script substitutions this exists to catch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FindConfusables<'a> {
+    target: TargetScript,
+    allowed_scripts: &'a [&'a str],
+}
+
+// `#[inline]` on every step from `new()` to `try_run`. Under `opt-level = "z"` an
+// un-inlined `default()` hands the target back through memory, the scan reads it at run
+// time, and every target's table is linked: `scripts/wasm_size_probe.py` measured 289 KB
+// for the builder against 234 KB for the function it replaces, and 234 KB with the hints.
+impl Default for FindConfusables<'_> {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            target: TargetScript::Latin,
+            allowed_scripts: &[],
+        }
+    }
+}
+
+impl<'a> FindConfusables<'a> {
+    /// A new builder: [`TargetScript::Latin`], no script allowed.
+    #[must_use]
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The script whose letters a reported character could imitate.
+    #[must_use]
+    #[inline]
+    pub fn target(mut self, target: TargetScript) -> Self {
+        self.target = target;
+        self
+    }
+
+    /// The scripts whose characters are not reported, replacing any set before. The builder
+    /// borrows the list, so it is `Copy` and allocates nothing. Names are
+    /// the ones [`crate::api::detect_scripts`] returns (`"Cyrillic"`), matched
+    /// case-insensitively, so the lowercase spelling a [`TargetScript`] prints also works.
+    /// Checked when the builder runs.
+    #[must_use]
+    #[inline]
+    pub fn allowed_scripts(mut self, scripts: &'a [&'a str]) -> Self {
+        self.allowed_scripts = scripts;
+        self
+    }
+
+    /// Every mapped confusable in `text` that is not in an allowed script, with its
+    /// offset and its fold target, in order of appearance.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument), with code
+    /// `unknown_script`, naming the first allowed script that is not a known script.
+    #[inline]
+    pub fn try_run(&self, text: &str) -> Result<Vec<MappedConfusable>, Error> {
+        mapped_confusables(text, self.target, self.allowed_scripts)
+    }
+}
+
+/// [`find_confusables`], with the scripts the caller considers legitimate. Use
+/// [`FindConfusables`], which sets them with
+/// [`allowed_scripts`](FindConfusables::allowed_scripts).
+///
+/// # Errors
+///
+/// [`Error`] naming the first entry of `allowed_scripts` that is not a known script.
+#[deprecated(
+    since = "0.22.0",
+    note = "use `FindConfusables::new().target(..).allowed_scripts(..).try_run(text)`; \
+            this three-argument form is removed in 1.0"
+)]
+pub fn find_confusables_with(
+    text: &str,
+    target: TargetScript,
+    allowed_scripts: &[&str],
+) -> Result<Vec<MappedConfusable>, Error> {
+    FindConfusables::new()
+        .target(target)
+        .allowed_scripts(allowed_scripts)
+        .try_run(text)
 }
 
 // ── Reverse transliteration (romanized Latin → native script) ────────────────

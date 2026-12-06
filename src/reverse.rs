@@ -78,7 +78,10 @@ pub(crate) fn reverse_transliterate_impl(text: &str, lang: &str) -> String {
             // `text` is always valid UTF-8 (it's a `&str`); this guards against a
             // fixed-width byte window slicing *through* a multi-byte char, which
             // would not be valid UTF-8 — skip those `key_len`s. (P8)
-            if let Ok(candidate) = std::str::from_utf8(&bytes[i..i + key_len]) {
+            if let Some(candidate) = bytes
+                .get(i..i + key_len)
+                .and_then(|window| std::str::from_utf8(window).ok())
+            {
                 if let Some(native) = reverse_lookup(candidate, lang) {
                     result.push_str(native);
                     i += key_len;
@@ -102,7 +105,7 @@ pub(crate) fn reverse_transliterate_impl(text: &str, lang: &str) -> String {
         if !matched {
             // Pass through unmatched character verbatim
             // Handle potential multi-byte UTF-8 properly
-            if let Some(ch) = text[i..].chars().next() {
+            if let Some(ch) = text.get(i..).and_then(|rest| rest.chars().next()) {
                 result.push(ch);
                 i += ch.len_utf8();
             } else {

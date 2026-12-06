@@ -90,20 +90,18 @@ script — with the target set to Cyrillic the policy is a no-op and the fold st
 numeric.
 
 ```rust
-use disarm::api::{normalize_confusables, normalize_confusables_with, DigitPolicy, TargetScript};
+use disarm::api::{normalize_confusables, DigitPolicy, NormalizeConfusables, TargetScript};
 
 let spoof = "g\u{0966}\u{0966}gle";
 assert_eq!(normalize_confusables(spoof, TargetScript::Latin).unwrap(), "g00gle");
-assert_eq!(
-    normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39).unwrap(),
-    "google"
-);
+let tr39 = NormalizeConfusables::new().digit_policy(DigitPolicy::Tr39);
+assert_eq!(tr39.try_run(spoof).unwrap(), "google");
 ```
 
-`normalize_confusables_with` is a separate entry point rather than a third parameter on
-`normalize_confusables`. That function is the crate's most-used security primitive and the
-policy is a rarely-set option, so widening it would tax every call site for something
-almost none of them need.
+The policy is an option of the `NormalizeConfusables` builder rather than a third
+parameter on `normalize_confusables`. That function is the crate's most-used security
+primitive and the policy is a rarely-set option, so widening it would tax every call site
+for something almost none of them need.
 
 ## Coverage introspection
 

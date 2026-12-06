@@ -211,8 +211,16 @@ fn the_fold_settles_a_stack_of_any_length() {
             for &n in LENGTHS {
                 let input = stack(pair.base, pair.mark, n);
                 for policy in POLICIES {
-                    let once = d::normalize_confusables_with(&input, target, policy).unwrap();
-                    let twice = d::normalize_confusables_with(&once, target, policy).unwrap();
+                    let once = d::NormalizeConfusables::new()
+                        .target(target)
+                        .digit_policy(policy)
+                        .try_run(&input)
+                        .unwrap();
+                    let twice = d::NormalizeConfusables::new()
+                        .target(target)
+                        .digit_policy(policy)
+                        .try_run(&once)
+                        .unwrap();
                     checked += 1;
                     if once != twice {
                         failures.push(format!("not idempotent: {input:?} {target} {policy}"));

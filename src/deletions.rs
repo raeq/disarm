@@ -165,7 +165,8 @@ struct Line {
 impl Line {
     /// The column the cell covering `column` starts in.
     fn start_of(&self, mut column: usize) -> usize {
-        while matches!(self.slots[column], Slot::Cont) {
+        // A line's first slot is always a `Start`: `push_cell` opens every cell with one.
+        while column > 0 && matches!(self.slots.get(column), Some(Slot::Cont)) {
             column -= 1;
         }
         column
@@ -213,17 +214,21 @@ impl Line {
         while column < to.min(self.slots.len()) {
             let start = self.start_of(column);
             let end = self.end_of(start);
-            let (first, tab) = match &self.slots[start] {
-                Slot::Start(old) => (old.chars().next(), old.starts_with('\t')),
-                Slot::Cont => (None, false),
+            // `start <= column < end <= self.slots.len()`, so the `get`s below find their
+            // slots.
+            let (first, tab) = match self.slots.get(start) {
+                Some(Slot::Start(old)) => (old.chars().next(), old.starts_with('\t')),
+                Some(Slot::Cont) | None => (None, false),
             };
             cleared = cleared.or(first);
-            for slot in &mut self.slots[start..end] {
+            for slot in self.slots.get_mut(start..end).unwrap_or_default() {
                 *slot = Slot::Start(String::new());
             }
             if tab && to < end {
-                self.slots[to] = Slot::Start("\t".to_owned());
-                for slot in &mut self.slots[to + 1..end] {
+                if let Some(slot) = self.slots.get_mut(to) {
+                    *slot = Slot::Start("\t".to_owned());
+                }
+                for slot in self.slots.get_mut(to + 1..end).unwrap_or_default() {
                     *slot = Slot::Cont;
                 }
             }
@@ -252,7 +257,7 @@ impl Line {
             return;
         }
         let start = self.start_of((self.col - 1).min(self.slots.len() - 1));
-        if let Slot::Start(cell) = &mut self.slots[start] {
+        if let Some(Slot::Start(cell)) = self.slots.get_mut(start) {
             cell.push_str(text);
         }
     }
@@ -265,7 +270,7 @@ impl Line {
             return;
         }
         let start = self.start_of(self.slots.len() - 1);
-        if let Slot::Start(cell) = &mut self.slots[start] {
+        if let Some(Slot::Start(cell)) = self.slots.get_mut(start) {
             cell.push_str(text);
         }
     }
@@ -331,8 +336,10 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
             // `U+1160` goes where the controls of rule 3 go, and a cluster can start with it
             // and carry marks after it, which belong to the cell before the cursor.
             let mut cluster = cluster;
-            while let Some(rest) = cluster.strip_prefix(HANGUL_JUNGSEONG_FILLER) {
-                line.attach_last(&cluster[..cluster.len() - rest.len()]);
+            let mut filler = [0; 4];
+            let filler = &*HANGUL_JUNGSEONG_FILLER.encode_utf8(&mut filler);
+            while let Some(rest) = cluster.strip_prefix(filler) {
+                line.attach_last(filler);
                 cluster = rest;
             }
             if cluster.is_empty() {
@@ -348,7 +355,10 @@ pub(crate) fn resolve_deletions_into(text: &str, cr: bool, out: &mut String) -> 
         }
         // A control is a cluster of its own, except `CR` `LF`, which is one cluster.
         for (i, ch) in cluster.char_indices() {
-            let rest = &text[cluster_at + i + ch.len_utf8()..];
+            // `cluster` starts at `cluster_at` in `text`, so this is a character boundary.
+            let rest = text
+                .get(cluster_at + i + ch.len_utf8()..)
+                .unwrap_or_default();
             if ch == DEL {
                 // No display erases on `DEL`, and a terminal ignores it on output (#1252). It
                 // changes neither the line nor the cursor, and `strip_control` removes it later.

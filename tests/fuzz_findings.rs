@@ -10,9 +10,8 @@
 //! no code, so none of those five has a section here.
 
 use disarm::api::{
-    find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables,
-    normalize_confusables_with, DigitPolicy, OnUnknown, Platform, SanitizeFilename, TargetScript,
-    Transliterate,
+    find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables, DigitPolicy,
+    NormalizeConfusables, OnUnknown, Platform, SanitizeFilename, TargetScript, Transliterate,
 };
 #[cfg(feature = "keys")]
 use disarm::api::{search_key, CatalogKey, Scheme, SearchKey, SortKey};
@@ -296,7 +295,11 @@ fn a_fold_cycle_takes_every_mark_however_many() {
                 DigitPolicy::Tr39,
                 DigitPolicy::Preserve,
             ] {
-                let once = normalize_confusables_with(&text, TargetScript::Latin, policy).unwrap();
+                let once = NormalizeConfusables::new()
+                    .target(TargetScript::Latin)
+                    .digit_policy(policy)
+                    .try_run(&text)
+                    .unwrap();
                 assert_eq!(once, base, "{base} + {n} marks ({policy})");
             }
             assert!(!is_confusable(

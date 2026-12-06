@@ -217,7 +217,7 @@ fn confusables_nfc_fixed_point_into(
     let mut conf = String::new();
     let mut nxt = String::new();
     // P-2: once `cur` has been through an NFC pass it is NFC-stable, so when a
-    // later confusables pass changes nothing (`conf == cur`) the trailing NFC
+    // later confusables pass changes nothing (the fold returns `false`) the trailing NFC
     // is a no-op — skip it and stop, sparing a full-string normalization on the
     // terminal iteration. On the first iteration `cur` is the step input, whose
     // NFC-ness is unknown (`canonicalize_strict` reaches this step without an
@@ -226,12 +226,12 @@ fn confusables_nfc_fixed_point_into(
     let mut cur_is_nfc = false;
     let mut settled = false;
     for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
-        confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
-        if conf == cur && cur_is_nfc {
+        let folded = confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
+        if !folded && cur_is_nfc {
             settled = true;
             break;
         }
-        crate::normalize::normalize_into(&conf, Form::Nfc, &mut nxt);
+        crate::normalize::normalize_into(if folded { &conf } else { &cur }, Form::Nfc, &mut nxt);
         if nxt == cur {
             settled = true;
             break;
@@ -278,12 +278,16 @@ fn confusables_mark_fixed_point_into(
         let mut cur_is_nfc = false;
         let mut settled = false;
         for _ in 0..confusables::pass_budget(CONFUSABLE_FIXED_POINT_ITERS) {
-            confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
-            if conf == cur && cur_is_nfc {
+            let folded = confusables::normalize_confusables_into(&cur, target, digits, &mut conf);
+            if !folded && cur_is_nfc {
                 settled = true;
                 break;
             }
-            crate::normalize::normalize_into(&conf, Form::Nfc, &mut nxt);
+            crate::normalize::normalize_into(
+                if folded { &conf } else { &cur },
+                Form::Nfc,
+                &mut nxt,
+            );
             if nxt == cur {
                 settled = true;
                 break;
@@ -457,10 +461,12 @@ pub(super) fn apply_into(
             Ok(true)
         }
         Step::ResolveDeletions => Ok(crate::deletions::resolve_deletions_into(input, false, out)),
-        Step::ConfusablesCtx(target) => {
-            confusables::normalize_confusables_into(input, target, ctx.digit_policy, out);
-            Ok(true)
-        }
+        Step::ConfusablesCtx(target) => Ok(confusables::normalize_confusables_into(
+            input,
+            target,
+            ctx.digit_policy,
+            out,
+        )),
         Step::PolicyPreFold(target) => {
             if ctx.digit_policy == crate::confusables::DigitPolicy::Numeric {
                 return Ok(false);

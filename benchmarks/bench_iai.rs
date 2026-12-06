@@ -29,6 +29,7 @@ use disarm::api::{escape_html, percent_encode, UrlComponent};
 use disarm::api::{find_confusables, is_confusable, normalize_confusables, skeleton_key};
 use disarm::api::{has_anomalies, inspect_anomalies};
 use disarm::api::{normalize, DigitPolicy, NormalizationForm, TargetScript};
+use disarm::api::{sort_key, CatalogKey};
 use disarm::api::{OnUnknown, Transliterate};
 
 use gungraun::{
@@ -60,6 +61,15 @@ fn late_hit_doc() -> String {
     let mut text = doc("ascii_doc");
     text.push('\u{430}');
     text
+}
+
+/// Mixed-script titles, the input `sort_key` and `catalog_key` are for: Cyrillic, Greek and Han
+/// words between Latin ones, so the text alternates between runs a key romanizes and runs it
+/// keeps.
+fn mixed_script_doc() -> String {
+    persona_corpus::build_doc(
+        "Война и мир (War and Peace), Лев Толстой; Les Misérables; Ἰλιάς; 源氏物語 Genji; ",
+    )
 }
 
 /// A short, typical per-call input (a name or a field), where call overhead dominates.
@@ -134,6 +144,8 @@ fn transliterate_more(text: String) -> usize {
 #[bench::mixed_web(doc("mixed_web"))]
 #[bench::homoglyph(homoglyph_doc())]
 #[bench::short(short_unicode())]
+#[bench::latin(doc("latin_doc"))]
+#[bench::mixed_script(mixed_script_doc())]
 fn canonicalize_doc(text: String) -> usize {
     black_box(canonicalize(black_box(&text)).unwrap()).len()
 }
@@ -173,6 +185,31 @@ fn search_key_doc(text: String) -> usize {
     black_box(search_key(black_box(&text), None).unwrap()).len()
 }
 
+// The key builders on ASCII, on clean non-ASCII (accented Latin) and on mixed-script text.
+#[library_benchmark]
+#[bench::ascii(doc("ascii_doc"))]
+#[bench::latin(doc("latin_doc"))]
+#[bench::mixed_script(mixed_script_doc())]
+#[bench::short(short_unicode())]
+fn catalog_key_doc(text: String) -> usize {
+    black_box(
+        black_box(CatalogKey::new())
+            .try_run(black_box(&text))
+            .unwrap(),
+    )
+    .len()
+}
+
+#[library_benchmark]
+#[bench::ascii(doc("ascii_doc"))]
+#[bench::latin(doc("latin_doc"))]
+#[bench::cyrillic(doc("cyrillic_doc"))]
+#[bench::mixed_script(mixed_script_doc())]
+#[bench::short(short_unicode())]
+fn sort_key_doc(text: String) -> usize {
+    black_box(sort_key(black_box(&text), None).unwrap()).len()
+}
+
 #[library_benchmark]
 #[bench::mixed_web(doc("mixed_web"))]
 #[bench::latin(doc("latin_doc"))]
@@ -206,6 +243,8 @@ fn is_confusable_doc(text: String) -> bool {
 #[library_benchmark]
 #[bench::latin(doc("latin_doc"))]
 #[bench::homoglyph(homoglyph_doc())]
+#[bench::ascii(doc("ascii_doc"))]
+#[bench::mixed_script(mixed_script_doc())]
 fn skeleton_key_doc(text: String) -> usize {
     black_box(skeleton_key(black_box(&text), DigitPolicy::Numeric).unwrap()).len()
 }
@@ -270,6 +309,8 @@ library_benchmark_group!(
         strip_obfuscation_doc,
         ml_normalize_doc,
         search_key_doc,
+        catalog_key_doc,
+        sort_key_doc,
         nfkc_doc,
         normalize_confusables_doc,
         find_confusables_doc,

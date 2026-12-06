@@ -33,14 +33,16 @@ fn the_confusables_step_carries_and_applies_a_digit_policy() {
             digit_policy: policy,
             input_len: 0,
         };
-        apply_into(
+        let folded = apply_into(
             Step::ConfusablesCtx(crate::confusables::Target::Latin),
             input,
             &ctx,
             &mut out,
         )
         .expect("the latin target is valid");
-        assert_eq!(out, expected, "{policy:?} on U+0966");
+        // A step that changes nothing leaves `out` alone: the input is the result.
+        let got = if folded { out.as_str() } else { input };
+        assert_eq!(got, expected, "{policy:?} on U+0966");
     }
 }
 
@@ -432,6 +434,24 @@ fn a_common_mark_in_a_script_block_stays_in_its_run() {
     assert_eq!(out, "ko-hi-");
     super::keys::transliterate_preserving_latin_into("\u{3105}\u{3106}", None, &mut out);
     assert_eq!(out, "\u{3105}\u{3106}");
+}
+
+/// The code points `transliterate_preserving_latin_into` keeps by a range check, without
+/// asking `block_script`: Latin-1, Latin Extended-A and -B, IPA, the spacing modifiers,
+/// the combining diacritics and Latin Extended Additional. Every one of them is in a
+/// script the step keeps, so the range check gives the answer the lookup would.
+#[test]
+fn the_latin_ranges_kept_without_a_lookup_are_all_kept_scripts() {
+    for cp in (0x80u32..=0x036F).chain(0x1E00..=0x1EFF) {
+        let Some(ch) = char::from_u32(cp) else {
+            continue;
+        };
+        let script = crate::scripts::block_script(ch);
+        assert!(
+            matches!(script, "Latin" | "Common" | "Inherited" | "Bopomofo"),
+            "U+{cp:04X} is {script}, which sort_key romanizes"
+        );
+    }
 }
 
 /// `is_demojizable` must still cover everything `demojize` rewrites (#990).
@@ -832,6 +852,52 @@ fn run_skips_noop_steps_without_corrupting_buffers() {
         run(steps, "  HELLO   WORLD  ", &ctx).unwrap(),
         "hello world"
     );
+}
+
+/// The confusable fold reports a pass that changes nothing, as every conditional step
+/// does. It reported a change on every call, so a runner swapped in a full copy of text the
+/// fold had left alone, once per pass of each fixed point that holds the step.
+#[test]
+fn the_confusables_step_reports_a_no_op() {
+    let ctx = PresetCtx {
+        lang: None,
+        strict_iso9: false,
+        emoji_cldr: false,
+        digit_policy: crate::confusables::DigitPolicy::Numeric,
+        input_len: 0,
+    };
+    for policy in [
+        crate::confusables::DigitPolicy::Numeric,
+        crate::confusables::DigitPolicy::Tr39,
+        crate::confusables::DigitPolicy::Preserve,
+    ] {
+        let ctx = PresetCtx {
+            digit_policy: policy,
+            ..ctx
+        };
+        let mut out = String::from("spare");
+        for unchanged in ["plain text", "Paypal 01 |\"`", "日本語 café", ""] {
+            assert!(
+                !apply_into(
+                    Step::ConfusablesCtx(Target::Latin),
+                    unchanged,
+                    &ctx,
+                    &mut out
+                )
+                .unwrap(),
+                "{policy:?} {unchanged:?}"
+            );
+            assert_eq!(out, "spare", "a no-op leaves the scratch buffer alone");
+        }
+        assert!(apply_into(
+            Step::ConfusablesCtx(Target::Latin),
+            "pl\u{0430}in",
+            &ctx,
+            &mut out
+        )
+        .unwrap());
+        assert_eq!(out, "plain", "{policy:?}");
+    }
 }
 
 // #431: canonicalize / canonicalize_strict no longer neutralize path
@@ -2393,6 +2459,46 @@ mod proptest_properties {
                 let full = without_fastpath(|| f(&s));
                 prop_assert_eq!(&guarded, &full, "{} fast-path != full on {:?}", name, s);
             }
+        }
+
+        /// `sort_key`'s romanization is its definition: each maximal run of characters
+        /// outside the kept scripts transliterated alone, everything else kept as written.
+        /// Drawn with Cyrillic, Greek, Han and accented Latin dense, so the runs are short
+        /// and many, and with whole languages, which romanize some runs differently.
+        #[test]
+        fn preserving_latin_romanizes_run_by_run(
+            s in proptest::collection::vec(
+                prop_oneof![
+                    3 => prop::sample::select("Война и мир Ἰλιάς 源氏物語 Ελλάδα ко\u{0301}т".chars().collect::<Vec<_>>()),
+                    3 => prop::sample::select("Les Misérables, Über: Đặng Ǆ ɐ ˥ ʰ x\u{0308}".chars().collect::<Vec<_>>()),
+                    2 => any::<char>(),
+                ],
+                0..40,
+            ).prop_map(|cs| cs.into_iter().collect::<String>()),
+            lang in prop::sample::select(vec![None, Some("ru"), Some("el"), Some("ja")]),
+        ) {
+            let mut want = String::new();
+            let mut run = String::new();
+            for ch in s.chars() {
+                if matches!(
+                    crate::scripts::block_script(ch),
+                    "Latin" | "Common" | "Inherited" | "Bopomofo"
+                ) {
+                    want.push_str(&crate::transliterate::transliterate_impl(
+                        &run, lang, crate::ErrorMode::Preserve, "", false, false, false,
+                    ));
+                    run.clear();
+                    want.push(ch);
+                } else {
+                    run.push(ch);
+                }
+            }
+            want.push_str(&crate::transliterate::transliterate_impl(
+                &run, lang, crate::ErrorMode::Preserve, "", false, false, false,
+            ));
+            let mut got = String::from("stale");
+            super::super::keys::transliterate_preserving_latin_into(&s, lang, &mut got);
+            prop_assert_eq!(got, want, "{:?} under {:?}", s, lang);
         }
 
         #[test]

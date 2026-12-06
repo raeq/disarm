@@ -132,9 +132,10 @@ isConfusable('paypal') // => false
 
 Strip diacritics; full Unicode case fold (more aggressive than
 `String.toLowerCase()`); and replace emoji with their plain names
-(`options.stripModifiers` drops skin-tone/variation marks). An emoji CLDR cannot
-name — a regional indicator or a Plane 14 tag character standing alone — becomes
-`'[?]'`, the sentinel `transliterate` writes, in every binding.
+(`options.stripModifiers` drops the skin tones and hair components from each name).
+An emoji CLDR cannot name — a regional indicator or a Plane 14 tag character
+standing alone — becomes `'[?]'`, the sentinel `transliterate` writes, in every
+binding.
 
 ```ts
 stripAccents('café') // => 'cafe'

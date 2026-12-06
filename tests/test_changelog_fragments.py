@@ -264,6 +264,86 @@ def test_no_wrapped_line_opens_a_list() -> None:
     )
 
 
+#: An upgrade note answers one question for a reader scanning a release: does it ask
+#: anything of me? So it holds the action, who takes it, and what does not move, and the
+#: measurements stay in the pull request it cites. `changelog.d/README.md` → "Writing an
+#: upgrade note" is the guide; these limits are the part of it a test can hold.
+UPGRADE_NOTE_MAX_LINES = 6
+UPGRADE_NOTE_MAX_WIDTH = 100
+#: A comma-grouped count such as `141,731` is a measurement. It belongs in the pull request.
+MEASUREMENT_COUNT = re.compile(r"\b\d{1,3}(?:,\d{3})+\b")
+#: `- **Do the thing (#1234, #1235).**`, read with the wrap removed.
+UPGRADE_LEAD = re.compile(r"^- \*\*[^*]+ \(#\d+(?:, #\d+)*\)\.\*\*")
+
+
+def upgrade_note_problems(text: str) -> list[str]:
+    """What breaks the upgrade-note limits, one string per problem, entry by entry."""
+    problems: list[str] = []
+    for entry in re.split(r"\n(?=- )", text.strip()):
+        lines = [line for line in entry.splitlines() if line.strip()]
+        name = " ".join(entry.split())[:50]
+        if not UPGRADE_LEAD.match(" ".join(entry.split())):
+            problems.append(f"{name}: no bold lead-in ending in its issue numbers")
+        if len(lines) > UPGRADE_NOTE_MAX_LINES:
+            problems.append(f"{name}: {len(lines)} lines, over {UPGRADE_NOTE_MAX_LINES}")
+        problems += [
+            f"{name}: a line of {len(line)} columns, over {UPGRADE_NOTE_MAX_WIDTH}"
+            for line in lines
+            if len(line) > UPGRADE_NOTE_MAX_WIDTH
+        ]
+        problems += [
+            f"{name}: the count {count} is a measurement; cite the pull request instead"
+            for count in MEASUREMENT_COUNT.findall(entry)
+        ]
+    return problems
+
+
+def test_a_dense_upgrade_note_is_caught() -> None:
+    """The 0.21.0 note for #1273, as it shipped: eleven lines and four measured counts."""
+    shipped = (
+        "- **Keys move only for a keycap with a removed character beside its selector (#1273, #1275).**\n"
+        "  `canonicalize`, `sort_key` and `skeleton_key` move where a keycap base, `U+FE0F` and `U+20E3`\n"
+        "  have a control or zero-width character before the selector, or a character the key removes\n"
+        "  between the selector and the mark; `canonicalize_strict` moves only on the second case.\n"
+        "  Measured over every scalar value: 141,731 code points move `canonicalize`, `sort_key` and\n"
+        "  `skeleton_key`, 137,468 of them private use; 137,918 move `canonicalize_strict`.\n"
+        "  `search_key`, `catalog_key`, `strip_obfuscation`, `normalize_confusables`, `fold_case`,\n"
+        "  `ml_normalize` and every profile do not move. `strip_format` keeps `#` `U+FE0F` across a\n"
+        "  control or zero-width character (65 code points). Reindex stored keys built from text that\n"
+        "  can hold such a sequence.\n"
+    )
+    problems = upgrade_note_problems(shipped)
+    assert any("10 lines" in p for p in problems)
+    assert sum("is a measurement" in p for p in problems) == 3
+    assert upgrade_note_problems("- **Wide (#1).** " + "x" * 90 + "\n") == [
+        "- **Wide (#1).** xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: a line of 107 columns, over 100"
+    ]
+
+
+def test_a_short_upgrade_note_passes() -> None:
+    good = (
+        "- **Rebuild stored `sort_key` values built under `bg`, `ja`, `ru` or `uk` (#1285).**\n"
+        "  A keycap beside a character those languages romanize differently now keys differently.\n"
+        "  Other languages, other key builders and every profile do not move.\n"
+        "\n"
+        "- **Rename the `log-content` feature to `log` (#1270, #1271).** No output changes.\n"
+    )
+    assert upgrade_note_problems(good) == []
+    assert upgrade_note_problems("- **No issue number here.** Text.\n") == [
+        "- **No issue number here.** Text.: no bold lead-in ending in its issue numbers"
+    ]
+
+
+def test_every_upgrade_fragment_keeps_to_the_upgrade_note_limits() -> None:
+    bad = [
+        f"{path.name}: {problem}"
+        for path in fragments()
+        if (name := FRAGMENT_NAME.match(path.name)) and name.group(1) == "upgrade"
+        for problem in upgrade_note_problems(path.read_text(encoding="utf-8"))
+    ]
+    assert not bad, "an upgrade note breaks the limits in changelog.d/README.md:\n" + "\n".join(bad)
+
+
 def latest_release_headings() -> list[str]:
     """The `###` headings of the most recent release in `CHANGELOG.md`, in order."""
     text = CHANGELOG.read_text(encoding="utf-8")

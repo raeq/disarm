@@ -37,6 +37,10 @@ use aho_corasick::{AhoCorasick, MatchKind};
 /// `LazyLock` rather than a build-time artifact because `aho_corasick` has no const
 /// constructor; the set is three rules, so construction is trivial and happens on first
 /// use of the opt-in path — a caller who never asks for contraction never pays for it.
+#[expect(
+    clippy::expect_used,
+    reason = "three fixed ASCII patterns from the generated table; the tests below build it"
+)]
 static AUTOMATON: LazyLock<AhoCorasick> = LazyLock::new(|| {
     let patterns: Vec<&str> = crate::tables::contraction_rules()
         .iter()
@@ -61,13 +65,18 @@ pub(crate) fn contract(text: &str) -> std::borrow::Cow<'_, str> {
 
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
+    // The matches are ascending, and each starts and ends on a character boundary, so the
+    // `get`s find their text.
     for m in matches {
-        out.push_str(&text[last..m.start()]);
+        out.push_str(text.get(last..m.start()).unwrap_or_default());
         // `pattern()` indexes the same slice the automaton was built from.
-        out.push_str(rules[m.pattern().as_usize()].1);
+        match rules.get(m.pattern().as_usize()) {
+            Some(&(_, replacement)) => out.push_str(replacement),
+            None => out.push_str(text.get(m.range()).unwrap_or_default()),
+        }
         last = m.end();
     }
-    out.push_str(&text[last..]);
+    out.push_str(text.get(last..).unwrap_or_default());
     std::borrow::Cow::Owned(out)
 }
 

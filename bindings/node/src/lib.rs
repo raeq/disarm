@@ -72,10 +72,22 @@ fn to_lexicon(v: Vec<String>) -> HashSet<String> {
 
 // ── Transliteration ───────────────────────────────────────────────────────────
 
-/// Unicode → ASCII with the default scheme (the borrow-on-no-op fast path).
+/// Panics. A test-only entry point: `scripts/measure_binding_panics.py` calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
 #[napi]
-pub fn transliterate(text: String) -> String {
-    api::transliterate(&text).into_owned()
+#[allow(clippy::panic)]
+pub fn panic_probe() -> String {
+    panic!("disarm panic probe")
+}
+
+/// Unicode → ASCII with the default scheme, after the registered replacements.
+#[napi]
+pub fn transliterate(text: String) -> Result<String, NapiError> {
+    api::transliterate(&text)
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|e| map_err(&e))
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`)

@@ -35,9 +35,9 @@ There are two quality tiers to be aware of (see [Language Support](language-supp
     ```rust
     use disarm::api;
 
-    assert_eq!(api::transliterate("café"), "cafe");
-    assert_eq!(api::transliterate("naïve"), "naive");
-    assert_eq!(api::transliterate("Αθήνα"), "Athina");
+    assert_eq!(api::transliterate("café").unwrap(), "cafe");
+    assert_eq!(api::transliterate("naïve").unwrap(), "naive");
+    assert_eq!(api::transliterate("Αθήνα").unwrap(), "Athina");
     ```
 
 === "Ruby"

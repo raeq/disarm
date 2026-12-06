@@ -619,9 +619,11 @@ disarm_terminal_width (
     bool ambiguous_wide);
 
 /** \brief
- *  Unicode → ASCII with the default scheme.
+ *  Unicode → ASCII with the default scheme, after the registered replacements.
+ *
+ *  An error is in the result's `error` half, as for `disarm_transliterate_opts`.
  */
-char *
+DisarmResult_t
 disarm_transliterate (
     char const * text);
 

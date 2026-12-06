@@ -54,7 +54,12 @@ public final class Disarm {
 
     // ── Confusables ────────────────────────────────────────────────────────────
 
-    /** Fold cross-script confusables toward {@code target}, with the numeric digit policy. */
+    /**
+     * Fold cross-script confusables toward {@code target}, with the numeric digit policy.
+     *
+     * @throws DisarmException if the fold is still changing when its pass budget runs out,
+     *     which no known input does
+     */
     public static String normalizeConfusables(String text, TargetScript target) {
         return normalizeConfusables(text, target, DigitPolicy.NUMERIC);
     }
@@ -67,6 +72,9 @@ public final class Disarm {
      * an identifier skeleton wants. The two differ on 47 rows and agree everywhere
      * else. {@link DigitPolicy#TR39} applies to {@link TargetScript#LATIN} only; with any
      * other target it is a no-op.
+     *
+     * @throws DisarmException if the fold is still changing when its pass budget runs out,
+     *     which no known input does
      */
     public static String normalizeConfusables(
             String text, TargetScript target, DigitPolicy digitPolicy) {

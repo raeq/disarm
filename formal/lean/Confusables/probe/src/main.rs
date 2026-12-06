@@ -161,8 +161,8 @@ fn nfd(s: &str) -> String {
 /// Every fold property on one input, one target, one policy.
 fn check_fold(r: &mut Report, s: &str, t: TargetScript, p: DigitPolicy) {
     let tag = format!("{}/{}", t.as_str(), p.as_str());
-    let once = api::normalize_confusables_with(s, t, p).into_owned();
-    let twice = api::normalize_confusables_with(&once, t, p).into_owned();
+    let once = api::normalize_confusables_with(s, t, p).unwrap().into_owned();
+    let twice = api::normalize_confusables_with(&once, t, p).unwrap().into_owned();
     r.tally(&format!("idempotent/{tag}"));
     if once != twice {
         r.hit(&format!("idempotent/{tag}"), format!("{} -> {} -> {}", esc(s), esc(&once), esc(&twice)));
@@ -172,8 +172,8 @@ fn check_fold(r: &mut Report, s: &str, t: TargetScript, p: DigitPolicy) {
         r.hit(&format!("complete/{tag}"), format!("{} -> {}", esc(s), esc(&once)));
     }
     let (c, d) = (nfc(s), nfd(s));
-    let fc = api::normalize_confusables_with(&c, t, p).into_owned();
-    let fd = api::normalize_confusables_with(&d, t, p).into_owned();
+    let fc = api::normalize_confusables_with(&c, t, p).unwrap().into_owned();
+    let fd = api::normalize_confusables_with(&d, t, p).unwrap().into_owned();
     r.tally(&format!("nfc_nfd_fold/{tag}"));
     if fc != fd {
         r.hit(&format!("nfc_nfd_fold/{tag}"), format!("{}: NFC->{} NFD->{}", esc(s), esc(&fc), esc(&fd)));
@@ -359,7 +359,7 @@ fn main() {
                     .collect();
                 let mut out = Vec::new();
                 for p in POLICIES {
-                    out.push(hex(&api::normalize_confusables_with(&s, TargetScript::Latin, p)));
+                    out.push(hex(&api::normalize_confusables_with(&s, TargetScript::Latin, p).unwrap()));
                 }
                 for p in POLICIES {
                     out.push(hex(&api::skeleton_key(&s, p).unwrap()));
@@ -376,7 +376,7 @@ fn main() {
                 ("\u{2126}", "not NFC (OHM SIGN), nothing folds"),
                 ("abc", "NFC, nothing folds"),
             ] {
-                let r = api::normalize_confusables(s, TargetScript::Latin);
+                let r = api::normalize_confusables(s, TargetScript::Latin).unwrap();
                 let kind = if matches!(r, Cow::Borrowed(_)) { "Borrowed" } else { "Owned" };
                 println!(
                     "{}: is_nfc={} -> {} {}",

@@ -10,18 +10,24 @@
 //! public `Error` in the first fallible-module extraction sub-PR (#38).
 
 use crate::tables;
-/// Whether a *detection* should ignore `ch` because it is printable ASCII (#957).
+/// Whether a *detection* should ignore `ch`: printable ASCII that is not a letter the
+/// target's table can fold (#957).
 ///
 /// `"` (U+0022), `` ` `` (U+0060) and `|` (U+007C) are TR39 confusable **sources**, and
 /// the latin table folded them to `''`, `'` and `l` until #1236 moved them to
 /// `skeleton_key`. While it did, `is_confusable` returned `true` for any quoted sentence or
 /// JSON document. Measured over this repository's own prose: 588 of 1,342 pure-ASCII lines.
+/// The rule covers all printable punctuation, symbols and digits rather than those three
+/// code points, so a row added to a table later cannot quietly turn ordinary punctuation
+/// into a detection. The hebrew and arabic tables map 13 such sources between them.
 ///
-/// The rule is the whole printable range rather than those three code points, so a row added
-/// to a table later cannot quietly turn ordinary punctuation into a detection;
-/// `printable_ascii_is_not_a_detection` in the tests below sweeps U+0021–U+007E to hold that.
-/// The cyrillic, hebrew and arabic tables still map ASCII sources, and the rule keeps those
-/// out of the detectors too.
+/// ASCII **letters** are the exception, under `letters_detect`. The cyrillic, hebrew and
+/// arabic tables fold 44 of them (Latin `o` to Cyrillic `о`), and a Latin `o` in a
+/// Cyrillic word is exactly the spoof those targets exist to catch; skipping it made the
+/// fold and the detectors disagree on the characters that matter most there. The latin
+/// table holds no ASCII source, so under it the whole printable range is still skipped,
+/// and ASCII text keeps its fast path. `ascii_letters_are_detections_and_ascii_punctuation_is_not`
+/// in the tests below sweeps U+0021–U+007E under every target to hold both halves.
 ///
 /// **This is not the ASCII fast path #252 O6.1 rejected.** That one would have skipped
 /// ASCII in `normalize_confusables`, which the non-latin targets still rewrite.
@@ -29,8 +35,14 @@ use crate::tables;
 /// Tested before the table probe rather than after, so ASCII text — the common case for a
 /// screen — pays a range check instead of a PHF lookup per character.
 #[inline]
-fn skipped_by_detection(ch: char) -> bool {
-    ch.is_ascii_graphic()
+fn skipped_by_detection(ch: char, letters_detect: bool) -> bool {
+    ch.is_ascii_graphic() && !(letters_detect && ch.is_ascii_alphabetic())
+}
+
+/// Whether an ASCII letter can be a detection under `target_script`: every table but the
+/// latin one maps some ([`skipped_by_detection`]).
+fn ascii_letters_detect(target_script: &str) -> bool {
+    target_script != "latin"
 }
 
 /// The three digit policies, as a type rather than a string (#646 §2).
@@ -54,9 +66,49 @@ pub(crate) enum DigitPolicy {
 }
 
 /// Safety bound on the confusables fixed-point loop, shared by the owned and borrowing
-/// forms. Far above the observed maximum; the `debug_assert` on the way out catches any
-/// future table change that regresses convergence.
+/// forms. Far above the observed maximum. A loop that uses it up while the text is still
+/// changing returns [`crate::ErrorRepr::FoldDidNotConverge`], never its last iterate.
 const MAX_CONFUSABLE_PASSES: usize = 8;
+
+/// The pass budget of one fixed-point loop over the fold: `cap`, unless a test on this
+/// thread has set a smaller one ([`with_pass_budget`]) to reach the error path.
+///
+/// Every such loop, here, in the presets and in the pipeline, reads its budget through
+/// this, so a test can exhaust each of them with input a real budget settles.
+#[inline]
+pub(crate) fn pass_budget(cap: usize) -> usize {
+    #[cfg(test)]
+    if let Some(budget) = TEST_PASS_BUDGET.with(std::cell::Cell::get) {
+        return budget;
+    }
+    cap
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_PASS_BUDGET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with every fold loop on this thread limited to `budget` passes. The budget in
+/// force before the call, if any, applies again when it returns or unwinds.
+#[cfg(test)]
+pub(crate) fn with_pass_budget<T>(budget: usize, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_PASS_BUDGET.with(|b| b.set(self.0));
+        }
+    }
+    let _restore = Restore(TEST_PASS_BUDGET.with(|b| b.replace(Some(budget))));
+    f()
+}
+
+/// What a fixed-point loop over the fold returns when `passes` run out with the text still
+/// changing. The last iterate is not a fixed point, so `is_confusable` may still flag it;
+/// handing it back as success would break the contract every caller relies on.
+pub(crate) fn did_not_converge(passes: usize) -> crate::ErrorRepr {
+    crate::ErrorRepr::FoldDidNotConverge { passes }
+}
 
 /// Validate the `digit_policy` parameter (#561).
 ///
@@ -72,6 +124,15 @@ fn validate_digit_policy(digit_policy: &str) -> Result<(), crate::ErrorRepr> {
 }
 
 impl DigitPolicy {
+    /// The token `from_token` accepts for this value; what `steps()` reports (#646).
+    pub(crate) fn as_token(self) -> &'static str {
+        match self {
+            Self::Numeric => "numeric",
+            Self::Tr39 => "tr39",
+            Self::Preserve => "preserve",
+        }
+    }
+
     /// The one place the wire token maps to the enum.
     ///
     /// The `&str` and enum forms of the fold grew up separately — `normalize_confusables_cow`
@@ -82,15 +143,6 @@ impl DigitPolicy {
     /// # Errors
     ///
     /// [`crate::ErrorRepr::InvalidDigitPolicy`] naming the offending token.
-    /// The token `from_token` accepts for this value; what `steps()` reports (#646).
-    pub(crate) fn as_token(self) -> &'static str {
-        match self {
-            Self::Numeric => "numeric",
-            Self::Tr39 => "tr39",
-            Self::Preserve => "preserve",
-        }
-    }
-
     pub(crate) fn from_token(token: &str) -> Result<Self, crate::ErrorRepr> {
         match token {
             "numeric" => Ok(Self::Numeric),
@@ -279,7 +331,8 @@ pub(crate) fn normalize_confusables_cow<'a>(
 /// `C` with U+0327 composes to `Ç`, which folds back to `C`, ready for the next
 /// cedilla: nine use up [`MAX_CONFUSABLE_PASSES`] and ten outlast it (found by the nightly
 /// fuzz run). Input still changing at the cap goes to [`converge_slow`], which finishes
-/// it span by span and skips a cycle's repeats: a few passes, not one per mark.
+/// it span by span and skips a cycle's repeats: a few passes, not one per mark. If that
+/// runs out of passes too, the result is [`crate::ErrorRepr::FoldDidNotConverge`].
 ///
 /// Borrows on a no-op exactly as `_cow` does (#352): input with nothing to fold is
 /// already a fixed point, so the common case still never allocates.
@@ -293,7 +346,7 @@ pub(crate) fn normalize_confusables_fixed_cow<'a>(
         std::borrow::Cow::Borrowed(s) => return Ok(std::borrow::Cow::Borrowed(s)),
         std::borrow::Cow::Owned(s) => s,
     };
-    for _ in 0..MAX_CONFUSABLE_PASSES {
+    for _ in 0..pass_budget(MAX_CONFUSABLE_PASSES) {
         match normalize_confusables_cow(&cur, target_script, digit_policy)? {
             std::borrow::Cow::Borrowed(_) => return Ok(std::borrow::Cow::Owned(cur)),
             std::borrow::Cow::Owned(next) if next == cur => {
@@ -316,6 +369,21 @@ pub(crate) fn normalize_confusables_fixed_cow<'a>(
 /// starter, since no character's NFD is longer than four, and the excluded-composition
 /// map can touch only a run's first and last copy. Eight leaves copies between them.
 const CYCLE_RUN_MIN: usize = 8;
+
+/// The pass budget of one span in [`converge_span`], on top of one pass per character.
+///
+/// A pass over a span folds or composes something new, takes copies of a mark in a fold
+/// cycle, or moves a copy of a mark to another class. The first kind is bounded by the
+/// longest chain of compositions and folds the tables allow, which is short
+/// ([`MAX_CONFUSABLE_PASSES`] covers it, as it does for the whole string). The second is
+/// bounded once [`skip_cycle`] has skipped a long run: what is left is shorter than
+/// [`CYCLE_RUN_MIN`], and each of those passes takes a copy. The third is not a cycle, so
+/// nothing skips it, and it takes one pass per copy: `g` + U+0327 composes to `ģ`, which
+/// folds to `ġ`, so each pass over `g` and a stack of cedillas turns one cedilla into a
+/// U+0307. That is what the pass per character pays for.
+/// `every_fold_cycle_is_a_self_loop`, `the_longest_fold_cycle_fits_the_span_budget` and
+/// `a_fold_that_moves_a_mark_takes_a_pass_per_copy` hold the three.
+const MAX_SPAN_PASSES: usize = MAX_CONFUSABLE_PASSES + CYCLE_RUN_MIN;
 
 /// The fold's own pass, for [`converge_slow`].
 fn fold_pass<'p>(
@@ -382,12 +450,18 @@ fn cuts_before(ch: char) -> bool {
 /// the whole is checked with one more pass.
 ///
 /// `folds` says whether the pass's fold rewrites a character, for [`skip_cycle`].
+///
+/// # Errors
+///
+/// [`crate::ErrorRepr::FoldDidNotConverge`] when the text, or one of its spans, is still
+/// changing when its pass budget runs out; and whatever `pass` returns.
 pub(crate) fn converge_slow(
     mut text: String,
     pass: &dyn Fn(&str) -> Result<String, crate::ErrorRepr>,
     folds: &dyn Fn(char) -> bool,
 ) -> Result<String, crate::ErrorRepr> {
-    for _ in 0..MAX_CONFUSABLE_PASSES {
+    let budget = pass_budget(MAX_CONFUSABLE_PASSES);
+    for _ in 0..budget {
         let mut next = String::with_capacity(text.len());
         let mut start = 0;
         for (i, ch) in text.char_indices().skip(1) {
@@ -402,8 +476,7 @@ pub(crate) fn converge_slow(
         }
         text = next;
     }
-    debug_assert!(false, "the confusable fold did not converge: {text:?}");
-    Ok(text)
+    Err(did_not_converge(budget))
 }
 
 /// The fixed point of `pass` on one span, skipping the repeats of a fold cycle
@@ -414,9 +487,8 @@ fn converge_span(
     folds: &dyn Fn(char) -> bool,
 ) -> Result<String, crate::ErrorRepr> {
     let mut cur = span.to_owned();
-    // Every pass that changes the span without a cycle to skip takes a mark or folds a
-    // character, so the span's length bounds them.
-    for _ in 0..=cur.chars().count() + MAX_CONFUSABLE_PASSES {
+    let budget = pass_budget(span.chars().count() + MAX_SPAN_PASSES);
+    for _ in 0..budget {
         let next = pass(&cur)?;
         if next == cur {
             return Ok(cur);
@@ -426,8 +498,7 @@ fn converge_span(
             None => next,
         };
     }
-    debug_assert!(false, "the confusable fold did not converge: {cur:?}");
-    Ok(cur)
+    Err(did_not_converge(budget))
 }
 
 /// `text` as runs of one character: `(char, count)`.
@@ -639,10 +710,11 @@ pub(crate) fn find_confusables(
     validate_target_script(target_script)?;
     let allowed = canonical_scripts(allowed_scripts)?;
     let map = tables::resolve_confusable_map(target_script);
+    let letters_detect = ascii_letters_detect(target_script);
 
     let mut out = Vec::new();
     for (ch, offset) in crate::compose::composed(text) {
-        if skipped_by_detection(ch) {
+        if skipped_by_detection(ch, letters_detect) {
             continue;
         }
         if let Some(target) = map.and_then(|m| m.get(&ch)) {
@@ -710,9 +782,10 @@ pub(crate) fn is_confusable(text: &str, target_script: &str) -> Result<bool, cra
     // evade detection (a composed `ç` is confusable; its decomposed `c`+cedilla
     // otherwise is not). See [`crate::compose`].
     let map = tables::resolve_confusable_map(target_script);
+    let letters_detect = ascii_letters_detect(target_script);
     for (ch, _) in crate::compose::composed(text) {
-        // #957: the range check comes first, so ASCII text skips the table probe entirely.
-        if skipped_by_detection(ch) {
+        // #957: the range check comes first, so ASCII punctuation skips the table probe.
+        if skipped_by_detection(ch, letters_detect) {
             continue;
         }
         if map.is_some_and(|m| m.contains_key(&ch)) {
@@ -724,33 +797,75 @@ pub(crate) fn is_confusable(text: &str, target_script: &str) -> Result<bool, cra
 
 #[cfg(test)]
 mod tests {
-    /// #849 review: the doc comment on `validate_target_script` still said
-    /// `"latin"`/`"cyrillic"` after #792 added two more. The list is written twice — once
-    /// as the `match` arms here, once as `TargetScript`'s variants — so hold them together
-    /// rather than relying on both being edited.
-    /// #957: the rule, swept. Printable ASCII is never a detection, whatever the table
-    /// gains later — the three rows that exist today are `"`, `` ` `` and `|`.
+    use super::*;
+
+    /// The rule, swept over printable ASCII under every target, both halves. An ASCII
+    /// letter the table folds is a detection under the cyrillic, hebrew and arabic
+    /// targets, so a Latin `o` in a Cyrillic word is reported as well as folded.
+    /// Punctuation, symbols and digits never are, whatever the table maps them to, so
+    /// quoted prose and JSON stay clean under every target.
     #[test]
-    fn printable_ascii_is_not_a_detection() {
-        // Every supported target, not just Latin: `skipped_by_detection` is target-agnostic
-        // and the contract is stated that way, so a table gained for another script must
-        // not start reporting quoted prose either (#960 review).
+    fn ascii_letters_are_detections_and_ascii_punctuation_is_not() {
+        let mut letters = std::collections::BTreeMap::new();
+        let mut others = std::collections::BTreeMap::new();
         for target in crate::api::TargetScript::ALL {
+            let map = tables::resolve_confusable_map(target.as_str()).unwrap();
             for cp in 0x21u32..0x7Fu32 {
                 let ch = char::from_u32(cp).expect("ASCII is always a scalar value");
                 let s = ch.to_string();
-                assert!(
-                    !is_confusable(&s, target.as_str()).unwrap(),
-                    "U+{cp:04X} {ch:?} is reported as confusable for {target:?}"
-                );
-                assert!(
-                    find_confusables(&s, target.as_str(), &[])
-                        .unwrap()
-                        .is_empty(),
-                    "U+{cp:04X} {ch:?} is located as confusable for {target:?}"
-                );
+                let detected = is_confusable(&s, target.as_str()).unwrap();
+                let found = find_confusables(&s, target.as_str(), &[]).unwrap();
+                if !map.contains_key(&ch) {
+                    assert!(!detected, "U+{cp:04X} {ch:?} ({target:?}) has no row");
+                    assert!(
+                        found.is_empty(),
+                        "U+{cp:04X} {ch:?} ({target:?}) has no row"
+                    );
+                } else if ch.is_ascii_alphabetic() {
+                    assert!(detected, "U+{cp:04X} {ch:?} is not reported ({target:?})");
+                    assert_eq!(found, [(ch, 0, map[&ch])], "{ch:?} ({target:?})");
+                    *letters.entry(target.as_str()).or_insert(0) += 1;
+                } else {
+                    assert!(!detected, "U+{cp:04X} {ch:?} is reported ({target:?})");
+                    assert!(
+                        found.is_empty(),
+                        "U+{cp:04X} {ch:?} is located ({target:?})"
+                    );
+                    *others.entry(target.as_str()).or_insert(0) += 1;
+                }
             }
         }
+        // Neither half is vacuous: the tables hold both kinds of ASCII source.
+        assert_eq!(
+            letters,
+            [("arabic", 4), ("cyrillic", 36), ("hebrew", 4)].into(),
+            "letter rows"
+        );
+        assert_eq!(
+            others,
+            [("arabic", 8), ("cyrillic", 1), ("hebrew", 5)].into(),
+            "punctuation rows"
+        );
+    }
+
+    /// Moscow in Cyrillic with one Latin `o`: the fold makes it all Cyrillic, and the
+    /// detectors say so.
+    #[test]
+    fn a_latin_letter_in_a_cyrillic_word_is_detected_under_the_cyrillic_target() {
+        let word = "\u{43C}o\u{441}\u{43A}\u{432}\u{430}";
+        assert_eq!(
+            normalize_confusables(word, "cyrillic", "numeric").unwrap(),
+            "\u{43C}\u{43E}\u{441}\u{43A}\u{432}\u{430}"
+        );
+        assert!(is_confusable(word, "cyrillic").unwrap());
+        assert_eq!(
+            find_confusables(word, "cyrillic", &[]).unwrap(),
+            [('o', 2, "\u{43E}")]
+        );
+        // English against a non-Latin target reports its look-alike letters.
+        assert!(is_confusable("hello", "cyrillic").unwrap());
+        assert!(!is_confusable("hello", "latin").unwrap());
+        assert!(find_confusables("hello", "latin", &[]).unwrap().is_empty());
     }
 
     /// Both halves. #1236 took the three rows out of the text fold and gave them to the
@@ -777,6 +892,9 @@ mod tests {
         assert_eq!(hits[0].0, '\u{0430}');
     }
 
+    /// The target list is written twice, once as the `match` arms of
+    /// `validate_target_script` and once as `TargetScript`'s variants, so hold them
+    /// together rather than relying on both being edited.
     #[test]
     fn every_target_script_variant_validates() {
         for variant in crate::api::TargetScript::ALL {
@@ -891,7 +1009,6 @@ mod tests {
             }
         }
     }
-    use super::*;
 
     #[test]
     fn test_normalize_confusables_cyrillic() {
@@ -1177,11 +1294,267 @@ mod tests {
         );
     }
 
+    /// A pass that never settles: the first character flips between `a` and `b`. Counts
+    /// its calls.
+    fn never_settles(
+        calls: &std::cell::Cell<usize>,
+    ) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> + '_ {
+        move |text| {
+            calls.set(calls.get() + 1);
+            let mut chars = text.chars();
+            let first = if chars.next() == Some('a') { 'b' } else { 'a' };
+            Ok(std::iter::once(first).chain(chars).collect())
+        }
+    }
+
+    /// The error a loop returns when its budget runs out, as a caller sees it.
+    #[track_caller]
+    fn assert_did_not_converge<T: std::fmt::Debug>(result: Result<T, crate::ErrorRepr>) {
+        let err = crate::Error::from(result.expect_err("an exhausted budget must be an error"));
+        assert_eq!(err.kind(), crate::ErrorKind::ResourceLimit, "{err}");
+        assert_eq!(err.code(), "fold_did_not_converge", "{err}");
+    }
+
+    /// A budget set inside another one gives the outer budget back when it ends, and the
+    /// outer one gives back the real cap.
+    #[test]
+    fn a_nested_pass_budget_restores_the_outer_one() {
+        with_pass_budget(3, || {
+            assert_eq!(pass_budget(99), 3);
+            with_pass_budget(1, || assert_eq!(pass_budget(99), 1));
+            assert_eq!(pass_budget(99), 3);
+        });
+        assert_eq!(pass_budget(99), 99);
+    }
+
+    /// Running out of passes is an error in every build, not a debug assertion and the
+    /// last iterate in release.
+    #[test]
+    fn a_fold_that_does_not_converge_is_an_error() {
+        let calls = std::cell::Cell::new(0);
+        assert_did_not_converge(converge_slow(
+            "abc".to_owned(),
+            &never_settles(&calls),
+            &|_| false,
+        ));
+        let calls = std::cell::Cell::new(0);
+        assert_did_not_converge(converge_span("abc", &never_settles(&calls), &|_| false));
+    }
+
+    /// A span's budget is one pass per character and `MAX_SPAN_PASSES` more, and a pass
+    /// that never settles uses all of it and no more.
+    #[test]
+    fn a_span_has_a_pass_per_character_and_a_constant() {
+        let counts: Vec<usize> = [1, 10, 1_000]
+            .into_iter()
+            .map(|len| {
+                let calls = std::cell::Cell::new(0);
+                let span = "a".repeat(len);
+                assert_did_not_converge(converge_span(&span, &never_settles(&calls), &|_| false));
+                calls.get()
+            })
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                1 + MAX_SPAN_PASSES,
+                10 + MAX_SPAN_PASSES,
+                1_000 + MAX_SPAN_PASSES
+            ]
+        );
+    }
+
+    /// Why the span budget cannot be a constant. `g` + U+0327 composes to `ģ`, which
+    /// folds to `ġ`: each pass turns one cedilla of a stack into a U+0307, and the
+    /// changes span two runs, so [`skip_cycle`] declines. The passes a stack needs grow
+    /// with its length, and fit one per character.
+    #[test]
+    fn a_fold_that_moves_a_mark_takes_a_pass_per_copy() {
+        let folds = folds("latin", false, false);
+        let fold = fold_pass("latin", "numeric");
+        let needed = |n: usize| {
+            let span: String = std::iter::once('g')
+                .chain(std::iter::repeat_n('\u{327}', n))
+                .collect();
+            let budget = (1..=n + MAX_SPAN_PASSES)
+                .find(|&budget| {
+                    with_pass_budget(budget, || converge_span(&span, &fold, &folds)).is_ok()
+                })
+                .unwrap_or_else(|| panic!("g + {n} cedillas did not settle"));
+            assert!(budget > n, "g + {n} cedillas settled in {budget} passes");
+            budget
+        };
+        assert_eq!(needed(40) - needed(20), 20);
+        let settled =
+            normalize_confusables(&format!("g{}", "\u{327}".repeat(200)), "latin", "numeric")
+                .unwrap();
+        assert_eq!(settled, format!("\u{121}{}", "\u{307}".repeat(199)));
+    }
+
+    /// The worst span the tables allow settles inside that budget: a source that folds to
+    /// a cycle's base, then a run of the cycle's mark, at every length either side of
+    /// `CYCLE_RUN_MIN`, under the fold's own pass and the presets' fold-then-normal-form
+    /// pass. The worst takes 11 passes, under the second: the pass that composes
+    /// the first copy, the pass the skip starts from, the seven copies the skip leaves,
+    /// the fold of the last composite, and the pass that confirms.
+    #[test]
+    fn the_longest_fold_cycle_fits_the_span_budget() {
+        let mut worst = (0, String::new());
+        for (base, mark) in [
+            ('C', '\u{327}'),
+            ('\u{C7}', '\u{327}'),
+            ('\u{4AA}', '\u{327}'),
+            ('c', '\u{327}'),
+            ('i', '\u{309}'),
+            ('\u{456}', '\u{309}'),
+        ] {
+            for n in 0..64 {
+                let span: String = std::iter::once(base)
+                    .chain(std::iter::repeat_n(mark, n))
+                    .collect();
+                for policy in [
+                    DigitPolicy::Numeric,
+                    DigitPolicy::Tr39,
+                    DigitPolicy::Preserve,
+                ] {
+                    let tr39 = policy == DigitPolicy::Tr39;
+                    let preserve = policy == DigitPolicy::Preserve;
+                    let folds = folds("latin", tr39, preserve);
+                    let fold = fold_pass("latin", policy.as_token());
+                    let then_nfc = |text: &str| {
+                        let mut folded = String::new();
+                        normalize_confusables_into(text, "latin", policy, &mut folded)?;
+                        let mut out = String::new();
+                        crate::normalize::normalize_into(&folded, "NFC", &mut out)?;
+                        Ok(out)
+                    };
+                    let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] =
+                        [&fold, &then_nfc];
+                    for pass in passes {
+                        // The smallest budget that settles it is the passes it takes.
+                        let needed = (1..=MAX_SPAN_PASSES)
+                            .find(|&budget| {
+                                with_pass_budget(budget, || converge_span(&span, pass, &folds))
+                                    .is_ok()
+                            })
+                            .unwrap_or_else(|| panic!("{span:?} ({policy:?}) did not settle"));
+                        if needed > worst.0 {
+                            worst = (needed, format!("{span:?} ({policy:?})"));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(worst.0, 11, "{worst:?}");
+        assert!(worst.0 < MAX_SPAN_PASSES);
+    }
+
+    /// With a budget of one pass, each loop over the fold meets input that needs more, and
+    /// returns the error rather than the text it had reached. With the real budget the
+    /// same input settles.
+    mod a_budget_of_one {
+        use super::*;
+
+        const STACK: &str = "C\u{327}\u{327}\u{327}";
+
+        fn both<T: std::fmt::Debug>(call: impl Fn() -> Result<T, crate::ErrorRepr>) {
+            assert_did_not_converge(with_pass_budget(1, &call));
+            call().expect("the real budget settles this input");
+        }
+
+        /// `normalize_confusables_fixed_cow`, `converge_slow` and `converge_span`.
+        #[test]
+        fn the_fold() {
+            both(|| normalize_confusables(STACK, "latin", "numeric"));
+        }
+
+        /// The public Rust functions, which the Node, Ruby, Java and C bindings call:
+        /// the error comes back to the caller, not a panic and not the last iterate.
+        #[test]
+        fn the_public_functions() {
+            use crate::api::{self, DisarmStr, TargetScript};
+
+            fn public<T: std::fmt::Debug>(call: impl Fn() -> Result<T, crate::Error>) {
+                let err = with_pass_budget(1, &call).expect_err("an exhausted budget is an error");
+                assert_eq!(err.kind(), crate::ErrorKind::ResourceLimit, "{err}");
+                assert_eq!(err.code(), "fold_did_not_converge", "{err}");
+                call().expect("the real budget settles this input");
+            }
+
+            public(|| api::normalize_confusables(STACK, TargetScript::Latin));
+            for policy in [
+                api::DigitPolicy::Numeric,
+                api::DigitPolicy::Tr39,
+                api::DigitPolicy::Preserve,
+            ] {
+                public(|| api::normalize_confusables_with(STACK, TargetScript::Latin, policy));
+            }
+            public(|| STACK.normalize_confusables(TargetScript::Latin));
+        }
+
+        /// The presets' confusables-then-NFC loop: U+04AA folds to `C`, which composes
+        /// with the cedilla into a source the next pass folds. (The cedilla stack would
+        /// not reach it: `canonicalize` drops a repeated mark first.)
+        #[test]
+        fn the_presets_fold_then_nfc() {
+            both(|| crate::presets::canonicalize("\u{4AA}\u{327}"));
+        }
+
+        /// The outer loop of the cross-script mark strip: removing U+0489 exposes a
+        /// composition the fold must take on another pass.
+        #[test]
+        fn the_mark_strip() {
+            both(|| crate::presets::canonicalize_strict("C\u{489}\u{327}"));
+        }
+
+        /// A key builder iterated under a digit policy other than the default.
+        #[test]
+        fn a_policy_key_builder() {
+            both(|| crate::presets::search_key_with("\u{A760}", None, DigitPolicy::Tr39));
+        }
+
+        /// `Step::FixedPoint` with the cycle skip, in `skeleton_key`.
+        #[test]
+        fn a_fixed_point_step_with_the_cycle_skip() {
+            both(|| crate::presets::skeleton_key(STACK, "numeric"));
+        }
+
+        /// `Step::FixedPoint` without it, in `catalog_key`: the fold turns U+1D14 into
+        /// U+01DD `o`, and the next pass romanizes U+01DD.
+        #[test]
+        fn a_fixed_point_step_without_the_cycle_skip() {
+            both(|| crate::presets::catalog_key("\u{1D14}", None, false));
+        }
+
+        /// A profile's whole-pipeline loop: the control strip lets the next pass compose.
+        #[test]
+        fn a_profile() {
+            let web = crate::pipeline::get_pipeline("normalize_web_input")
+                .unwrap()
+                .unwrap();
+            both(|| web.process("e\u{8}\u{301}"));
+        }
+
+        /// A profile's confusables step, iterated against the profile's normal form.
+        #[test]
+        fn a_profile_fold_step() {
+            let web = crate::pipeline::get_pipeline("normalize_web_input")
+                .unwrap()
+                .unwrap();
+            both(|| web.process(STACK));
+        }
+    }
+
     /// A fold cycle that took two passes to come round would change the string in two
     /// places, or change the starter, and `skip_cycle` would not recognize it: the fold
-    /// would still converge, one pass per mark. So every cycle in the graph of "a mark
-    /// composes onto this fold output, and the result folds to that one" must be a self
-    /// loop. These are the ones the tables hold.
+    /// would take one pass per mark and run out of them on a long run. So every cycle in
+    /// the graph of "marks compose onto this fold output, and the result folds to that
+    /// one" must be a self loop, and the longest path through it must leave the span
+    /// budget room for a cycle's run. These are the ones the tables hold.
+    ///
+    /// The marks compose one at a time, several at once (U+1E09 is `c` with a cedilla
+    /// and an acute), or through the excluded-composition map compose-at-lookup reads
+    /// (U+05E9 U+05C2 to U+FB2B).
     #[test]
     fn every_fold_cycle_is_a_self_loop() {
         use std::collections::{BTreeMap, BTreeSet};
@@ -1192,7 +1565,24 @@ mod tests {
             .filter_map(char::from_u32)
             .filter(|&c| canonical_combining_class(c) > 0)
             .collect();
+        // Every primary composite of more than one mark, with its decomposition.
+        let multi: Vec<(Vec<char>, char)> = (0u32..=0x10_FFFF)
+            .filter_map(char::from_u32)
+            .filter_map(|x| {
+                let nfd: Vec<char> = std::iter::once(x).nfd().collect();
+                let primary = nfd.iter().copied().nfc().eq(std::iter::once(x));
+                (nfd.len() > 2 && primary).then_some((nfd, x))
+            })
+            .collect();
+        assert!(multi.len() > 500, "{}", multi.len());
+        let excluded: Vec<(Vec<char>, char)> = crate::compose::EXCLUDED_COMPOSITIONS
+            .entries()
+            .map(|(key, &x)| (key.chars().collect(), x))
+            .collect();
+        assert!(excluded.len() > 50, "{}", excluded.len());
+
         let mut self_loops = Vec::new();
+        let (mut considered, mut reached) = ([0usize; 3], [0usize; 3]);
         for script in ["latin", "cyrillic", "arabic", "hebrew"] {
             let map = tables::resolve_confusable_map(script).unwrap();
             let starters: BTreeSet<char> = map
@@ -1201,20 +1591,38 @@ mod tests {
                 .collect();
             let mut edges: BTreeMap<char, BTreeSet<char>> = BTreeMap::new();
             for &v in &starters {
+                let base: Vec<char> = std::iter::once(v).nfd().collect();
+                // `(how, the marks, the composite)`.
+                let mut composites: Vec<(usize, String, char)> = Vec::new();
                 for &m in &marks {
                     let composed: Vec<char> = [v, m].into_iter().nfc().collect();
-                    let [x] = composed[..] else { continue };
+                    if let [x] = composed[..] {
+                        composites.push((0, m.to_string(), x));
+                    }
+                }
+                for (how, list) in [(1, &multi), (2, &excluded)] {
+                    for (key, x) in list {
+                        if key.len() > base.len() + usize::from(how == 1) && key.starts_with(&base)
+                        {
+                            composites.push((how, key[base.len()..].iter().collect(), *x));
+                        }
+                    }
+                }
+                for (how, added, x) in composites {
+                    considered[how] += 1;
                     let Some(w) = map.get(&x).and_then(|value| value.chars().last()) else {
                         continue;
                     };
+                    reached[how] += 1;
                     if w == v {
-                        self_loops.push((script, v, m));
+                        self_loops.push((script, v, added));
                     } else {
                         edges.entry(v).or_default().insert(w);
                     }
                 }
             }
-            // Kahn's algorithm: an acyclic graph empties.
+            // Kahn's algorithm: an acyclic graph empties, and the order it empties in
+            // gives the longest path.
             let mut indegree: BTreeMap<char, usize> = BTreeMap::new();
             for (&v, ws) in &edges {
                 indegree.entry(v).or_default();
@@ -1227,10 +1635,14 @@ mod tests {
                 .filter(|&(_, &n)| n == 0)
                 .map(|(&v, _)| v)
                 .collect();
+            let mut depth: BTreeMap<char, usize> = BTreeMap::new();
             let mut removed = 0;
             while let Some(v) = ready.pop() {
                 removed += 1;
+                let here = depth.get(&v).copied().unwrap_or(0);
                 for w in edges.get(&v).into_iter().flatten() {
+                    let d = depth.entry(*w).or_default();
+                    *d = (*d).max(here + 1);
                     let n = indegree.get_mut(w).unwrap();
                     *n -= 1;
                     if *n == 0 {
@@ -1239,15 +1651,21 @@ mod tests {
                 }
             }
             assert_eq!(removed, indegree.len(), "a longer fold cycle ({script})");
+            let longest = depth.values().copied().max().unwrap_or(0);
+            assert!(longest <= 1, "a chain of {longest} folds ({script})");
         }
         assert_eq!(
             self_loops,
             [
-                ("latin", 'C', '\u{327}'),
-                ("latin", 'c', '\u{327}'),
-                ("latin", 'i', '\u{309}'),
+                ("latin", 'C', "\u{327}".to_owned()),
+                ("latin", 'c', "\u{327}".to_owned()),
+                ("latin", 'i', "\u{309}".to_owned()),
             ]
         );
+        // Each way of composing meets the starters, and today no composite of several
+        // marks, and no excluded composition, folds at all.
+        assert!(considered.iter().all(|&n| n > 0), "{considered:?}");
+        assert_eq!(reached[1..], [0, 0]);
     }
 
     /// `skip_cycle` assumes a pass takes fewer than `CYCLE_RUN_MIN - 2` copies of a run:

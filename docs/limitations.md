@@ -681,12 +681,25 @@ keyed as `l`, `''` and `'`. `skeleton_key` keeps every one of those collisions, 
 any quoted text, as it reports `m` in English.
 
 **The detectors do not report them (#957).** `is_confusable` and `find_confusables` skip
-printable ASCII entirely, so a quoted sentence or a JSON document is not a detection. Until
-that landed, `is_confusable` returned `True` for 588 of the 1,342 pure-ASCII lines of this
-repository's own prose, and a caller screening input with it got a positive on anything
-containing a quote. The rule is the whole `U+0021`–`U+007E` range rather than those three
-code points, so a row added to the table later cannot quietly turn ordinary punctuation
-into a detection.
+printable ASCII punctuation, symbols and digits under every target, so a quoted sentence or
+a JSON document is not a detection. Until that landed, `is_confusable` returned `True` for
+588 of the 1,342 pure-ASCII lines of this repository's own prose, and a caller screening
+input with it got a positive on anything containing a quote. The rule covers every
+non-letter in `U+0021`–`U+007E` rather than those three code points, so a row added to a
+table later cannot quietly turn ordinary punctuation into a detection. The hebrew and
+arabic tables fold 13 such characters between them (`'` and `"` to Hebrew letters, `|` to
+Arabic alef, `%` to the Arabic percent sign), and none is reported.
+
+ASCII **letters** are different. The latin table folds none, so English is clean under the
+default target. The cyrillic, hebrew and arabic tables fold 44 of them (`o` to Cyrillic `о`,
+`l` to Hebrew paseq, `o` to Arabic heh), and the detectors report those under those targets:
+a Latin `o` in a Cyrillic word is the spoof the cyrillic target exists to catch, and the
+fold already rewrote it. So English text checked against a non-Latin target reports its
+look-alike letters: `is_confusable("hello", target_script="cyrillic")` is `True`. Over the
+29,639 pure-ASCII lines of this repository's documentation and Python sources, 28,946 are a
+detection under the cyrillic target, 24,547 under hebrew and 24,400 under arabic. Pass
+`target_script` for the script the text is supposed to be in, or `allowed_scripts=["Latin"]`
+to `find_confusables` when Latin is legitimate there.
 
 The two halves are independent and both are tested: the skeleton still rewrites all three,
 and the text surfaces and the detectors leave them alone.

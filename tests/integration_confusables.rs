@@ -5,7 +5,14 @@
 //! adds seven Greek/Cyrillic pairs, #436 folds the bare iota to the i-class
 //! (reverting #343's vertical-bar re-point).
 
-use disarm::api::{normalize_confusables as nc, TargetScript};
+use disarm::api::{self, TargetScript};
+
+/// The fold, unwrapped: nothing here comes near its pass budget.
+fn nc(text: &str, target: TargetScript) -> String {
+    api::normalize_confusables(text, target)
+        .unwrap()
+        .into_owned()
+}
 
 const LATIN: TargetScript = TargetScript::Latin;
 const CYR: TargetScript = TargetScript::Cyrillic;

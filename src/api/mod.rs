@@ -1,4 +1,4 @@
-//! Layer 2: the idiomatic, pyo3-free Rust API — the crates.io surface (#38).
+//! Layer 2: the idiomatic, pyo3-free Rust API — the crates.io surface.
 //!
 //! These wrap the Layer-1 algorithm modules with typed parameters and infallible
 //! signatures where the type system already rules out the error. The PyO3 shims

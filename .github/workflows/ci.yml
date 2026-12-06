@@ -712,13 +712,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # Not the workflow's `-D warnings`. The question here is whether the floor builds, and
-    # the lint gate is the `lint` job's, on stable. An older rustc lints differently: 1.88
-    # calls `HANGUL_SYLLABLE_COUNT` (src/tables/mod.rs) dead, because only a `const _`
-    # assertion reads it, and 1.91 does not. A consumer never sees either, since cargo caps
-    # the lints of a registry dependency.
-    env:
-      RUSTFLAGS: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

@@ -431,9 +431,9 @@ fn canonical_ideograph(ch: char) -> char {
 /// the static `COMPAT_JAMO` table in `hangul`.
 fn lookup_hangul_static(ch: char) -> Option<&'static str> {
     let code = ch as u32;
-
-    if (0xAC00..=0xD7A3).contains(&code) {
-        let idx = (code - 0xAC00) as usize;
+    // A code point below U+AC00 wraps to a huge index, so one comparison bounds both ends.
+    let idx = code.wrapping_sub(0xAC00) as usize;
+    if idx < HANGUL_SYLLABLE_COUNT {
         // Flat indexed slice into the packed blob (#237 item 3). `HANGUL_OFFSETS` has
         // `HANGUL_SYLLABLE_COUNT + 1` entries, so `idx` and `idx + 1` are always
         // in bounds for a valid syllable; `get`s keep an unexpected future

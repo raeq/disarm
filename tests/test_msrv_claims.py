@@ -288,6 +288,22 @@ def test_the_msrv_job_builds_both_feature_sets_at_that_version() -> None:
         assert "--locked" in run, "build the committed lockfile, as the release packages it"
 
 
+def test_the_msrv_job_denies_warnings_like_every_other_build() -> None:
+    """A warning only the floor's rustc emits is a warning a contributor never sees.
+
+    The job first ran with `RUSTFLAGS: ""`, because 1.88 called `HANGUL_SYLLABLE_COUNT`
+    dead (only a `const _` assertion read it) and 1.91 did not. The lookup now reads the
+    constant, so the job keeps the workflow's `-D warnings`.
+    """
+    workflow_flags = yaml.safe_load(CI.read_text(encoding="utf-8"))["env"]["RUSTFLAGS"]
+    assert "-D warnings" in workflow_flags
+    job_env = _msrv_job().get("env", {})
+    assert "RUSTFLAGS" not in job_env, (
+        f"the msrv job overrides RUSTFLAGS with {job_env['RUSTFLAGS']!r}; "
+        "fix the warning at the floor instead"
+    )
+
+
 def test_the_roll_up_waits_for_the_msrv_job() -> None:
     rollup = _ci_jobs()["all-ok"]
     assert MSRV_JOB in rollup["needs"]

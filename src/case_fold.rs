@@ -53,7 +53,8 @@ pub(crate) fn fold_case_cow(text: &str) -> std::borrow::Cow<'_, str> {
     let mut out: Option<String> = None;
     let start_owned = |i: usize| {
         let mut s = String::with_capacity(text.len() + text.len() / 10);
-        s.push_str(&text[..i]);
+        // `i` comes from `char_indices`, so it is a character boundary.
+        s.push_str(text.get(..i).unwrap_or_default());
         s
     };
     for (i, ch) in text.char_indices() {

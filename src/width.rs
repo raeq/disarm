@@ -47,7 +47,7 @@ fn width_class(cp: u32) -> u8 {
             Ordering::Equal
         }
     }) {
-        Ok(i) => WIDTH_RANGES[i].2,
+        Ok(i) => WIDTH_RANGES.get(i).map_or(1, |&(_, _, width)| width),
         Err(_) => 1,
     }
 }

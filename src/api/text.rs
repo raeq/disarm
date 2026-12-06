@@ -636,8 +636,8 @@ pub fn percent_encode(text: &str, component: UrlComponent) -> String {
 /// Expand emoji sequences in `text` to their CLDR short-name text descriptions
 /// (e.g. `"😀"` → `"grinning face"`). The matching engine handles ZWJ sequences,
 /// skin-tone modifiers, flag/keycap sequences, and presentation selectors;
-/// `strip_modifiers` drops the modifier suffix (`": light skin tone"`, etc.) from
-/// each name. Pure-ASCII input is returned unchanged.
+/// `strip_modifiers` drops the skin tones and hair components from each name, as
+/// [`Demojize::strip_modifiers`] says. Pure-ASCII input is returned unchanged.
 ///
 /// An emoji the CLDR table cannot name becomes `[?]`, the sentinel
 /// [`transliterate`](crate::api::transliterate) writes for a character it cannot
@@ -719,7 +719,10 @@ impl Demojize {
         Self::default()
     }
 
-    /// Drop the modifier suffix (`": light skin tone"`, etc.) from each name.
+    /// Drop the skin tones and the hair components (`red hair`, `curly hair`, `white hair`,
+    /// `bald`) from each name and keep the rest: `"thumbs up: medium skin tone"` becomes
+    /// `"thumbs up"`, and `"flag: United States"` stays whole. `blond hair` and `beard`
+    /// stay, because they name base emoji (`U+1F471`, `U+1F9D4`), not a modifier.
     #[must_use]
     pub fn strip_modifiers(mut self, strip_modifiers: bool) -> Self {
         self.strip_modifiers = strip_modifiers;

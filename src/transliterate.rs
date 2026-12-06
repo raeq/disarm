@@ -451,6 +451,56 @@ pub(crate) fn transliterate_impl<'a>(
     out
 }
 
+/// [`transliterate_impl`] under the default scheme, appended to `out` rather than returned.
+///
+/// For a caller that romanizes many short runs into one buffer, as `sort_key` does: a run
+/// costs no buffer of its own unless it holds a character that has to be composed first.
+/// It appends exactly what `transliterate_impl` returns, and writes no debug log record.
+pub(crate) fn transliterate_append(
+    text: &str,
+    lang: Option<&str>,
+    error_mode: ErrorMode,
+    replace_with: &str,
+    out: &mut String,
+) {
+    if text.is_ascii() {
+        out.push_str(text);
+        return;
+    }
+    let start = out.len();
+    out.reserve(estimate_capacity(text));
+    if transliterate_dispatch(
+        text,
+        lang,
+        error_mode,
+        replace_with,
+        false,
+        false,
+        false,
+        None,
+        false,
+        true,
+        out,
+    ) {
+        return;
+    }
+    // The run met a character to compose: drop what it wrote and redo the run over the
+    // composed text, as `transliterate_impl_inner` does.
+    out.truncate(start);
+    let composed: String = crate::compose::composed(text).map(|(ch, _)| ch).collect();
+    out.push_str(&transliterate_total(
+        &composed,
+        lang,
+        error_mode,
+        replace_with,
+        false,
+        false,
+        false,
+        None,
+        false,
+    ));
+}
+
 /// Scan `text` and return every character that has no transliteration —
 /// `(char, byte_offset)` in order of appearance (#184). "No transliteration"
 /// means the character reaches the unmapped branch of the engine: no table
@@ -523,7 +573,8 @@ fn transliterate_impl_inner<'a>(
     // used to pay. Mark-free input — the overwhelming common case — completes here in one
     // pass.
     let collector_start = untranslatable.as_ref().map(|c| c.len());
-    if let Some(out) = transliterate_dispatch(
+    let mut result = String::with_capacity(estimate_capacity(text));
+    if transliterate_dispatch(
         text,
         lang,
         error_mode,
@@ -534,8 +585,9 @@ fn transliterate_impl_inner<'a>(
         untranslatable.as_deref_mut(),
         stop_on_first,
         true,
+        &mut result,
     ) {
-        return out;
+        return Cow::Owned(result);
     }
 
     // A combining mark / jamo appeared, so the fast attempt bailed. Drop any partial
@@ -566,8 +618,7 @@ fn transliterate_impl_inner<'a>(
         tones,
         untranslatable.as_deref_mut(),
         stop_on_first,
-    )
-    .into_owned();
+    );
     if let (Some(collector), Some(start)) = (untranslatable, start) {
         // The character reported is the input's at that offset, not the composed one,
         // which the input may not contain (#1040).
@@ -599,13 +650,13 @@ fn remap_composed_offset(composed_offset: usize, origin: &[(usize, usize)]) -> u
 /// [`transliterate_impl_inner`], which composes the input at the boundary (#477)
 /// before dispatching here.
 ///
-/// Returns `None` **only** as a control-flow signal: with `detect_compose = true` the run
-/// hit a char needing composition and bailed (the caller must redo over the composed
-/// buffer). It is *not* a "no output" case — a successful run is always `Some` (a `Cow`
-/// that may borrow or own). With `detect_compose = false` the result is always `Some`.
+/// Appends the transliteration to `result` and returns `true`. Returns `false` **only** as a
+/// control-flow signal: with `detect_compose = true` the run hit a char needing composition
+/// and bailed, leaving part of a run in `result` (the caller must cut it back and redo over
+/// the composed buffer). With `detect_compose = false` it always returns `true`.
 #[allow(clippy::too_many_arguments)]
-fn transliterate_dispatch<'a>(
-    text: &'a str,
+fn transliterate_dispatch(
+    text: &str,
     lang: Option<&str>,
     error_mode: ErrorMode,
     replace_with: &str,
@@ -615,7 +666,8 @@ fn transliterate_dispatch<'a>(
     untranslatable: Option<&mut Vec<(char, usize)>>,
     stop_on_first: bool,
     detect_compose: bool,
-) -> Option<Cow<'a, str>> {
+    result: &mut String,
+) -> bool {
     // Resolve lang="auto" to detected language code.
     let resolved: Option<String>;
     let lang = if lang == Some("auto") {
@@ -657,6 +709,7 @@ fn transliterate_dispatch<'a>(
             untranslatable,
             stop_on_first,
             detect_compose,
+            result,
         )
     } else if gost7034 {
         transliterate_run(
@@ -675,6 +728,7 @@ fn transliterate_dispatch<'a>(
             untranslatable,
             stop_on_first,
             detect_compose,
+            result,
         )
     } else {
         let builtin_lang_map = lang.and_then(tables::resolve_lang_map);
@@ -697,6 +751,7 @@ fn transliterate_dispatch<'a>(
                 untranslatable,
                 stop_on_first,
                 detect_compose,
+                result,
             ),
             Some(registered) => transliterate_run_registered(
                 text,
@@ -709,20 +764,17 @@ fn transliterate_dispatch<'a>(
                 untranslatable,
                 stop_on_first,
                 detect_compose,
+                result,
             ),
         }
     }
 }
 
-/// [`transliterate_dispatch`] with `detect_compose = false`: a run that never bails, for
-/// the compose pass and the NFKC recovery pass.
+/// [`transliterate_dispatch`] with `detect_compose = false`, into a buffer of its own: a run
+/// that never bails, for the compose pass and the NFKC recovery pass.
 #[allow(clippy::too_many_arguments)]
-#[expect(
-    clippy::expect_used,
-    reason = "the run's only `return None` sits behind `detect_compose`, which is false here"
-)]
-fn transliterate_total<'a>(
-    text: &'a str,
+fn transliterate_total(
+    text: &str,
     lang: Option<&str>,
     error_mode: ErrorMode,
     replace_with: &str,
@@ -731,7 +783,10 @@ fn transliterate_total<'a>(
     tones: bool,
     untranslatable: Option<&mut Vec<(char, usize)>>,
     stop_on_first: bool,
-) -> Cow<'a, str> {
+) -> String {
+    let mut result = String::with_capacity(estimate_capacity(text));
+    // The run's only early return sits behind `detect_compose`, which is false here, so
+    // the flag is always `true` and `result` always holds the whole transliteration.
     transliterate_dispatch(
         text,
         lang,
@@ -743,8 +798,9 @@ fn transliterate_total<'a>(
         untranslatable,
         stop_on_first,
         false,
-    )
-    .expect("a run with detect_compose = false never bails")
+        &mut result,
+    );
+    result
 }
 
 /// [`transliterate_run`] for a language with a registered table, taken once for the
@@ -752,8 +808,8 @@ fn transliterate_total<'a>(
 /// Out of line, so the common path's frame holds no `Arc` to drop.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
-fn transliterate_run_registered<'a>(
-    text: &'a str,
+fn transliterate_run_registered(
+    text: &str,
     builtin_lang_map: Option<&'static phf::Map<char, &'static str>>,
     registered: std::sync::Arc<HashMap<char, String>>,
     error_mode: ErrorMode,
@@ -763,8 +819,9 @@ fn transliterate_run_registered<'a>(
     untranslatable: Option<&mut Vec<(char, usize)>>,
     stop_on_first: bool,
     detect_compose: bool,
-) -> Option<Cow<'a, str>> {
-    let out = transliterate_run(
+    result: &mut String,
+) -> bool {
+    let completed = transliterate_run(
         text,
         |ch| {
             builtin_lang_map
@@ -781,10 +838,11 @@ fn transliterate_run_registered<'a>(
         untranslatable,
         stop_on_first,
         detect_compose,
+        result,
     );
     // The table is released here, after the whole text.
     drop(registered);
-    out
+    completed
 }
 
 /// Default-table lookup, honouring the `tones` flag (toned vs toneless pinyin).
@@ -828,9 +886,13 @@ fn first_non_ascii(bytes: &[u8]) -> usize {
 /// `lookup` so LLVM emits one tight, branch-lean loop per lookup mode (#235
 /// item 3). `lookup` returns the primary mapping for a character (mode-specific
 /// table, falling back to the default table), or `None` if unmapped.
+///
+/// Appends to `result`, which may already hold text: nothing here reads what was there
+/// before (the Indic pop only follows a consonant this run appended). Returns `false`
+/// when `detect_compose` bails, `true` otherwise.
 #[allow(clippy::too_many_arguments)]
-fn transliterate_run<'a, F>(
-    text: &'a str,
+fn transliterate_run<F>(
+    text: &str,
     lookup: F,
     error_mode: ErrorMode,
     replace_with: &str,
@@ -841,11 +903,11 @@ fn transliterate_run<'a, F>(
     mut untranslatable: Option<&mut Vec<(char, usize)>>,
     stop_on_first: bool,
     detect_compose: bool,
-) -> Option<Cow<'a, str>>
+    result: &mut String,
+) -> bool
 where
     F: Fn(char) -> Option<Cow<'static, str>>,
 {
-    let mut result = String::with_capacity(estimate_capacity(text));
     let mut prev_class = ScriptClass::None;
     // Track last char appended to `result` — avoids O(n) `result.chars().last()` scan.
     let mut last_appended: Option<char> = None;
@@ -907,7 +969,7 @@ where
         // composed buffer. `detect_compose` is false on that compose-buffer pass, so a
         // leftover lone mark there does not re-trigger the bail.
         if detect_compose && crate::compose::could_compose(ch) {
-            return None;
+            return false;
         }
 
         let char_class = classify_char(ch);
@@ -1003,7 +1065,7 @@ where
             let genuinely_untranslatable = handle_unmapped(
                 ch,
                 byte_offset,
-                &mut result,
+                result,
                 &mut last_appended,
                 &mut prev_class,
                 untranslatable.as_deref_mut(),
@@ -1023,7 +1085,7 @@ where
         }
     }
 
-    Some(Cow::Owned(result))
+    true
 }
 
 /// Handle a character with no table mapping: attempt NFKC compatibility
@@ -2304,6 +2366,39 @@ mod tests {
             fn transliterate_ascii_passthrough(s in "[a-zA-Z0-9 ]{0,100}") {
                 let result = transliterate_impl(&s, None, ErrorMode::Replace, "[?]", false, false, false);
                 prop_assert_eq!(&result, &s);
+            }
+
+            /// `transliterate_append` adds exactly what `transliterate_impl` returns, after
+            /// whatever `out` already held. The alphabet reaches each path that writes
+            /// `out` in an unusual way: a mark or a leading jamo makes the run start over on
+            /// composed text, a virama after a consonant takes back the consonant's `a`, an
+            /// unmapped character goes to the error mode, and an ideograph after a letter
+            /// adds a space. The prefix ends in a letter and an `a`, so a run that read or
+            /// cut back the text before it would show here.
+            #[test]
+            fn transliterate_append_adds_what_transliterate_returns(
+                prefix in prop::sample::select(vec!["", "ka", "北京", "x\u{0915}"]),
+                s in proptest::collection::vec(
+                    prop_oneof![
+                        3 => prop::sample::select(
+                            "Москва ко\u{0301}т कि\u{094D}षा 北京 서울 \u{1100}\u{1161} ǅ ① \u{E000} \u{0378}é a"
+                                .chars()
+                                .collect::<Vec<_>>(),
+                        ),
+                        1 => any::<char>(),
+                    ],
+                    0..24,
+                ).prop_map(|cs| cs.into_iter().collect::<String>()),
+                lang in prop::sample::select(vec![None, Some("ru"), Some("hi"), Some("ja"), Some("auto")]),
+                mode in prop::sample::select(vec![ErrorMode::Preserve, ErrorMode::Ignore, ErrorMode::Replace]),
+            ) {
+                let mut got = prefix.to_owned();
+                transliterate_append(&s, lang, mode, "[?]", &mut got);
+                let want = format!(
+                    "{prefix}{}",
+                    transliterate_impl(&s, lang, mode, "[?]", false, false, false)
+                );
+                prop_assert_eq!(got, want, "{:?} under {:?} {:?}", s, lang, mode);
             }
         }
     }

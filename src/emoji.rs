@@ -482,16 +482,54 @@ pub(crate) fn advance_past_trailing_modifiers(win: &mut CharWindow<'_>) {
     }
 }
 
-/// Strip modifier suffixes (": light skin tone", etc.) from a CLDR short name
-/// when `strip_modifiers` is true.
+/// The CLDR names of the skin-tone modifiers `U+1F3FB`..`U+1F3FF` and the hair components
+/// `U+1F9B0`..`U+1F9B3`: the qualifier parts `strip_modifiers` drops.
+///
+/// `blond hair` and `beard` are not here. They qualify the names of the base emoji
+/// `U+1F471` (`person: blond hair`) and `U+1F9D4` (`person: beard`), not a modifier
+/// applied to another emoji, and dropping them would name both `person`, as `U+1F9D1` is.
+const MODIFIER_PARTS: [&str; 9] = [
+    "light skin tone",
+    "medium-light skin tone",
+    "medium skin tone",
+    "medium-dark skin tone",
+    "dark skin tone",
+    "red hair",
+    "curly hair",
+    "white hair",
+    "bald",
+];
+
+/// Write the CLDR short name `name` as [`pad_emoji_replacement`] writes a replacement,
+/// without its [modifier parts](MODIFIER_PARTS) when `strip_modifiers` is true.
+///
+/// A qualifier is the text after `": "`, in parts separated by `", "`. Only the parts that
+/// name a skin tone or a hair component go, and the `": "` with them when none is left:
+/// `"thumbs up: medium skin tone"` is written `"thumbs up"`, `"person running: light skin
+/// tone, facing right"` is written `"person running: facing right"`, and `"flag: United
+/// States"` whole. Cutting every name at its first `": "` would name every country flag
+/// `flag`.
 #[inline]
-pub(crate) fn strip_modifier_suffix(name: &str, strip_modifiers: bool) -> &str {
-    if strip_modifiers {
-        if let Some(base_end) = name.find(": ") {
-            return &name[..base_end];
-        }
+pub(crate) fn pad_emoji_name(result: &mut String, name: &str, strip_modifiers: bool) {
+    let qualified = if strip_modifiers {
+        name.split_once(": ")
+    } else {
+        None
+    };
+    let Some((base, qualifier)) = qualified else {
+        pad_emoji_replacement(result, name);
+        return;
+    };
+    pad_emoji_replacement(result, base);
+    let mut separator = ": ";
+    for part in qualifier
+        .split(", ")
+        .filter(|part| !MODIFIER_PARTS.contains(part))
+    {
+        result.push_str(separator);
+        result.push_str(part);
+        separator = ", ";
     }
-    name
 }
 
 /// Whether `ch`, emitted straight after an emoji name, needs a space in front of it.
@@ -1100,8 +1138,7 @@ fn demojize_scan<const FAST: bool>(
         }
 
         if let Some((name, consumed)) = match_emoji_at(win.as_slice()) {
-            let replacement = strip_modifier_suffix(name, strip_modifiers);
-            pad_emoji_replacement(result, replacement);
+            pad_emoji_name(result, name, strip_modifiers);
             win.advance(consumed);
             advance_past_trailing_modifiers(&mut win);
             last_was_emoji = true;
@@ -1798,6 +1835,70 @@ mod tests {
             demojize_rust("\u{2764}\u{FE0F}\u{200D}\u{1F525}", false),
             "heart on fire"
         );
+    }
+
+    /// Over every name in both tables, `strip_modifiers` drops a qualifier part exactly
+    /// when the row's key holds the skin tone or hair component the part names, and keeps
+    /// every other part. The parts to drop come from each key and the table's own names
+    /// for `U+1F3FB`..`U+1F3FF` and `U+1F9B0`..`U+1F9B3`, not from the list the code reads.
+    #[test]
+    fn stripping_modifiers_keeps_every_other_part_of_every_name() {
+        let modifiers: Vec<(u32, &str)> = (0x1F3FB..=0x1F3FF)
+            .chain(0x1F9B0..=0x1F9B3)
+            .filter_map(|cp| Some((cp, tables::lookup_emoji_single(char::from_u32(cp)?)?)))
+            .collect();
+        assert_eq!(modifiers.len(), 9, "{modifiers:?}");
+        let stripped = |name: &str| {
+            let mut out = String::new();
+            pad_emoji_name(&mut out, name, true);
+            out
+        };
+        let (mut dropped, mut kept) = (0usize, 0usize);
+        let mut wrong = Vec::new();
+        for table in [
+            include_str!("tables/data/emoji_single.tsv"),
+            include_str!("tables/data/emoji_multi.tsv"),
+        ] {
+            let rows = table
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| l.split_once('\t'));
+            for (key, name) in rows {
+                let in_key: Vec<&str> = key
+                    .split('_')
+                    .filter_map(|hex| u32::from_str_radix(hex, 16).ok())
+                    .filter_map(|cp| modifiers.iter().find(|(m, _)| *m == cp))
+                    .map(|&(_, part)| part)
+                    .collect();
+                let expected = match name.split_once(": ") {
+                    None => name.to_owned(),
+                    Some((base, qualifier)) => {
+                        let rest: Vec<&str> = qualifier
+                            .split(", ")
+                            .filter(|part| !in_key.contains(part))
+                            .collect();
+                        dropped += usize::from(rest.len() < qualifier.split(", ").count());
+                        kept += usize::from(!rest.is_empty());
+                        if rest.is_empty() {
+                            base.to_owned()
+                        } else {
+                            format!("{base}: {}", rest.join(", "))
+                        }
+                    }
+                };
+                if stripped(name) != expected {
+                    wrong.push((key, name, stripped(name)));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} names lose or keep the wrong parts, e.g. {:?}",
+            wrong.len(),
+            wrong.iter().take(4).collect::<Vec<_>>()
+        );
+        // Both halves were exercised: names with a part to drop, and names with one to keep.
+        assert!(dropped > 0 && kept > 0, "{dropped} {kept}");
     }
 
     /// The selector rule, class by class (Copilot review on #1015).

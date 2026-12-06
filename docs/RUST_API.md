@@ -32,8 +32,9 @@ Some of `disarm::api` compiles only with its cargo feature; [Feature flags](#fea
 lists which.
 
 The public enums are `#[non_exhaustive]` and implement `FromStr` + `Display`; the
-no-op-returning transforms (`strip_accents`, `fold_case`, `normalize_confusables`, …)
-return `Cow<'_, str>` and borrow on the unchanged path. Pure functions are `#[must_use]`.
+no-op-returning transforms (`strip_accents`, `fold_case`, …) return `Cow<'_, str>` and
+borrow on the unchanged path, and `normalize_confusables` returns one inside a `Result`.
+Pure functions are `#[must_use]`.
 
 ### Wide functions get builders
 

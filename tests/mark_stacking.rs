@@ -211,8 +211,8 @@ fn the_fold_settles_a_stack_of_any_length() {
             for &n in LENGTHS {
                 let input = stack(pair.base, pair.mark, n);
                 for policy in POLICIES {
-                    let once = d::normalize_confusables_with(&input, target, policy);
-                    let twice = d::normalize_confusables_with(&once, target, policy);
+                    let once = d::normalize_confusables_with(&input, target, policy).unwrap();
+                    let twice = d::normalize_confusables_with(&once, target, policy).unwrap();
                     checked += 1;
                     if once != twice {
                         failures.push(format!("not idempotent: {input:?} {target} {policy}"));
@@ -362,7 +362,9 @@ fn a_cycle_eats_a_long_stack_in_linear_time() {
         let input = stack(base, mark, 20_000);
         // Counts, not strings, in the messages: a failure here is 20,000 characters long.
         let what = format!("{target} {base:?} + 20,000 U+{:04X}", mark as u32);
-        let folded = d::normalize_confusables(&input, target).into_owned();
+        let folded = d::normalize_confusables(&input, target)
+            .unwrap()
+            .into_owned();
         assert!(
             folded == base.to_string(),
             "{what}: the fold left {} characters",

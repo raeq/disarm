@@ -276,6 +276,15 @@ pub(crate) enum ErrorRepr {
         max: usize,
     },
 
+    /// A fixed-point loop over the confusable fold ran out of passes while the text was
+    /// still changing. The last iterate could still hold a confusable, so it is refused
+    /// rather than returned. No known input reaches this.
+    #[error("the confusable fold did not reach a fixed point within {passes} passes")]
+    FoldDidNotConverge {
+        /// The pass budget that ran out.
+        passes: usize,
+    },
+
     /// A registration mutation attempted after `seal_registrations()`.
     #[error(
         "{op}: registration tables are sealed (seal_registrations() was called); \
@@ -541,6 +550,7 @@ impl ErrorRepr {
             ErrorRepr::BatchTooLarge { .. } => "batch_too_large",
             ErrorRepr::ReplacementOutputTooLarge { .. } => "replacement_output_too_large",
             ErrorRepr::NormalizeOutputTooLarge { .. } => "normalize_output_too_large",
+            ErrorRepr::FoldDidNotConverge { .. } => "fold_did_not_converge",
             ErrorRepr::Sealed { .. } => "sealed",
             ErrorRepr::RegisterLangLimit { .. } => "register_lang_limit",
             ErrorRepr::RegisterLangBadKeys { .. } => "register_lang_bad_keys",
@@ -662,6 +672,7 @@ impl From<ErrorRepr> for pyo3::PyErr {
             ErrorRepr::BatchTooLarge { .. }
             | ErrorRepr::ReplacementOutputTooLarge { .. }
             | ErrorRepr::NormalizeOutputTooLarge { .. }
+            | ErrorRepr::FoldDidNotConverge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
             | ErrorRepr::RegisterReplacementsLimit { .. } => {
                 crate::py::ResourceLimitError::new_err(msg)
@@ -767,6 +778,7 @@ impl Error {
             ErrorRepr::BatchTooLarge { .. }
             | ErrorRepr::ReplacementOutputTooLarge { .. }
             | ErrorRepr::NormalizeOutputTooLarge { .. }
+            | ErrorRepr::FoldDidNotConverge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
             | ErrorRepr::RegisterReplacementsLimit { .. } => ErrorKind::ResourceLimit,
 

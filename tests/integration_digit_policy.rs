@@ -8,10 +8,10 @@ const LATIN: TargetScript = TargetScript::Latin;
 /// changes. That is why the policy is a separate function rather than a third parameter.
 #[test]
 fn the_two_arg_form_is_still_numeric() {
-    assert_eq!(normalize_confusables("\u{0966}", LATIN), "0");
+    assert_eq!(normalize_confusables("\u{0966}", LATIN).unwrap(), "0");
     assert_eq!(
-        normalize_confusables("\u{0966}", LATIN),
-        normalize_confusables_with("\u{0966}", LATIN, DigitPolicy::Numeric)
+        normalize_confusables("\u{0966}", LATIN).unwrap(),
+        normalize_confusables_with("\u{0966}", LATIN, DigitPolicy::Numeric).unwrap()
     );
 }
 
@@ -33,11 +33,11 @@ fn tr39_policy_uses_the_upstream_letter_targets() {
     ] {
         let s = source.to_string();
         assert_eq!(
-            normalize_confusables_with(&s, LATIN, DigitPolicy::Numeric),
+            normalize_confusables_with(&s, LATIN, DigitPolicy::Numeric).unwrap(),
             numeric
         );
         assert_eq!(
-            normalize_confusables_with(&s, LATIN, DigitPolicy::Tr39),
+            normalize_confusables_with(&s, LATIN, DigitPolicy::Tr39).unwrap(),
             tr39
         );
     }
@@ -50,11 +50,11 @@ fn tr39_policy_uses_the_upstream_letter_targets() {
 fn tr39_policy_makes_the_skeleton_collide() {
     let spoof = "g\u{0966}\u{0966}gle";
     assert_eq!(
-        normalize_confusables_with(spoof, LATIN, DigitPolicy::Tr39),
+        normalize_confusables_with(spoof, LATIN, DigitPolicy::Tr39).unwrap(),
         "google"
     );
     assert_eq!(
-        normalize_confusables_with(spoof, LATIN, DigitPolicy::Numeric),
+        normalize_confusables_with(spoof, LATIN, DigitPolicy::Numeric).unwrap(),
         "g00gle"
     );
 }
@@ -71,8 +71,8 @@ fn the_policy_touches_only_the_divergent_rows() {
         "0123456789",
     ] {
         assert_eq!(
-            normalize_confusables_with(text, LATIN, DigitPolicy::Numeric),
-            normalize_confusables_with(text, LATIN, DigitPolicy::Tr39),
+            normalize_confusables_with(text, LATIN, DigitPolicy::Numeric).unwrap(),
+            normalize_confusables_with(text, LATIN, DigitPolicy::Tr39).unwrap(),
             "policy changed something outside the digit rows for {text:?}"
         );
     }
@@ -88,8 +88,8 @@ fn both_policies_are_idempotent() {
             "p\u{0430}ypal",
             "\u{0661}\u{0665}",
         ] {
-            let once = normalize_confusables_with(text, LATIN, policy);
-            let twice = normalize_confusables_with(&once, LATIN, policy);
+            let once = normalize_confusables_with(text, LATIN, policy).unwrap();
+            let twice = normalize_confusables_with(&once, LATIN, policy).unwrap();
             assert_eq!(twice, once, "{policy:?} not idempotent on {text:?}");
         }
     }
@@ -107,11 +107,11 @@ fn both_policies_are_idempotent() {
 #[test]
 fn the_two_superscript_digits_agree_under_numeric() {
     assert_eq!(
-        normalize_confusables_with("\u{2070}", LATIN, DigitPolicy::Numeric),
+        normalize_confusables_with("\u{2070}", LATIN, DigitPolicy::Numeric).unwrap(),
         "0"
     );
     assert_eq!(
-        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Numeric),
+        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Numeric).unwrap(),
         "9"
     );
 }
@@ -126,11 +126,11 @@ fn hostname_analysis_is_unaffected() {
     // The canonical form is the numeric-policy skeleton, verbatim — not the TR39 one.
     assert_eq!(
         analysis.canonical,
-        normalize_confusables_with(host, LATIN, DigitPolicy::Numeric)
+        normalize_confusables_with(host, LATIN, DigitPolicy::Numeric).unwrap()
     );
     assert_ne!(
         analysis.canonical,
-        normalize_confusables_with(host, LATIN, DigitPolicy::Tr39)
+        normalize_confusables_with(host, LATIN, DigitPolicy::Tr39).unwrap()
     );
 }
 
@@ -149,8 +149,8 @@ fn the_policy_is_scoped_to_the_latin_target() {
         "hello",
     ] {
         assert_eq!(
-            normalize_confusables_with(text, CYRILLIC, DigitPolicy::Numeric),
-            normalize_confusables_with(text, CYRILLIC, DigitPolicy::Tr39),
+            normalize_confusables_with(text, CYRILLIC, DigitPolicy::Numeric).unwrap(),
+            normalize_confusables_with(text, CYRILLIC, DigitPolicy::Tr39).unwrap(),
             "digit policy changed the Cyrillic fold of {text:?}"
         );
     }
@@ -171,13 +171,13 @@ fn the_policy_is_scoped_to_the_latin_target() {
 fn tr39_targets_are_ascii_folded_like_the_main_table() {
     for src in ["\u{0668}", "\u{06F8}"] {
         assert_eq!(
-            normalize_confusables_with(src, LATIN, DigitPolicy::Tr39),
+            normalize_confusables_with(src, LATIN, DigitPolicy::Tr39).unwrap(),
             "a"
         );
     }
     // U+2070 routes through `º` (U+00BA), which folds to `o`.
     assert_eq!(
-        normalize_confusables_with("\u{2070}", LATIN, DigitPolicy::Tr39),
+        normalize_confusables_with("\u{2070}", LATIN, DigitPolicy::Tr39).unwrap(),
         "o"
     );
 }
@@ -188,11 +188,11 @@ fn tr39_targets_are_ascii_folded_like_the_main_table() {
 #[test]
 fn a_divergence_with_no_ascii_form_falls_back_to_numeric() {
     assert_eq!(
-        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Tr39),
+        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Tr39).unwrap(),
         "9"
     );
     assert_eq!(
-        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Numeric),
+        normalize_confusables_with("\u{2079}", LATIN, DigitPolicy::Numeric).unwrap(),
         "9"
     );
 }
@@ -205,11 +205,11 @@ fn a_divergence_with_no_ascii_form_falls_back_to_numeric() {
 fn neither_existing_policy_keeps_the_script() {
     let year = "\u{0968}\u{0966}\u{0968}\u{096A}"; // २०२४
     assert_eq!(
-        normalize_confusables_with(year, LATIN, DigitPolicy::Numeric),
+        normalize_confusables_with(year, LATIN, DigitPolicy::Numeric).unwrap(),
         "\u{0968}0\u{0968}\u{096A}"
     );
     assert_eq!(
-        normalize_confusables_with(year, LATIN, DigitPolicy::Tr39),
+        normalize_confusables_with(year, LATIN, DigitPolicy::Tr39).unwrap(),
         "\u{0968}o\u{0968}\u{096A}"
     );
 }
@@ -218,7 +218,7 @@ fn neither_existing_policy_keeps_the_script() {
 fn preserve_leaves_the_digit_rows_alone() {
     for src in ["\u{0966}", "\u{0A66}", "\u{0665}", "\u{06F0}"] {
         assert_eq!(
-            normalize_confusables_with(src, LATIN, DigitPolicy::Preserve),
+            normalize_confusables_with(src, LATIN, DigitPolicy::Preserve).unwrap(),
             src,
             "preserve rewrote U+{:04X}",
             src.chars().next().unwrap() as u32
@@ -230,7 +230,7 @@ fn preserve_leaves_the_digit_rows_alone() {
 #[test]
 fn preserve_still_folds_letters() {
     assert_eq!(
-        normalize_confusables_with("\u{0440}\u{0430}ypal", LATIN, DigitPolicy::Preserve),
+        normalize_confusables_with("\u{0440}\u{0430}ypal", LATIN, DigitPolicy::Preserve).unwrap(),
         "paypal"
     );
 }
@@ -244,7 +244,7 @@ fn preserve_applies_under_every_target_script() {
     let year = "\u{0968}\u{0966}\u{0968}\u{096A}";
     for target in [TargetScript::Latin, TargetScript::Cyrillic] {
         assert_eq!(
-            normalize_confusables_with(year, target, DigitPolicy::Preserve),
+            normalize_confusables_with(year, target, DigitPolicy::Preserve).unwrap(),
             year
         );
     }

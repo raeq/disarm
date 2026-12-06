@@ -70,14 +70,14 @@ fn cow_borrows_on_noop() {
     assert!(matches!(api::strip_accents("日本語"), Cow::Borrowed(_)));
     assert!(matches!(api::fold_case("hello"), Cow::Borrowed(_)));
     assert!(matches!(
-        api::normalize_confusables("hello", TargetScript::Latin),
+        api::normalize_confusables("hello", TargetScript::Latin).unwrap(),
         Cow::Borrowed(_)
     ));
     // Changed inputs allocate.
     assert!(matches!(api::strip_accents("café"), Cow::Owned(_)));
     assert!(matches!(api::fold_case("HELLO"), Cow::Owned(_)));
     assert!(matches!(
-        api::normalize_confusables("p\u{0430}ypal", TargetScript::Latin),
+        api::normalize_confusables("p\u{0430}ypal", TargetScript::Latin).unwrap(),
         Cow::Owned(_)
     ));
 }
@@ -92,7 +92,7 @@ fn graphemes_iterator() {
 #[test]
 fn disarm_str_extension_trait() {
     assert_eq!(
-        "раypal".normalize_confusables(TargetScript::Latin),
+        "раypal".normalize_confusables(TargetScript::Latin).unwrap(),
         "paypal"
     );
     assert_eq!("café".strip_accents(), "cafe");

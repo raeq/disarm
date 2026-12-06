@@ -190,7 +190,7 @@ fn nfkc_doc(text: String) -> usize {
 #[bench::homoglyph(homoglyph_doc())]
 #[bench::short(short_unicode())]
 fn normalize_confusables_doc(text: String) -> usize {
-    black_box(normalize_confusables(black_box(&text), TargetScript::Latin)).len()
+    black_box(normalize_confusables(black_box(&text), TargetScript::Latin).unwrap()).len()
 }
 
 #[library_benchmark]

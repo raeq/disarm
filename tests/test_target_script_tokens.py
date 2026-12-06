@@ -89,5 +89,6 @@ def test_is_confusable_documents_every_target_it_takes(name: str) -> None:
     the Lean model of the confusable fold (`formal/lean/Confusables`).
     """
     token = name.lower()
-    assert disarm.is_confusable("x", target_script=token) is False
+    # `z` is a source in none of the four tables; `x` is one in the cyrillic table.
+    assert disarm.is_confusable("z", target_script=token) is False
     assert f'``"{token}"``' in (disarm.is_confusable.__doc__ or "")

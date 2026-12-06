@@ -68,7 +68,7 @@ fn a_decomposed_homoglyph_is_reported_as_written() {
     assert_eq!((found[0].ch, found[0].offset), ('\u{456}', 1));
     assert_eq!(
         found[0].target,
-        normalize_confusables("\u{457}", TargetScript::Latin)
+        normalize_confusables("\u{457}", TargetScript::Latin).unwrap()
     );
 }
 
@@ -296,11 +296,11 @@ fn a_fold_cycle_takes_every_mark_however_many() {
                 DigitPolicy::Tr39,
                 DigitPolicy::Preserve,
             ] {
-                let once = normalize_confusables_with(&text, TargetScript::Latin, policy);
+                let once = normalize_confusables_with(&text, TargetScript::Latin, policy).unwrap();
                 assert_eq!(once, base, "{base} + {n} marks ({policy})");
             }
             assert!(!is_confusable(
-                &normalize_confusables(&text, TargetScript::Latin),
+                &normalize_confusables(&text, TargetScript::Latin).unwrap(),
                 TargetScript::Latin
             ));
         }
@@ -309,8 +309,11 @@ fn a_fold_cycle_takes_every_mark_however_many() {
     let crash = "A. \u{FFFD}\u{FFFD}\u{3AA}\u{4AA}\u{327}\u{32A}\u{327}\u{327}\u{327}\
                  \u{327}\u{32A}\u{327}\u{327}\u{327}\u{32C}\u{FFFD}\u{F37C}\u{FFFD}\
                  \u{FFFD}\u{F37C}\u{FFFD}\u{FFFD}";
-    let once = normalize_confusables(crash, TargetScript::Latin);
-    assert_eq!(normalize_confusables(&once, TargetScript::Latin), once);
+    let once = normalize_confusables(crash, TargetScript::Latin).unwrap();
+    assert_eq!(
+        normalize_confusables(&once, TargetScript::Latin).unwrap(),
+        once
+    );
     assert!(once.contains("C\u{32A}\u{32A}\u{32C}"), "{once:?}");
 }
 

@@ -607,9 +607,8 @@ fn load_embedded_dict(name: &str, data: &'static [u8]) -> DictState {
         Ok(dict) => DictState::Ok(dict),
         Err(e) => {
             let msg = format!("disarm: failed to load embedded {name} dict: {e}");
-            // #106: route through shared helper so Python applications can capture
-            // this diagnostic via warnings/logging.
-            crate::lock::emit_warning_stderr(&msg);
+            // #106: route through the extension's shared stderr helper.
+            crate::py::emit_warning_stderr(&msg);
             DictState::Corrupt(e)
         }
     }
@@ -639,10 +638,10 @@ fn dict_search_paths(name: &str) -> Vec<std::path::PathBuf> {
         if dir.is_absolute() {
             paths.push(dir.join(format!("{name}_dict.bin")));
         } else {
-            // #106: route through shared helper so Python applications can capture
-            // this diagnostic via warnings/logging rather than having it go directly
-            // to stderr, invisible to Python's warnings module.
-            crate::lock::emit_warning_stderr(&format!(
+            // #106: route through the extension's shared stderr helper. The unit
+            // tests build this module without the extension, and write nothing.
+            #[cfg(feature = "extension-module")]
+            crate::py::emit_warning_stderr(&format!(
                 "disarm: ignoring relative DISARM_DICT_DIR={:?}; an absolute path is \
                  required (security #61: no CWD-relative dictionary loading).",
                 dir.display()
@@ -669,9 +668,8 @@ fn load_dict_from_fs(name: &str) -> DictState {
                 Ok(dict) => return DictState::Ok(dict),
                 Err(e) => {
                     // File exists but is malformed — a distinct error from "not found".
-                    // #106: route through shared helper so Python applications can capture
-                    // this diagnostic via warnings/logging.
-                    crate::lock::emit_warning_stderr(&format!(
+                    // #106: route through the extension's shared stderr helper.
+                    crate::py::emit_warning_stderr(&format!(
                         "disarm: failed to load {name} dict from {}: {e}",
                         path.display()
                     ));

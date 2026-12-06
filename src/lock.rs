@@ -1,58 +1,172 @@
-//! Poisoned-lock recovery for the registry locks, and the stderr sink its warning
-//! falls back to (the context-dictionary loaders share that sink).
+//! Fail-closed access to the process-wide registry locks.
+//!
+//! A registry is written by building its new value outside the lock and exchanging it
+//! for the old one under the write lock ([`swap`]), so the write lock is held for one
+//! `mem::swap` and a reader sees the old value or the new one, never a mix of the two.
+//!
+//! A lock is poisoned when a thread panics while holding its write guard. Nothing the
+//! library does under a write guard can panic, but a poisoned lock is still not read
+//! through: [`read`], [`write`], [`swap`] and [`check`] return
+//! [`ErrorRepr::RegistryPoisoned`](crate::ErrorRepr::RegistryPoisoned), which every
+//! fallible entry point passes on. An infallible entry point reads with
+//! [`read_last_swap`] instead. Because the only write is the swap, a panic cannot
+//! interrupt one, so the value a poisoned lock holds is the one the last complete swap
+//! left.
+//!
+//! Nothing here writes to stderr. A poisoned lock leaves a structured `tl_error!`
+//! record (with the `log` feature) and the error itself.
 
-/// Recover from a poisoned `RwLock` or `Mutex` guard (read **or** write).
-///
-/// A poisoned lock means a thread panicked while holding it.  For **read**
-/// guards, the data is structurally valid (no partial write occurred).  For
-/// **write** guards, the data may have been partially modified before the panic;
-/// correctness of the recovered state is the **caller's responsibility** — the
-/// caller must decide whether to continue, reset, or propagate an error.
-/// We log a diagnostic and return the guard rather than propagating the panic
-/// to every subsequent caller. (#126)
-pub(crate) fn recover_lock<T>(result: std::sync::LockResult<T>, table_name: &str) -> T {
-    result.unwrap_or_else(|e| {
-        // #117: identify WHICH lock was recovered and route the diagnostic
-        // through Python's warnings module (a UserWarning via warnings.warn) so
-        // that Python applications can capture it via the `warnings`/`logging`
-        // APIs, falling back to stderr.
-        // #208: binding-neutral record — `table_name` only, no content. Dual-emit
-        // alongside the existing warnings/stderr path so a Python consumer watching
-        // only `warnings` is unaffected; a binding's `log` sink
-        // gets the structured record.
-        tl_error!("lock poisoned, recovered: table={table_name:?}");
-        // `{table_name:?}` (not plain `{}`) so a dynamic name could never inject
-        // CR/LF into this warning; all current callers pass static literals, and the
-        // debug quoting reads cleanly (`lock for "LANG_TABLES"`).
-        let msg = format!(
-            "disarm: lock for {table_name:?} poisoned (a thread panicked while holding the \
-             lock). Recovering from poisoned state — data may be inconsistent. This is a bug; \
-             please report it."
-        );
-        // The Python `warnings.warn` route only exists in the extension build, where
-        // `crate::py` attaches to the interpreter and falls back to stderr; the pure
-        // crates.io core (no pyo3) goes straight to stderr.
-        #[cfg(feature = "extension-module")]
-        crate::py::emit_warning_attached(&msg);
-        #[cfg(not(feature = "extension-module"))]
-        emit_warning_stderr(&msg);
+use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use crate::ErrorRepr;
+
+/// The error a poisoned `registry` lock produces, recorded once per occurrence.
+fn poisoned(registry: &'static str) -> ErrorRepr {
+    tl_error!("registry lock poisoned: registry={registry:?}");
+    ErrorRepr::RegistryPoisoned { registry }
+}
+
+/// Fail if `lock` is poisoned. For a reader that then reads through
+/// [`read_last_swap`], or that skips the lock on a fast path.
+pub(crate) fn check<T>(lock: &RwLock<T>, registry: &'static str) -> Result<(), ErrorRepr> {
+    if lock.is_poisoned() {
+        return Err(poisoned(registry));
+    }
+    Ok(())
+}
+
+/// A read guard, or the error if `lock` is poisoned.
+pub(crate) fn read<'a, T>(
+    lock: &'a RwLock<T>,
+    registry: &'static str,
+) -> Result<RwLockReadGuard<'a, T>, ErrorRepr> {
+    lock.read().map_err(|_| poisoned(registry))
+}
+
+/// A write guard, or the error if `lock` is poisoned.
+pub(crate) fn write<'a, T>(
+    lock: &'a RwLock<T>,
+    registry: &'static str,
+) -> Result<RwLockWriteGuard<'a, T>, ErrorRepr> {
+    lock.write().map_err(|_| poisoned(registry))
+}
+
+/// The guard of a registry `Mutex`, or the error if it is poisoned.
+pub(crate) fn lock_mutex<'a, T>(
+    mutex: &'a Mutex<T>,
+    registry: &'static str,
+) -> Result<MutexGuard<'a, T>, ErrorRepr> {
+    mutex.lock().map_err(|_| poisoned(registry))
+}
+
+/// A read guard even when `lock` is poisoned, for an entry point that cannot return an
+/// error. It holds the value the last complete [`swap`] left (see the module docs).
+pub(crate) fn read_last_swap<'a, T>(
+    lock: &'a RwLock<T>,
+    registry: &'static str,
+) -> RwLockReadGuard<'a, T> {
+    lock.read().unwrap_or_else(|e| {
+        let _ = poisoned(registry);
         e.into_inner()
     })
 }
 
-/// Emit a warning to stderr.
-///
-/// Used by `recover_lock` and other non-PyO3 paths where a `Python<'_>` token
-/// is not available. Python-context callers should prefer `emit_py_warning`
-/// (which routes through `warnings.warn`) when a GIL token is at hand.
-pub(crate) fn emit_warning_stderr(msg: &str) {
-    // Callers already prefix their messages with "disarm: ..."; emit as-is to
-    // avoid a double "disarm warning: disarm: ..." prefix (review on #106).
-    eprintln!("{msg}");
+/// Exchange the registry's value with `*value`: on return `*value` holds the old one,
+/// for the caller to drop after the lock is released. On error nothing is exchanged.
+pub(crate) fn swap<T>(
+    lock: &RwLock<T>,
+    value: &mut T,
+    registry: &'static str,
+) -> Result<(), ErrorRepr> {
+    let mut guard = write(lock, registry)?;
+    fault_point("swap");
+    std::mem::swap(&mut *guard, value);
+    Ok(())
 }
 
-// NOTE: a previous `recover_lock_or_clear` reset the protected table to its
-// default on poison. That silently wiped one caller's registrations when an
-// unrelated thread panicked (#64) — a multi-tenant blast-radius hazard. The
-// registration tables now use `recover_lock` (recover the data as-is; a panic
-// leaves a std collection in a valid-but-unspecified state, never UB).
+#[cfg(test)]
+thread_local! {
+    static FAULT: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// Test-only fault injection: the next time this thread reaches `point`, panic there.
+#[cfg(test)]
+pub(crate) fn arm_fault(point: &'static str) {
+    FAULT.with(|f| f.set(Some(point)));
+}
+
+/// Panic here if a test armed this `point` on this thread ([`arm_fault`]). A no-op
+/// outside the unit tests.
+#[cfg(test)]
+pub(crate) fn fault_point(point: &'static str) {
+    if FAULT.with(|f| f.get() == Some(point)) {
+        FAULT.with(|f| f.set(None));
+        panic!("fault injected at {point}");
+    }
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+pub(crate) fn fault_point(_point: &'static str) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn poisoned_lock() -> RwLock<Vec<u8>> {
+        let lock = RwLock::new(vec![1]);
+        std::thread::scope(|s| {
+            let _ = s
+                .spawn(|| {
+                    let _guard = lock.write().unwrap();
+                    panic!("poison the lock");
+                })
+                .join();
+        });
+        assert!(lock.is_poisoned());
+        lock
+    }
+
+    #[test]
+    fn a_poisoned_lock_is_an_error_to_every_fallible_accessor() {
+        let lock = poisoned_lock();
+        for err in [
+            check(&lock, "test registry").unwrap_err(),
+            read(&lock, "test registry").map(|_| ()).unwrap_err(),
+            write(&lock, "test registry").map(|_| ()).unwrap_err(),
+            swap(&lock, &mut vec![2], "test registry").unwrap_err(),
+        ] {
+            let err = crate::Error::from(err);
+            assert_eq!(err.code(), "registry_poisoned");
+            assert_eq!(err.kind(), crate::ErrorKind::Other);
+            assert!(err.to_string().starts_with("test registry: "), "{err}");
+        }
+        // The infallible reader sees what the lock held before the panic, and a failed
+        // swap exchanged nothing.
+        assert_eq!(*read_last_swap(&lock, "test registry"), [1]);
+    }
+
+    #[test]
+    fn swap_hands_back_the_old_value() {
+        let lock = RwLock::new(vec![1]);
+        let mut value = vec![2];
+        swap(&lock, &mut value, "test registry").unwrap();
+        assert_eq!(value, [1]);
+        assert_eq!(*read(&lock, "test registry").unwrap(), [2]);
+    }
+
+    #[test]
+    fn a_fault_in_the_swap_leaves_the_old_value_whole() {
+        let lock = RwLock::new(vec![1, 2, 3]);
+        std::thread::scope(|s| {
+            let _ = s
+                .spawn(|| {
+                    arm_fault("swap");
+                    swap(&lock, &mut vec![4], "test registry")
+                })
+                .join();
+        });
+        assert!(lock.is_poisoned());
+        assert_eq!(*read_last_swap(&lock, "test registry"), [1, 2, 3]);
+    }
+}

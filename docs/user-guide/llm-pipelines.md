@@ -227,7 +227,7 @@ text — an ASCII index built that way simply loses the document:
     use disarm::api;
 
     // transliterate keeps non-Latin content, searchable, as readable romanisation:
-    assert_eq!(api::transliterate("Привет мир"), "Privet mir");
+    assert_eq!(api::transliterate("Привет мир").unwrap(), "Privet mir");
     ```
 
 === "Ruby"

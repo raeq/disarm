@@ -35,7 +35,7 @@ Standard character-by-character transliteration — the approach used by Unideco
     ```rust
     use disarm::api::{self, Transliterate};
 
-    assert_eq!(api::transliterate("كتب العربية"), "ktb al'rbyh");
+    assert_eq!(api::transliterate("كتب العربية").unwrap(), "ktb al'rbyh");
     assert_eq!(Transliterate::new().lang("he").try_run("שלום").unwrap(), "shlvm");
     assert_eq!(Transliterate::new().lang("fa").try_run("کتاب فارسی").unwrap(), "ktab farsy");
     ```
@@ -157,7 +157,7 @@ The Arabic dictionary covers 99%+ of newspaper vocabulary. The bigram table reso
     use disarm::api;
 
     // Without context
-    assert_eq!(api::transliterate("السلام عليكم"), "alslam 'lykm");
+    assert_eq!(api::transliterate("السلام عليكم").unwrap(), "alslam 'lykm");
     ```
 
 === "Ruby"

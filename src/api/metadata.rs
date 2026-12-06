@@ -193,8 +193,24 @@ pub fn list_scripts() -> Vec<&'static str> {
     crate::metadata::SCRIPTS.to_vec()
 }
 
-/// The language codes with context-aware transliteration support (`context` is
-/// `"partial"` or `"full"`), sorted by code.
+/// The language codes with a context dictionary (`context` is `"partial"` or `"full"`
+/// in [`lang_info`]), sorted by code: the languages for which
+/// [`Transliterate::context`](crate::api::Transliterate::context) restores the vowels the
+/// script leaves unwritten. Pass one to [`Transliterate::lang`](crate::api::Transliterate::lang)
+/// and turn `context` on; the dictionaries are loaded at runtime, from the directory in
+/// `DISARM_DICT_DIR`.
+///
+/// ```
+/// use disarm::api::{list_context_langs, Transliterate};
+///
+/// let lang = "fa";
+/// let builder = Transliterate::new().lang(lang);
+/// let builder = builder.context(list_context_langs().contains(&lang));
+/// match builder.try_run("\u{6A9}\u{62A}\u{627}\u{628}") {
+///     Ok(text) => println!("{text}"), // "ketab", with the dictionaries installed
+///     Err(e) => assert_eq!(e.code(), "context_dict_not_found"),
+/// }
+/// ```
 #[must_use]
 pub fn list_context_langs() -> Vec<&'static str> {
     crate::metadata::LANGS

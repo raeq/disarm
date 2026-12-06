@@ -35,6 +35,8 @@ class TestContextAwareBasic:
         # Should contain vowels — not just "ktb"
         assert len(result) > 3
         assert any(c in result for c in "aeiou")
+        # The Rust API's `Transliterate::new().lang("ar").context(true)` gives the same.
+        assert transliterate("\u0643\u062a\u0628", lang="ar", context=True) == "kataba"
 
     def test_greeting(self):
         """Common greeting should be transliterated correctly."""

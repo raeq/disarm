@@ -869,7 +869,11 @@ export function listScripts(): string[] {
   return call(() => native.listScripts())
 }
 
-/** Every language code that has a context-aware transliteration profile. */
+/**
+ * Every language code that has a context-aware transliteration profile. This package has no
+ * context option: context-aware transliteration is in the Python package and the Rust API
+ * (`Transliterate::context`).
+ */
 export function listContextLangs(): string[] {
   return call(() => native.listContextLangs())
 }

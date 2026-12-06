@@ -357,6 +357,11 @@ fun String.findUnmappedConfusables(
 
 fun listScripts(): List<String> = JDisarm.listScripts()
 
+/**
+ * Every language code that has a context-aware transliteration profile. This library has no
+ * context option: context-aware transliteration is in the Python package and the Rust API
+ * (`Transliterate::context`).
+ */
 fun listContextLangs(): List<String> = JDisarm.listContextLangs()
 
 /** Every language code `transliterate` accepts as `lang`, sorted (#981). */

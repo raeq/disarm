@@ -5,7 +5,9 @@ CI runs these as a gate; run them locally first.
 ```bash
 # Rust
 cargo fmt --all -- --check
-cargo clippy --no-default-features -- -D warnings
+cargo clippy --all-targets --no-default-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --features extension-module -- -D warnings
 
 # Python
 ruff check .

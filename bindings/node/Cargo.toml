@@ -23,7 +23,8 @@ crate-type = ["cdylib"]
 # N-API 8 is supported by Node 12.22+/14.17+/15.12+ — well below our floor.
 napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
-disarm_core = { package = "disarm", version = "0.21", default-features = false }
+# The features are the groups this glue exposes; it exposes nothing of `encoding`.
+disarm_core = { package = "disarm", version = "0.21", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 
 [build-dependencies]
 napi-build = "2"

@@ -16,9 +16,10 @@ mod text;
 mod verify;
 
 pub(crate) use bidi::{is_bidi_or_format, strip_bidi, strip_bidi_into};
+pub(crate) use keys::skeleton_key;
+#[cfg(any(feature = "keys", test))]
 pub(crate) use keys::{
-    catalog_key, catalog_key_with, search_key, search_key_with, skeleton_key, sort_key,
-    sort_key_with,
+    catalog_key, catalog_key_with, search_key, search_key_with, sort_key, sort_key_with,
 };
 pub(crate) use text::{
     canonicalize, canonicalize_strict, canonicalize_strict_with, canonicalize_with, ml_normalize,

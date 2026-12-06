@@ -33,11 +33,12 @@ name = "disarm_jni"
 crate-type = ["cdylib"]
 
 [dependencies]
-# The pure-Rust core (default features = pyo3-free). A registry dep — not a path —
+# The pure-Rust core (pyo3-free). A registry dep — not a path —
 # so the binding is self-contained and per-platform cross-builds (which mount only
 # this dir) can fetch it. Imported as `disarm_core` (package name `disarm` clashes
 # with this crate's shared-object name).
-disarm_core = { package = "disarm", version = "0.21", default-features = false }
+# The features are the groups this glue exposes; it exposes nothing of `encoding`.
+disarm_core = { package = "disarm", version = "0.21", default-features = false, features = ["hostname", "keys", "emoji", "fuzzy"] }
 # Ergonomic, safe JNI over jni-sys. 0.22 is the current stable line and supports
 # the Java 21 floor (and forward). Its `#[jni_mangle]` attribute and `with_env`
 # wrapper keep the FFI export/marshalling unsafe inside the crate's macros, so this

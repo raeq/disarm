@@ -9,11 +9,14 @@
 
 use std::collections::HashSet;
 
+#[cfg(feature = "hostname")]
+use disarm::api::{analyze_hostname, HostnameAnalysis};
 use disarm::api::{
-    analyze_hostname, canonicalize, decode_smuggled, has_anomalies, inspect_anomalies,
-    strip_format, strip_tags, strip_variation_selectors, HostnameAnalysis,
+    canonicalize, decode_smuggled, has_anomalies, inspect_anomalies, strip_format, strip_tags,
+    strip_variation_selectors,
 };
 
+#[cfg(feature = "hostname")]
 fn screen(host: &str) -> HostnameAnalysis {
     analyze_hostname(host)
 }
@@ -23,6 +26,7 @@ fn screen(host: &str) -> HostnameAnalysis {
 /// One character of every class the hostname screen treats as invisible, each on its
 /// own: a mutant that drops any one class from the union, or joins two with `&&`,
 /// leaves one of these unflagged.
+#[cfg(feature = "hostname")]
 const INVISIBLE_ONE_OF_EACH: &[(char, &str)] = &[
     ('\u{200B}', "zero-width"),
     ('\u{E0061}', "tag"),
@@ -39,6 +43,7 @@ const INVISIBLE_ONE_OF_EACH: &[(char, &str)] = &[
 ];
 
 #[test]
+#[cfg(feature = "hostname")]
 fn every_invisible_class_is_flagged_and_stripped() {
     for &(ch, class) in INVISIBLE_ONE_OF_EACH {
         let host = format!("ev{ch}il.com");
@@ -51,6 +56,7 @@ fn every_invisible_class_is_flagged_and_stripped() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn a_clean_host_is_not_flagged_invisible() {
     for host in [
         "evil.com",
@@ -72,6 +78,7 @@ fn a_clean_host_is_not_flagged_invisible() {
 // -- `has_compat_form` ---------------------------------------------------------------
 
 #[test]
+#[cfg(feature = "hostname")]
 fn a_compatibility_form_is_folded_and_flagged() {
     // One character whose NFKC is another single character (fullwidth `g`), and one
     // whose NFKC is longer (the `fi` ligature): the two halves of the check.
@@ -98,12 +105,14 @@ fn a_compatibility_form_is_folded_and_flagged() {
 // -- `is_ipv6_literal` ---------------------------------------------------------------
 
 /// An IPv6 literal short-circuits the analysis: nothing is split into labels.
+#[cfg(feature = "hostname")]
 fn is_literal(host: &str) -> bool {
     let a = screen(host);
     a.label_scripts.is_empty() && !a.suspicious
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn ipv6_literals_are_recognised() {
     for host in [
         "[::1]",
@@ -121,6 +130,7 @@ fn ipv6_literals_are_recognised() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn near_misses_are_not_ipv6_literals() {
     for host in [
         // Unbracketed on one side.

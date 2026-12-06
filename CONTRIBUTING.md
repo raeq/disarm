@@ -54,7 +54,7 @@ Tier 1, what every pull request must pass. The default build is the pure Rust co
 the Python extension is built by `maturin`, never by `cargo build`.
 
 ```bash
-PYO3_PYTHON=$(which python3) cargo test --no-default-features   # Rust core
+PYO3_PYTHON=$(which python3) cargo test --features keys,emoji,fuzzy,encoding   # Rust core
 maturin develop && pytest                                       # Python, in parallel
 pytest -m serial -n 0                                           # the serial tier
 ```

@@ -11,9 +11,11 @@
 
 use disarm::api::{
     find_confusables, find_unmapped_confusables, is_confusable, normalize_confusables,
-    normalize_confusables_with, search_key, CatalogKey, DigitPolicy, OnUnknown, Platform,
-    SanitizeFilename, Scheme, SearchKey, SortKey, TargetScript, Transliterate,
+    normalize_confusables_with, DigitPolicy, OnUnknown, Platform, SanitizeFilename, TargetScript,
+    Transliterate,
 };
+#[cfg(feature = "keys")]
+use disarm::api::{search_key, CatalogKey, Scheme, SearchKey, SortKey};
 
 // -- 2. The locators report a character of the input, at its own offset -------------
 //
@@ -207,6 +209,7 @@ fn a_run_of_empty_extensions_settles_in_one_call() {
 // so under the default policy; every policy failed the same way.
 
 #[test]
+#[cfg(feature = "keys")]
 fn a_key_is_its_own_key_across_a_stripped_control() {
     type Key = fn(&str, DigitPolicy) -> String;
     let keys: [(&str, Key); 4] = [
@@ -335,7 +338,7 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
             DigitPolicy::Tr39,
             DigitPolicy::Preserve,
         ] {
-            let builders: [(&str, &dyn Fn(&str) -> String); 7] = [
+            let builders: [(&str, &dyn Fn(&str) -> String); 4] = [
                 ("canonicalize", &|t| {
                     d::Canonicalize::new()
                         .digit_policy(policy)
@@ -357,6 +360,12 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
                         .unwrap()
                         .into_owned()
                 }),
+                ("skeleton_key", &|t| {
+                    d::skeleton_key(t, policy).unwrap().into_owned()
+                }),
+            ];
+            #[cfg(feature = "keys")]
+            let key_builders: [(&str, &dyn Fn(&str) -> String); 3] = [
                 ("catalog_key", &|t| {
                     CatalogKey::new()
                         .digit_policy(policy)
@@ -378,11 +387,10 @@ fn every_preset_takes_every_mark_of_a_fold_cycle() {
                         .unwrap()
                         .into_owned()
                 }),
-                ("skeleton_key", &|t| {
-                    d::skeleton_key(t, policy).unwrap().into_owned()
-                }),
             ];
-            for (name, f) in builders {
+            #[cfg(not(feature = "keys"))]
+            let key_builders: [(&str, &dyn Fn(&str) -> String); 0] = [];
+            for (name, f) in builders.into_iter().chain(key_builders) {
                 let once = f(s);
                 assert_eq!(f(&once), once, "{name} ({policy}) on {head:?}...");
             }
@@ -444,10 +452,12 @@ fn canonicalize_caps_a_mark_the_fold_moved() {
 /// the `a` of the text before it: `ba` + U+09A9 + U+093F gave `bi`.
 #[test]
 fn an_unassigned_consonant_slot_takes_no_vowel_sign() {
+    #[cfg(feature = "keys")]
     let found = "}\u{BB5}\u{FFFD}\u{BDF}\u{BC4}\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}\
                  \u{B81}\u{FFFD}\u{BB5}\u{FFFD}\u{BDF}\u{BC4}\u{FFFD}\u{FFFD}\u{FFFD}\
                  \u{FFFD}\u{FFFD}\u{B81}\u{BB5}\u{FFFD}\u{BDF}\u{BC4}\u{BC4}\u{FFFD}\
                  \u{FFFD}\u{FFFD}\u{BAE}";
+    #[cfg(feature = "keys")]
     for policy in [
         DigitPolicy::Numeric,
         DigitPolicy::Tr39,
@@ -483,6 +493,7 @@ fn an_unassigned_consonant_slot_takes_no_vowel_sign() {
         }
     }
     // Neither code point has a romanization, so `Preserve` keeps both.
+    #[cfg(feature = "keys")]
     assert_eq!(
         search_key("\u{BDF}\u{BC4}\u{BC4}", None).unwrap(),
         "\u{BDF}\u{BC4}\u{BC4}"

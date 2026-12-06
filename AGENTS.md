@@ -46,13 +46,16 @@ bindings drifting from each other. The rules that follow from that:
 
 ## Build & Test (everyday)
 
-Since #38/#42 the **default build is the pure Rust core** (`default = []`, no
-pyo3, no libpython). The Python extension is opt-in behind the
-`extension-module` feature (maturin / pyproject set it).
+Since #38/#42 the **default build is the pure Rust core** (no pyo3, no libpython),
+and since #1314/#1330 it is `default = ["hostname"]`: the security core plus the
+hostname check. The utility groups `keys`, `emoji`, `fuzzy` and `encoding` are opt-in
+features. The Python extension is opt-in behind the `extension-module` feature
+(maturin / pyproject set it), which turns on every group.
 
 ```bash
-# Rust — pure crates.io core (no pyo3 needed; this is the default now)
-cargo test                          # or: cargo test --no-default-features (identical)
+# Rust — pure crates.io core (no pyo3 needed); every feature group, so every test runs
+cargo test --features keys,emoji,fuzzy,encoding
+cargo test --no-default-features    # the security core alone, without hostname
 
 # Python extension — built/linked by maturin (which enables extension-module)
 maturin develop && pytest           # pytest needs maturin develop first
@@ -68,7 +71,9 @@ Use maturin for the extension.
 Three tiers (full detail in **`docs/contributing/testing.md`**):
 
 ### Tier 1: CI (fast, deterministic)
-- **Rust unit + integration**: ~630 tests — `cargo test --no-default-features`
+- **Rust unit + integration**: ~630 tests — `cargo test --no-default-features`, `cargo test`
+  and `cargo test --features keys,emoji,fuzzy,encoding` (not `--all-features`, which
+  takes in `extension-module` and `embed-dicts`)
 - **Python pytest**: ~2,200 deterministic tests —
   `pytest -m "not formal and not hypothesis and not serial"` (bare `pytest` runs it,
   in parallel), then the `serial` tier, which cannot share the box with xdist
@@ -105,7 +110,7 @@ Three tiers (full detail in **`docs/contributing/testing.md`**):
 ### Report-only: fuzzing, coverage, mutation (detail in `docs/contributing/testing.md`)
 - **cargo-fuzz**: `bash fuzz/run.sh` (pinned nightly + cargo-fuzz); 10 targets assert
   documented properties. `fuzz.yml`: 60 s per target on PRs touching the core, 15 min nightly
-- **Coverage**: `cargo llvm-cov --no-default-features --branch` (`coverage.yml`, no threshold)
+- **Coverage**: `cargo llvm-cov --features keys,emoji,fuzzy,encoding --branch` (`coverage.yml`, no threshold)
 - **Mutation**: `cargo mutants -f src/<module>.rs` (`mutants.yml`, weekly, six modules)
 
 None of the three is in *All checks passed*.
@@ -118,7 +123,7 @@ New property-based tests must be marked `pytestmark = pytest.mark.hypothesis`.
 
 ### Pre-release verification (all tiers)
 ```bash
-PYO3_PYTHON=$(which python3) cargo test --no-default-features
+PYO3_PYTHON=$(which python3) cargo test --features keys,emoji,fuzzy,encoding
 PYO3_PYTHON=$(which python3) cargo test --no-default-features --test exhaustive_transliterate -- --ignored
 pytest
 pytest -m formal
@@ -303,8 +308,10 @@ hand-edit dictionary files. All outputs (`data/corpora/`, `data/*_dict.bin`,
 ## Code conventions
 
 - Crate name: `_disarm` (PyO3 cdylib + lib)
-- `default = []` is the pure Rust core (no pyo3); the Python extension is the
-  `extension-module` feature (links libpython — build via maturin, #38/#42)
+- `default = ["hostname"]` is the pure Rust core (no pyo3) plus the hostname check; the
+  utility groups `keys`, `emoji`, `fuzzy`, `encoding` are opt-in (#1314, #1330); the
+  Python extension is the `extension-module` feature (links libpython — build via
+  maturin, #38/#42) and enables every group
 - TSV data lives in `src/tables/data/`; build.rs generates PHF tables from it
 - `unsafe_code = "forbid"` — no unsafe anywhere
 - All transliteration table values must be ASCII (enforced by build.rs at

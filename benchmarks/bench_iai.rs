@@ -23,8 +23,10 @@
 use std::collections::HashSet;
 use std::hint::black_box;
 
+#[cfg(feature = "keys")]
+use disarm::api::search_key;
 use disarm::api::StripLogInjection;
-use disarm::api::{canonicalize, canonicalize_strict, search_key, strip_obfuscation, MlNormalize};
+use disarm::api::{canonicalize, canonicalize_strict, strip_obfuscation, MlNormalize};
 use disarm::api::{escape_html, percent_encode, UrlComponent};
 use disarm::api::{find_confusables, is_confusable, normalize_confusables, skeleton_key};
 use disarm::api::{has_anomalies, inspect_anomalies};
@@ -165,6 +167,7 @@ fn ml_normalize_doc(text: String) -> usize {
     .len()
 }
 
+#[cfg(feature = "keys")]
 #[library_benchmark]
 #[bench::latin(doc("latin_doc"))]
 #[bench::cyrillic(doc("cyrillic_doc"))]
@@ -269,13 +272,20 @@ library_benchmark_group!(
         canonicalize_strict_doc,
         strip_obfuscation_doc,
         ml_normalize_doc,
-        search_key_doc,
         nfkc_doc,
         normalize_confusables_doc,
         find_confusables_doc,
         is_confusable_doc,
         skeleton_key_doc
     ]
+);
+
+// The key builders, which the `keys` feature compiles in; the gate runs with it on.
+#[cfg(feature = "keys")]
+library_benchmark_group!(
+    name = keys,
+    config = LibraryBenchmarkConfig::default().tool(Callgrind::with_args(["--cache-sim=yes"])),
+    benchmarks = [search_key_doc]
 );
 
 // The detector, gated on estimated cycles like every other group (#1246).
@@ -285,4 +295,7 @@ library_benchmark_group!(
     benchmarks = [has_anomalies_doc, inspect_anomalies_doc]
 );
 
+#[cfg(feature = "keys")]
+main!(library_benchmark_groups = [perf_gate, entry_points, keys, detector]);
+#[cfg(not(feature = "keys"))]
 main!(library_benchmark_groups = [perf_gate, entry_points, detector]);

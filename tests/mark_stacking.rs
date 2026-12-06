@@ -264,7 +264,7 @@ fn every_preset_settles_a_stack_of_any_length() {
     let mut failures = Vec::new();
     for input in &inputs {
         for policy in POLICIES {
-            let builders: [(&str, &dyn Fn(&str) -> String); 7] = [
+            let builders: [(&str, &dyn Fn(&str) -> String); 4] = [
                 ("canonicalize", &|t| {
                     d::Canonicalize::new()
                         .digit_policy(policy)
@@ -286,6 +286,12 @@ fn every_preset_settles_a_stack_of_any_length() {
                         .unwrap()
                         .into_owned()
                 }),
+                ("skeleton_key", &|t| {
+                    d::skeleton_key(t, policy).unwrap().into_owned()
+                }),
+            ];
+            #[cfg(feature = "keys")]
+            let key_builders: [(&str, &dyn Fn(&str) -> String); 3] = [
                 ("catalog_key", &|t| {
                     d::CatalogKey::new()
                         .digit_policy(policy)
@@ -307,11 +313,10 @@ fn every_preset_settles_a_stack_of_any_length() {
                         .unwrap()
                         .into_owned()
                 }),
-                ("skeleton_key", &|t| {
-                    d::skeleton_key(t, policy).unwrap().into_owned()
-                }),
             ];
-            for (name, f) in builders {
+            #[cfg(not(feature = "keys"))]
+            let key_builders: [(&str, &dyn Fn(&str) -> String); 0] = [];
+            for (name, f) in builders.into_iter().chain(key_builders) {
                 let once = f(input);
                 if f(&once) != once {
                     failures.push(format!("{name} ({policy}) on {input:?}"));

@@ -58,7 +58,9 @@ pub use transliterate::*;
 /// use disarm::api::TargetScript;
 /// assert_eq!("раypal".normalize_confusables(TargetScript::Latin), "paypal");
 /// assert_eq!("café".strip_accents(), "cafe");
+/// # #[cfg(feature = "hostname")]
 /// assert!("p\u{0430}ypal.com".is_suspicious_hostname());
+/// # #[cfg(feature = "hostname")]
 /// assert!("p\u{0430}ypal.com".analyze_hostname().mixed_script);
 /// ```
 pub trait DisarmStr: AsRef<str> {
@@ -99,6 +101,7 @@ pub trait DisarmStr: AsRef<str> {
                 removed in 1.0"
     )]
     #[must_use]
+    #[cfg(feature = "emoji")]
     fn demojize(&self, strip_modifiers: bool) -> String {
         Demojize::new()
             .strip_modifiers(strip_modifiers)
@@ -141,11 +144,13 @@ pub trait DisarmStr: AsRef<str> {
     }
     /// See [`is_suspicious_hostname`].
     #[must_use]
+    #[cfg(feature = "hostname")]
     fn is_suspicious_hostname(&self) -> bool {
         is_suspicious_hostname(self.as_ref())
     }
     /// See [`analyze_hostname`].
     #[must_use]
+    #[cfg(feature = "hostname")]
     fn analyze_hostname(&self) -> HostnameAnalysis {
         analyze_hostname(self.as_ref())
     }
@@ -312,6 +317,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "encoding")]
     fn decode_to_utf8_explicit_and_error() {
         // Explicit encoding round-trips; "café" in ISO-8859-1 is 0x63 61 66 E9.
         let decoded = DecodeToUtf8::new()
@@ -376,10 +382,6 @@ mod tests {
     fn preset_pipelines_surface() {
         // canonicalize folds Cyrillic homoglyphs (р а → p a) and strips bidi.
         assert_eq!(canonicalize("\u{0440}\u{0430}ypal").unwrap(), "paypal");
-        // Key presets are case/accent/script insensitive.
-        assert_eq!(search_key("CAFÉ", None).unwrap(), "cafe");
-        assert_eq!(sort_key("Москва", None).unwrap(), "moskva");
-        assert_eq!(CatalogKey::new().try_run("Café").unwrap(), "cafe");
         // ml_normalize lowercases, strips accents.
         assert_eq!(MlNormalize::new().try_run("Café").unwrap(), "cafe");
         // Infallible presets.
@@ -388,13 +390,23 @@ mod tests {
         // canonicalize_strict preserves script/accents; strip_obfuscation runs.
         assert_eq!(canonicalize_strict("café").unwrap(), "café");
         assert!(!strip_obfuscation("p\u{0430}ypal").unwrap().is_empty());
-        // Bad lang / emoji_style surface InvalidArgument.
-        assert_eq!(
-            search_key("x", Some("zzz")).unwrap_err().kind(),
-            crate::ErrorKind::InvalidArgument
-        );
+        // A bad emoji_style surfaces InvalidArgument.
         assert_eq!(
             "bogus".parse::<EmojiStyle>().unwrap_err().kind(),
+            crate::ErrorKind::InvalidArgument
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "keys")]
+    fn key_presets_surface() {
+        // Key presets are case/accent/script insensitive.
+        assert_eq!(search_key("CAFÉ", None).unwrap(), "cafe");
+        assert_eq!(sort_key("Москва", None).unwrap(), "moskva");
+        assert_eq!(CatalogKey::new().try_run("Café").unwrap(), "cafe");
+        // A bad lang surfaces InvalidArgument.
+        assert_eq!(
+            search_key("x", Some("zzz")).unwrap_err().kind(),
             crate::ErrorKind::InvalidArgument
         );
     }
@@ -431,6 +443,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hostname")]
     fn is_suspicious_hostname_surface() {
         // Plain ASCII hostname: not suspicious, single-script, canonical == input.
         let a = analyze_hostname("example.com");

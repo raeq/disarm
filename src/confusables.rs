@@ -184,6 +184,10 @@ fn validate_target_script(target_script: &str) -> Result<(), crate::ErrorRepr> {
 /// # Valid `target_script` values
 /// `"latin"`, `"cyrillic"`, `"arabic"` or `"hebrew"` (#792). Any other value returns
 /// [`crate::ErrorRepr`].
+#[cfg_attr(
+    not(any(feature = "hostname", feature = "extension-module")),
+    allow(dead_code)
+)]
 pub(crate) fn normalize_confusables(
     text: &str,
     target_script: &str,

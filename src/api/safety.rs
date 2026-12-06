@@ -764,6 +764,7 @@ pub fn inspect_auto_lang(text: &str) -> AutoLangInspection {
 /// [`is_suspicious_hostname`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
+#[cfg(feature = "hostname")]
 pub struct HostnameAnalysis {
     /// The overall verdict — this is what [`is_suspicious_hostname`] keys on.
     /// **`false` is not a safety guarantee** (see the function docs); weigh the
@@ -911,6 +912,7 @@ pub struct HostnameAnalysis {
 /// assert_eq!(analyze_hostname("example.com").canonical, "example.com");
 /// ```
 #[must_use]
+#[cfg(feature = "hostname")]
 pub fn analyze_hostname(hostname: &str) -> HostnameAnalysis {
     AnalyzeHostname::new().run(hostname)
 }
@@ -930,6 +932,7 @@ pub fn analyze_hostname(hostname: &str) -> HostnameAnalysis {
 /// assert!(!is_suspicious_hostname("example.com"));
 /// ```
 #[must_use]
+#[cfg(feature = "hostname")]
 pub fn is_suspicious_hostname(hostname: &str) -> bool {
     analyze_hostname(hostname).suspicious
 }
@@ -940,6 +943,7 @@ pub fn is_suspicious_hostname(hostname: &str) -> bool {
     note = "use `AnalyzeHostname::new().contractions(..).run(hostname)`; removed in 1.0"
 )]
 #[must_use]
+#[cfg(feature = "hostname")]
 pub fn analyze_hostname_with(hostname: &str, contractions: bool) -> HostnameAnalysis {
     AnalyzeHostname::new()
         .contractions(contractions)
@@ -971,10 +975,12 @@ pub fn analyze_hostname_with(hostname: &str, contractions: bool) -> HostnameAnal
 /// assert_eq!(AnalyzeHostname::new().run("arnazon.com").canonical, "arnazon.com");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg(feature = "hostname")]
 pub struct AnalyzeHostname {
     contractions: bool,
 }
 
+#[cfg(feature = "hostname")]
 impl AnalyzeHostname {
     /// A new builder: no contraction pass.
     #[must_use]
@@ -1247,6 +1253,7 @@ impl SanitizeFilename {
 /// detector's confidence.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
+#[cfg(feature = "encoding")]
 pub struct EncodingDetection {
     /// The detected encoding's WHATWG label (e.g. `"UTF-8"`, `"windows-1251"`).
     pub label: String,
@@ -1282,6 +1289,7 @@ pub struct EncodingDetection {
 /// This answers a question about bytes and carriers, not textual encodings. It does not
 /// read base64, hex or binary; see the threat model.
 #[must_use]
+#[cfg(feature = "encoding")]
 pub fn detect_encoding(bytes: &[u8]) -> EncodingDetection {
     let (label, confidence) = crate::encoding::detect_encoding_impl(bytes);
     EncodingDetection { label, confidence }
@@ -1291,6 +1299,7 @@ pub fn detect_encoding(bytes: &[u8]) -> EncodingDetection {
 /// lossy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
+#[cfg(feature = "encoding")]
 pub struct DecodedText {
     /// The decoded UTF-8 text.
     pub text: String,
@@ -1324,6 +1333,7 @@ pub struct DecodedText {
     note = "use `DecodeToUtf8::new()` with `encoding`, `min_confidence` and `on_malformed`, \
             then `try_run(bytes)`; this four-argument form is removed in 1.0"
 )]
+#[cfg(feature = "encoding")]
 pub fn decode_to_utf8(
     bytes: &[u8],
     encoding: Option<&str>,
@@ -1338,6 +1348,7 @@ pub fn decode_to_utf8(
 /// What [`DecodeToUtf8`] does with a byte sequence that is malformed in the encoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
+#[cfg(feature = "encoding")]
 pub enum OnMalformed {
     /// Write U+FFFD for it and set [`DecodedText::had_errors`]. The default.
     #[default]
@@ -1346,6 +1357,7 @@ pub enum OnMalformed {
     Fail,
 }
 
+#[cfg(feature = "encoding")]
 impl OnMalformed {
     /// The canonical token: `"replace"` / `"fail"`.
     #[must_use]
@@ -1357,12 +1369,14 @@ impl OnMalformed {
     }
 }
 
+#[cfg(feature = "encoding")]
 impl std::fmt::Display for OnMalformed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
+#[cfg(feature = "encoding")]
 impl std::str::FromStr for OnMalformed {
     type Err = Error;
 
@@ -1407,12 +1421,14 @@ impl std::str::FromStr for OnMalformed {
 /// assert!(strict.try_run(b"a\xFFb").is_err());
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[cfg(feature = "encoding")]
 pub struct DecodeToUtf8 {
     encoding: Option<String>,
     min_confidence: f64,
     on_malformed: OnMalformed,
 }
 
+#[cfg(feature = "encoding")]
 impl Default for DecodeToUtf8 {
     fn default() -> Self {
         Self {
@@ -1423,6 +1439,7 @@ impl Default for DecodeToUtf8 {
     }
 }
 
+#[cfg(feature = "encoding")]
 impl DecodeToUtf8 {
     /// A new builder with Python's defaults: detect the encoding, refuse a guess below
     /// 0.95, replace a malformed sequence.
@@ -1596,6 +1613,7 @@ impl StripLogInjection {
 /// rather than signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
+#[cfg(feature = "keys")]
 pub enum KeyForm {
     /// [`crate::api::fold_case`] — full Unicode case folding. The narrowest of
     /// the six and the one CVE-2026-23950 needs: it collides `groß.txt` with
@@ -1625,6 +1643,7 @@ pub enum KeyForm {
     NormalizeConfusables,
 }
 
+#[cfg(feature = "keys")]
 impl KeyForm {
     /// The canonical token the bindings pass across the boundary.
     #[must_use]
@@ -1640,6 +1659,7 @@ impl KeyForm {
     }
 }
 
+#[cfg(feature = "keys")]
 impl std::str::FromStr for KeyForm {
     type Err = Error;
 
@@ -1659,12 +1679,14 @@ impl std::str::FromStr for KeyForm {
     }
 }
 
+#[cfg(feature = "keys")]
 impl std::fmt::Display for KeyForm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
+#[cfg(feature = "keys")]
 pub use crate::collisions::KeyCollision;
 
 /// Which of `values` reduce to the same identity key under `key` (#620).
@@ -1751,6 +1773,7 @@ pub use crate::collisions::KeyCollision;
 /// assert_eq!(found[0].values, ["groß.txt", "gross.txt"]);
 /// assert_eq!(found[0].indices, [0, 1]);
 /// ```
+#[cfg(feature = "keys")]
 pub fn find_key_collisions<S: AsRef<str>>(
     values: &[S],
     key: KeyForm,
@@ -1803,6 +1826,7 @@ pub use crate::smuggled::{decode_smuggled, Payload, PayloadScheme};
 /// assert_eq!(disarm::api::edit_distance("xx", "paypal"), 6);
 /// ```
 #[must_use]
+#[cfg(feature = "fuzzy")]
 pub fn edit_distance(a: &str, b: &str) -> usize {
     crate::utils::edit_distance(a, b)
 }
@@ -1812,6 +1836,7 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
 /// A named struct rather than a tuple, per `api_surface_contract`: `(String, usize)` at a
 /// call site says nothing about which number is which.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(feature = "fuzzy")]
 pub struct NearestMatch {
     /// The candidate, in the spelling the caller supplied.
     pub value: String,
@@ -1849,6 +1874,7 @@ pub struct NearestMatch {
 /// assert_eq!(disarm::api::nearest_match("something-else", reserved, 1), None);
 /// ```
 #[must_use]
+#[cfg(feature = "fuzzy")]
 pub fn nearest_match<'a>(
     value: &str,
     candidates: impl IntoIterator<Item = &'a str>,

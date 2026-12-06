@@ -242,18 +242,24 @@ jobs:
               cargo install gungraun-runner --version "$base_gungraun" --locked --root "$RUNNER_TEMP/gungraun-$base_gungraun"
               base_runner=(env "GUNGRAUN_RUNNER=$RUNNER_TEMP/gungraun-$base_gungraun/bin/gungraun-runner")
             fi
+            # The key builders are behind the `keys` feature (#1314), which a merge-base
+            # from before it does not declare; cargo refuses an unknown feature.
+            base_features=()
+            if grep -qE '^keys = ' <<<"$base_manifest"; then
+              base_features=(--features keys)
+            fi
             git checkout --detach "$BASE"
-            ${base_runner[@]+"${base_runner[@]}"} cargo bench --no-default-features --bench bench_iai -- --save-baseline=base
+            ${base_runner[@]+"${base_runner[@]}"} cargo bench --no-default-features ${base_features[@]+"${base_features[@]}"} --bench bench_iai -- --save-baseline=base
             git checkout -
             echo "::endgroup::"
             echo "::group::PR vs baseline (fail on >${CYCLES_LIMIT} regression)"
-            cargo bench --no-default-features --bench bench_iai -- \
+            cargo bench --no-default-features --features keys --bench bench_iai -- \
               --baseline=base --callgrind-limits="${CYCLES_LIMIT}" --save-summary=json
             echo "::endgroup::"
           else
             echo "::notice::the merge-base has no bench_iai under gungraun — bootstrap run."
             echo "Establishing the gate: running the bench once to confirm it executes."
-            cargo bench --no-default-features --bench bench_iai -- --save-baseline=pr \
+            cargo bench --no-default-features --features keys --bench bench_iai -- --save-baseline=pr \
               --save-summary=json
           fi
           # A 0 on either side is no measurement, and 0 against 0 reads as "No change".
@@ -330,10 +336,17 @@ jobs:
           CRIT=(--warm-up-time 1 --measurement-time 2 --sample-size 10)
           # bench_personas is on the base (unlike the new bench_iai), so this
           # wall-clock delta actually compares. Same runner/session; flag-only.
+          # `keys` only where the base declares it (#1314), as in the gate job. Read
+          # into a variable first: `git show | grep -q` fails under pipefail on a match.
+          base_manifest="$(git show "$BASE:Cargo.toml" 2>/dev/null || true)"
+          base_features=()
+          if grep -qE '^keys = ' <<<"$base_manifest"; then
+            base_features=(--features keys)
+          fi
           git checkout --detach "$BASE"
-          cargo bench --no-default-features --bench bench_personas -- --save-baseline base "${CRIT[@]}" || true
+          cargo bench --no-default-features ${base_features[@]+"${base_features[@]}"} --bench bench_personas -- --save-baseline base "${CRIT[@]}" || true
           git checkout -
-          cargo bench --no-default-features --bench bench_personas -- --baseline base "${CRIT[@]}" | tee wallclock.txt || true
+          cargo bench --no-default-features --features keys --bench bench_personas -- --baseline base "${CRIT[@]}" | tee wallclock.txt || true
 
       - name: Short-string per-call — report only (V15)
         run: cargo bench --no-default-features --bench bench_core -- --warm-up-time 1 --measurement-time 2 --sample-size 10 || true

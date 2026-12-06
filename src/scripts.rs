@@ -108,6 +108,7 @@ impl<'a> AugmentedState<'a> {
 ///
 /// Takes the already-computed script names so a caller that has them — the hostname path
 /// works label by label and keeps a list — does not re-scan the text.
+#[cfg(feature = "hostname")]
 pub(crate) fn is_single_augmented_script(scripts: &[&str]) -> bool {
     let mut state = AugmentedState::new();
     scripts.iter().all(|&script| state.accept(script))

@@ -9,9 +9,10 @@ before every release. Please run at least Tier 1 locally before opening a PR.
 What every PR must pass. Mirrors `.github/workflows/ci.yml`.
 
 ```bash
-# Rust unit + integration (~1,025 tests across 23 binaries plus 12 doctests).
-# --no-default-features disables the Python-linking extension-module feature.
-PYO3_PYTHON=$(which python3) cargo test --no-default-features
+# Rust unit + integration (~1,025 tests across 23 binaries plus 12 doctests), with
+# every feature group. CI also runs `--no-default-features` and the defaults.
+# `--all-features` does not build: it takes in the Python-linking extension-module.
+PYO3_PYTHON=$(which python3) cargo test --features keys,emoji,fuzzy,encoding
 
 # Python deterministic tests (~4,490). Since #658 this is what bare `pytest` runs.
 pytest
@@ -99,14 +100,14 @@ against its merge base. Run it the way CI does:
 ```bash
 # needs valgrind and: cargo install gungraun-runner --version 0.20.1 --locked
 git checkout --detach origin/main
-CARGO_PROFILE_BENCH_STRIP=false cargo bench --no-default-features --bench bench_iai -- --save-baseline=base
+CARGO_PROFILE_BENCH_STRIP=false cargo bench --no-default-features --features keys --bench bench_iai -- --save-baseline=base
 git checkout -
-cargo bench --no-default-features --bench bench_iai -- \
+cargo bench --no-default-features --features keys --bench bench_iai -- \
   --baseline=base --callgrind-limits="EstimatedCycles=5%" --save-summary=json
 python3 scripts/check_iai_nonzero.py target/gungraun
 ```
 
-On a machine with no Valgrind, `cargo test --no-default-features --bench bench_iai` runs
+On a machine with no Valgrind, `cargo test --features keys --bench bench_iai` runs
 each benchmark once and measures nothing: gungraun's test mode, which still needs
 `gungraun-runner` on the `PATH`. It shows that a benchmark runs, not what it costs.
 
@@ -383,7 +384,7 @@ nightly, uploading `fuzz/artifacts/` when one fails.
 ```bash
 rustup component add llvm-tools-preview --toolchain nightly-2026-09-01
 cargo install cargo-llvm-cov --version 0.9.1 --locked
-cargo +nightly-2026-09-01 llvm-cov --no-default-features --branch --lcov --output-path lcov.info
+cargo +nightly-2026-09-01 llvm-cov --features keys,emoji,fuzzy,encoding --branch --lcov --output-path lcov.info
 python3 scripts/coverage_summary.py lcov.info    # Markdown, lowest-covered module first
 ```
 

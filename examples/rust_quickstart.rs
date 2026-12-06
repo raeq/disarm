@@ -34,16 +34,22 @@ fn main() {
     assert_eq!(api::fold_case("ﬁ"), "fi");
 
     // IDN / hostname spoofing check (a `false` result is not a safety guarantee).
-    assert!(api::is_suspicious_hostname("раypal.com"));
-    let analysis = api::analyze_hostname("раypal.com");
-    assert!(analysis.mixed_script);
+    #[cfg(feature = "hostname")]
+    {
+        assert!(api::is_suspicious_hostname("раypal.com"));
+        let analysis = api::analyze_hostname("раypal.com");
+        assert!(analysis.mixed_script);
+    }
 
     // Fallible surface: an unknown encoding label is rejected with a stable kind.
-    let err = api::DecodeToUtf8::new()
-        .encoding("NO-SUCH-ENCODING")
-        .try_run(b"x")
-        .unwrap_err();
-    assert_eq!(err.kind(), disarm::ErrorKind::InvalidArgument);
+    #[cfg(feature = "encoding")]
+    {
+        let err = api::DecodeToUtf8::new()
+            .encoding("NO-SUCH-ENCODING")
+            .try_run(b"x")
+            .unwrap_err();
+        assert_eq!(err.kind(), disarm::ErrorKind::InvalidArgument);
+    }
 
     println!("disarm pure-Rust quickstart: all assertions passed ✓");
 }

@@ -413,10 +413,14 @@ pub(crate) fn converge_fold_then_normalize(
     let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == "latin";
     let preserve_digits = digit_policy == DigitPolicy::Preserve;
     let pass = |text: &str| {
-        let mut folded = String::with_capacity(text.len());
-        normalize_confusables_into(text, target_script, digit_policy, &mut folded)?;
+        let mut buf = String::new();
+        let folded = if normalize_confusables_into(text, target_script, digit_policy, &mut buf)? {
+            buf.as_str()
+        } else {
+            text
+        };
         let mut out = String::with_capacity(folded.len());
-        crate::normalize::normalize_into(&folded, form, &mut out)?;
+        crate::normalize::normalize_into(folded, form, &mut out)?;
         Ok(out)
     };
     converge_slow(
@@ -628,23 +632,29 @@ fn skip_cycle(
     Ok(Some(from_runs(&after)))
 }
 
-/// In-place form of [`normalize_confusables`] writing into `out` (cleared
-/// first), so the pipeline can reuse one buffer across steps (#236 item 7).
+/// In-place form of [`normalize_confusables`]: one pass of the table, written into `out`
+/// so the pipeline can reuse one buffer across steps (#236 item 7).
+///
+/// Returns whether the pass changed anything. On `true`, `out` holds the folded text
+/// (cleared first). On `false`, `text` is its own result and `out` is left as it was, so a
+/// caller that keeps `text` pays for the scan and for no copy.
 pub(crate) fn normalize_confusables_into(
     text: &str,
     target_script: &str,
     digit_policy: DigitPolicy,
     out: &mut String,
-) -> Result<(), crate::ErrorRepr> {
+) -> Result<bool, crate::ErrorRepr> {
     validate_target_script(target_script)?;
-    out.clear();
-    out.reserve(text.len());
-
+    // The cyrillic, hebrew and arabic tables map ASCII sources, so ASCII input is not
+    // identity for them. The latin table has held none since #1236, under any digit policy
+    // (`no_ascii_character_folds_under_the_latin_target`), so ASCII text is its own result
+    // there: a byte scan instead of a table lookup per character.
+    if target_script == "latin" && text.is_ascii() {
+        return Ok(false);
+    }
     // Resolve the confusables map once (#236 / #233 review item) instead of
     // re-dispatching `target_script` for every character. `validate_target_script`
-    // above guarantees `Some`. There is no ASCII fast path: the cyrillic, hebrew and
-    // arabic tables map ASCII sources, so ASCII input is not identity for them. The latin
-    // table has held none since #1236.
+    // above guarantees `Some`.
     let map = tables::resolve_confusable_map(target_script);
 
     // The policy is applied here rather than assumed (#646 §2). Until this took a
@@ -655,14 +665,26 @@ pub(crate) fn normalize_confusables_into(
     let tr39_digits = digit_policy == DigitPolicy::Tr39 && target_script == "latin";
     let preserve_digits = digit_policy == DigitPolicy::Preserve;
 
-    for ch in text.chars() {
+    // Text before the first character the table rewrites is copied as it stands, and text
+    // with no such character is not copied at all.
+    let mut chars = text.char_indices();
+    let Some((start, first)) = chars.by_ref().find_map(|(at, ch)| {
+        lookup_with_policy(map, ch, tr39_digits, preserve_digits).map(|to| (at, to))
+    }) else {
+        return Ok(false);
+    };
+    out.clear();
+    out.reserve(text.len());
+    out.push_str(text.get(..start).unwrap_or_default());
+    out.push_str(first);
+    for (_, ch) in chars {
         match lookup_with_policy(map, ch, tr39_digits, preserve_digits) {
             Some(replacement) => out.push_str(replacement),
             None => out.push(ch),
         }
     }
 
-    Ok(())
+    Ok(true)
 }
 
 // ── Coverage introspection (#563) ────────────────────────────────────────────────
@@ -1302,11 +1324,17 @@ mod tests {
                         for form in ["NFC", "NFKC"] {
                             let mut want = text.clone();
                             loop {
-                                let mut folded = String::new();
-                                normalize_confusables_into(&want, "latin", policy, &mut folded)
-                                    .unwrap();
+                                let mut buf = String::new();
+                                let folded =
+                                    if normalize_confusables_into(&want, "latin", policy, &mut buf)
+                                        .unwrap()
+                                    {
+                                        buf.as_str()
+                                    } else {
+                                        want.as_str()
+                                    };
                                 let mut next = String::new();
-                                crate::normalize::normalize_into(&folded, form, &mut next).unwrap();
+                                crate::normalize::normalize_into(folded, form, &mut next).unwrap();
                                 if next == want {
                                     break;
                                 }
@@ -1408,10 +1436,14 @@ mod tests {
         policy: DigitPolicy,
     ) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> {
         move |text| {
-            let mut folded = String::new();
-            normalize_confusables_into(text, script, policy, &mut folded)?;
+            let mut buf = String::new();
+            let folded = if normalize_confusables_into(text, script, policy, &mut buf)? {
+                buf.as_str()
+            } else {
+                text
+            };
             let mut out = String::new();
-            crate::normalize::normalize_into(&folded, form, &mut out)?;
+            crate::normalize::normalize_into(folded, form, &mut out)?;
             Ok(out)
         }
     }
@@ -1943,6 +1975,106 @@ mod tests {
                 prop_assert!(!result.is_empty(),
                     "non-empty input {:?} normalized to empty", s);
             }
+
+            /// The in-place fold is one pass of the table over each character, and it
+            /// says so exactly when that pass changes the text: `false` means the input is
+            /// the result and `out` was not touched, `true` means `out` holds it. Drawn
+            /// from text with the table's own sources mixed in, under every target and
+            /// policy, so the no-op answer is tested where it could be wrong.
+            #[test]
+            fn the_fold_into_reports_exactly_the_text_it_changes(
+                parts in prop::collection::vec(
+                    prop_oneof![
+                        "\\PC{0,4}",
+                        "[ -~]{0,6}",
+                        prop::sample::select(latin_sources()).prop_map(String::from),
+                    ],
+                    0..12,
+                ),
+                target in prop::sample::select(vec!["latin", "cyrillic", "arabic", "hebrew"]),
+                policy in prop::sample::select(vec![
+                    DigitPolicy::Numeric,
+                    DigitPolicy::Tr39,
+                    DigitPolicy::Preserve,
+                ]),
+            ) {
+                let text = parts.concat();
+                let map = tables::resolve_confusable_map(target);
+                let tr39 = policy == DigitPolicy::Tr39 && target == "latin";
+                let preserve = policy == DigitPolicy::Preserve;
+                let mut want = String::new();
+                for ch in text.chars() {
+                    match lookup_with_policy(map, ch, tr39, preserve) {
+                        Some(to) => want.push_str(to),
+                        None => want.push(ch),
+                    }
+                }
+                let mut out = String::from("spare");
+                let changed = normalize_confusables_into(&text, target, policy, &mut out).unwrap();
+                if changed {
+                    prop_assert_eq!(&out, &want);
+                    prop_assert_ne!(&want, &text);
+                } else {
+                    prop_assert_eq!(&want, &text);
+                    prop_assert_eq!(out.as_str(), "spare");
+                }
+            }
+        }
+
+        /// Every source of the latin table, for the strategy above.
+        fn latin_sources() -> Vec<char> {
+            tables::resolve_confusable_map("latin")
+                .map(|map| map.entries().map(|(&source, _)| source).collect())
+                .unwrap_or_default()
+        }
+    }
+
+    /// The in-place fold names a pass that changes nothing, and leaves `out` alone then.
+    #[test]
+    fn the_fold_into_reports_a_pass_that_changes_nothing() {
+        for policy in [
+            DigitPolicy::Numeric,
+            DigitPolicy::Tr39,
+            DigitPolicy::Preserve,
+        ] {
+            let mut out = String::from("spare");
+            for text in ["", "paypal", "日本語 café"] {
+                assert!(
+                    !normalize_confusables_into(text, "latin", policy, &mut out).unwrap(),
+                    "{policy:?} {text:?}"
+                );
+                assert_eq!(out, "spare");
+            }
+            assert!(
+                normalize_confusables_into("p\u{0430}ypal", "latin", policy, &mut out).unwrap()
+            );
+            assert_eq!(out, "paypal");
+            // The cyrillic table maps ASCII sources, so ASCII is a change there.
+            assert!(normalize_confusables_into("a", "cyrillic", policy, &mut out).unwrap());
+            assert_eq!(out, "\u{0430}");
+        }
+        // The target is still validated when nothing would change.
+        let mut out = String::new();
+        assert!(normalize_confusables_into("", "klingon", DigitPolicy::Numeric, &mut out).is_err());
+    }
+
+    /// No ASCII character is a latin-table source under any digit policy, which is what
+    /// lets the in-place fold answer "no change" for ASCII text without a lookup per byte.
+    #[test]
+    fn no_ascii_character_folds_under_the_latin_target() {
+        let map = tables::resolve_confusable_map("latin");
+        for policy in [
+            DigitPolicy::Numeric,
+            DigitPolicy::Tr39,
+            DigitPolicy::Preserve,
+        ] {
+            let tr39 = policy == DigitPolicy::Tr39;
+            let preserve = policy == DigitPolicy::Preserve;
+            let folded: Vec<char> = (0u8..0x80)
+                .map(char::from)
+                .filter(|&ch| lookup_with_policy(map, ch, tr39, preserve).is_some())
+                .collect();
+            assert!(folded.is_empty(), "{policy:?}: {folded:?}");
         }
     }
 }

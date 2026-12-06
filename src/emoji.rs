@@ -8,6 +8,19 @@
 //! `EmojiProvider` override (and the provider-aware demojize loop) is
 //! binding-layer-only and lives in the PyO3 shim `crate::py::emoji`.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::tables;
 
 /// Zero-Width Joiner — joins emoji into compound sequences (e.g. family groups).
@@ -94,16 +107,10 @@ fn encode_key_into(buf: &mut [u8; KEY_BUF_CAP], cps: &[char]) -> usize {
 /// `sep_positions` is a `[usize; MAX_WINDOW]` array — no heap
 /// allocation occurs here regardless of input.
 ///
-/// # Panics
-/// Panics if `window` is empty (it indexes `window[0]`). Every caller advances
-/// only while characters remain, so the slice is always non-empty here; the
-/// `debug_assert!` documents and (in debug builds) enforces that contract. (C4)
+/// An empty `window` matches nothing. Every caller advances only while characters
+/// remain, so it does not pass one.
 pub(crate) fn match_emoji_at(window: &[char]) -> Option<(&'static str, usize)> {
-    debug_assert!(
-        !window.is_empty(),
-        "match_emoji_at requires a non-empty window"
-    );
-    let ch = window[0];
+    let &ch = window.first()?;
 
     // Try multi-codepoint sequences first (longest match).  #242 item 4: walk
     // the code-point trie directly — no per-length hex-key construction.
@@ -121,7 +128,7 @@ pub(crate) fn match_emoji_at(window: &[char]) -> Option<(&'static str, usize)> {
     // A text-style keycap, `1\u{FE0E}\u{20E3}`, is the same keycap asking for text
     // presentation, and CLDR names it the same way. Without this arm the scanner skipped
     // the VS15 and left `1\u{20E3}`, which the next pass named (Lean model).
-    if window.len() >= 3 && (window[1] == VS16 || window[1] == VS15) && window[2] == KEYCAP {
+    if let [_, VS16 | VS15, KEYCAP, ..] = window {
         if let Some((name, _)) = tables::match_emoji_sequence(&[ch, KEYCAP]) {
             return Some((name, 3));
         }
@@ -130,7 +137,7 @@ pub(crate) fn match_emoji_at(window: &[char]) -> Option<(&'static str, usize)> {
     // Try single-codepoint lookup
     if let Some(name) = tables::lookup_emoji_single(ch) {
         // Check if followed by variation selector — consume it too
-        let consumed = if window.len() > 1 && (window[1] == VS16 || window[1] == VS15) {
+        let consumed = if matches!(window, [_, VS16 | VS15, ..]) {
             2
         } else {
             1
@@ -250,15 +257,26 @@ const _: () = assert!(
     "CharWindow needs at least four code points"
 );
 
+/// The next char of a [`CharWindow`]'s input: what a peek pushed back first, then `rest`.
+///
+/// Free of `self` so that [`CharWindow::refill`] can call it while it borrows `buf`.
+#[inline]
+fn pull(
+    pushback: &mut std::collections::VecDeque<char>,
+    rest: &mut std::str::Chars<'_>,
+) -> Option<char> {
+    pushback.pop_front().or_else(|| rest.next())
+}
+
 impl<'a> CharWindow<'a> {
     /// Create a new window, pre-filling the buffer from `chars`.
     pub(crate) fn new(mut chars: std::str::Chars<'a>) -> Self {
         let mut buf = ['\0'; 2 * MAX_WINDOW];
         let mut len = 0;
-        while len < MAX_WINDOW {
+        for slot in buf.iter_mut().take(MAX_WINDOW) {
             match chars.next() {
                 Some(c) => {
-                    buf[len] = c;
+                    *slot = c;
                     len += 1;
                 }
                 None => break,
@@ -276,23 +294,29 @@ impl<'a> CharWindow<'a> {
     /// The next char of the input, taking anything a previous peek pushed back first.
     #[inline]
     fn next_char(&mut self) -> Option<char> {
-        self.pushback.pop_front().or_else(|| self.rest.next())
+        pull(&mut self.pushback, &mut self.rest)
     }
 
     /// The current character (first in the window), or `None` if exhausted.
+    ///
+    /// `head` stays below `buf.len()` while `len > 0`, so the `get` cannot miss.
     #[inline]
     pub(crate) fn current(&self) -> Option<char> {
         if self.len > 0 {
-            Some(self.buf[self.head])
+            self.buf.get(self.head).copied()
         } else {
             None
         }
     }
 
     /// A slice of all valid chars in the window (up to MAX_WINDOW chars).
+    ///
+    /// `refill` keeps `head + len` within `buf`, so the `get` cannot miss.
     #[inline]
     pub(crate) fn as_slice(&self) -> &[char] {
-        &self.buf[self.head..self.head + self.len]
+        self.buf
+            .get(self.head..self.head + self.len)
+            .unwrap_or_default()
     }
 
     /// Advance the window by `n` chars.
@@ -326,11 +350,24 @@ impl<'a> CharWindow<'a> {
             self.buf.copy_within(self.head..self.head + self.len, 0);
             self.head = 0;
         }
-        while self.len < MAX_WINDOW {
-            match self.next_char() {
+        // `head` is now at most `MAX_WINDOW` and `len` at most that too, so the free part of
+        // the window, `head + len .. head + MAX_WINDOW`, lies within `buf` and the `get_mut`
+        // cannot miss.
+        let Self {
+            buf,
+            head,
+            len,
+            pushback,
+            rest,
+        } = self;
+        let free = buf
+            .get_mut(*head + *len..*head + MAX_WINDOW)
+            .unwrap_or_default();
+        for slot in free {
+            match pull(pushback, rest) {
                 Some(c) => {
-                    self.buf[self.head + self.len] = c;
-                    self.len += 1;
+                    *slot = c;
+                    *len += 1;
                 }
                 None => break,
             }
@@ -372,7 +409,10 @@ impl<'a> CharWindow<'a> {
         // is final as soon as it had `HEAD_LOOKAHEAD` chars to look at. Treating every
         // joiner as unjudged instead cost a windowful of read-ahead per emoji on input
         // shaped like `emoji + ZWJ + text` — 20.5 ms against 7.9 ms for 100k of them.
-        if len < self.len && (self.as_slice()[len] != ZWJ || self.len - (len + 1) >= HEAD_LOOKAHEAD)
+        if self
+            .as_slice()
+            .get(len)
+            .is_some_and(|&c| c != ZWJ || self.len - (len + 1) >= HEAD_LOOKAHEAD)
         {
             return Some(len);
         }
@@ -406,7 +446,7 @@ impl<'a> CharWindow<'a> {
         // because the length it returns is what `advance` is called with, and `advance`
         // counts from the window: chars consumed here as well as skipped there would be
         // skipped twice, silently dropping the text after a long sequence.
-        for &c in scan[self.len..].iter().rev() {
+        for &c in scan.iter().skip(self.len).rev() {
             self.pushback.push_front(c);
         }
         Some(len)
@@ -487,8 +527,8 @@ pub(crate) fn advance_past_trailing_modifiers(win: &mut CharWindow<'_>) {
 #[inline]
 pub(crate) fn strip_modifier_suffix(name: &str, strip_modifiers: bool) -> &str {
     if strip_modifiers {
-        if let Some(base_end) = name.find(": ") {
-            return &name[..base_end];
+        if let Some((base, _)) = name.split_once(": ") {
+            return base;
         }
     }
     name
@@ -567,10 +607,16 @@ include!(concat!(env!("OUT_DIR"), "/emoji_candidate.rs"));
 /// a name, the start of a named sequence, or an emoji presentation opener. Astral
 /// characters always answer yes, so only the BMP rule, [`may_act_at_lookup`], has to be
 /// right, and `candidate_bitmap_covers_the_scanners` holds the bitmap to it.
+///
+/// A BMP code point shifted right by six is below 1,024, the bitmap's length, so the `get`
+/// cannot miss. A miss would answer yes, which costs the fast path and nothing else.
 #[inline]
 fn may_act_at(ch: char) -> bool {
     let cp = u32::from(ch);
-    cp > 0xFFFF || EMOJI_CANDIDATE[(cp >> 6) as usize] >> (cp & 63) & 1 == 1
+    cp > 0xFFFF
+        || EMOJI_CANDIDATE
+            .get((cp >> 6) as usize)
+            .is_none_or(|word| word >> (cp & 63) & 1 == 1)
 }
 
 /// The rule [`may_act_at`] tabulates, stated as the tests the scanners make.
@@ -704,7 +750,7 @@ pub(crate) fn presentation_len_at(window: &[char]) -> Option<usize> {
             // here would make `\u{263A}\u{FE0F}\u{20E3}` — an emoji followed by a
             // stray combining mark — one emoji, and remove a character that is not part
             // of any sequence the standard defines.
-            Some(&c) if c == ZWJ => match head_len_at(&window[len + 1..]) {
+            Some(&c) if c == ZWJ => match window.get(len + 1..).and_then(head_len_at) {
                 Some(joined) => len += 1 + joined,
                 None => break,
             },
@@ -821,12 +867,18 @@ pub(crate) fn close_keycaps_into(
             }
         };
         if let (Some(end), true) = (end, hidden) {
+            // `at` and `end` are offsets `char_indices` reported, and `copied` is 0 or an
+            // earlier `end`, so both ranges lie on character boundaries and the `get`s
+            // cannot miss. A miss would leave this keycap as it stands.
+            let (Some(before), Some(keycap)) = (text.get(copied..at), text.get(at..end)) else {
+                continue;
+            };
             if copied == 0 {
                 out.clear();
                 out.reserve(text.len());
             }
-            out.push_str(&text[copied..at]);
-            out.extend(text[at..end].chars().filter(|&c| !removed(c)));
+            out.push_str(before);
+            out.extend(keycap.chars().filter(|&c| !removed(c)));
             copied = end;
             chars = ahead;
         }
@@ -834,7 +886,8 @@ pub(crate) fn close_keycaps_into(
     if copied == 0 {
         return false;
     }
-    out.push_str(&text[copied..]);
+    // `copied` is an `end` from above, a character boundary.
+    out.push_str(text.get(copied..).unwrap_or_default());
     true
 }
 
@@ -853,27 +906,36 @@ pub(crate) fn drop_marks_the_seam_would_bind(win: &mut CharWindow<'_>, result: &
     // removal can bind across `1\u{FE0F}` as well as `1` — `replace_emoji` on
     // `1\u{FE0F}😀\u{20E3}` built the keycap `1\u{FE0F}\u{20E3}` when it looked back at
     // the selector alone (Lean model, `formal/lean/Emoji`).
+    //
+    // `tail` holds those characters, filled from the back. `kept` counts them, so it is at
+    // most the buffer's length and the `get` cannot miss.
     let mut tail = ['\0'; HEAD_LOOKAHEAD - 1];
     let mut kept = 0;
-    for c in result.chars().rev().take(HEAD_LOOKAHEAD - 1) {
+    for (slot, c) in tail.iter_mut().rev().zip(result.chars().rev()) {
+        *slot = c;
         kept += 1;
-        tail[HEAD_LOOKAHEAD - 1 - kept] = c;
     }
-    let tail = &tail[HEAD_LOOKAHEAD - 1 - kept..];
+    let tail = tail.get(HEAD_LOOKAHEAD - 1 - kept..).unwrap_or_default();
     while let Some(mark) = win.current() {
         if !matches!(mark, VS15 | VS16 | KEYCAP) {
             return;
         }
         let ahead = win.as_slice();
         // A mark binds if a head starting `back` characters into the output reaches
-        // past the output and into it.
-        let binds = (1..=tail.len()).rev().any(|back| {
+        // past the output and into it. The seam is those `back` characters and then as
+        // much of the window as fits in `HEAD_LOOKAHEAD`; `filled` counts what went in,
+        // so the `get` cannot miss.
+        let binds = (0..tail.len()).any(|skip| {
+            let back = tail.len() - skip;
             let mut seam = ['\0'; HEAD_LOOKAHEAD];
-            let from_tail = &tail[tail.len() - back..];
-            let n = ahead.len().min(HEAD_LOOKAHEAD - back);
-            seam[..back].copy_from_slice(from_tail);
-            seam[back..back + n].copy_from_slice(&ahead[..n]);
-            head_len_at(&seam[..back + n]).is_some_and(|len| len > back)
+            let mut filled = 0;
+            for (slot, &c) in seam.iter_mut().zip(tail.iter().skip(skip).chain(ahead)) {
+                *slot = c;
+                filled += 1;
+            }
+            seam.get(..filled)
+                .and_then(head_len_at)
+                .is_some_and(|len| len > back)
         });
         if !binds {
             return;
@@ -1856,6 +1918,11 @@ mod tests {
         let (name, consumed) = result.unwrap();
         assert_eq!(name, "grinning face");
         assert_eq!(consumed, 1);
+    }
+
+    #[test]
+    fn an_empty_window_matches_nothing() {
+        assert_eq!(match_emoji_at(&[]), None);
     }
 
     #[test]

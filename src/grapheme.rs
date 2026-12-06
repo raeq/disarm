@@ -3,6 +3,19 @@
 //! Shims in `src/py/grapheme.rs`; crates.io surface is
 //! `crate::api::{grapheme_len, grapheme_split, grapheme_truncate}`.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Iterate the extended grapheme clusters (UAX #29) of `text`.

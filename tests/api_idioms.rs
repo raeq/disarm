@@ -12,11 +12,14 @@ use disarm::{DisarmStr, ErrorMode};
 #[test]
 fn transliterate_convenience_equals_default_builder() {
     assert_eq!(
-        api::transliterate("Москва"),
+        api::transliterate("Москва").unwrap(),
         Transliterate::new().try_run("Москва").unwrap()
     );
-    assert_eq!(api::transliterate("Москва"), "Moskva");
-    assert_eq!(api::transliterate("hello"), "hello");
+    assert_eq!(api::transliterate("Москва").unwrap(), "Moskva");
+    assert!(matches!(
+        api::transliterate("hello"),
+        Ok(Cow::Borrowed("hello"))
+    ));
 }
 
 #[test]
@@ -99,7 +102,7 @@ fn disarm_str_extension_trait() {
     assert_eq!("HELLO".fold_case(), "hello");
     assert!("gross.txt".is_case_fold_stable());
     assert!(!"groß.txt".is_case_fold_stable());
-    assert_eq!("Москва".transliterate(), "Moskva");
+    assert_eq!("Москва".transliterate().unwrap(), "Moskva");
     assert!("p\u{0430}ypal.com".is_suspicious_hostname());
     assert!("p\u{0430}ypal.com".analyze_hostname().suspicious);
     assert!("hello".strip_obfuscation().is_ok());

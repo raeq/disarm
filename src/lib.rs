@@ -18,9 +18,10 @@
 //! use disarm::{api, DisarmStr};
 //! // ASCII passes through unchanged; non-ASCII is romanized to ASCII.
 //! assert_eq!(api::strip_accents("café"), "cafe");
-//! assert_eq!(api::transliterate("Москва"), "Moskva");
+//! assert_eq!(api::transliterate("Москва")?, "Moskva");
 //! // …or via the extension trait:
-//! assert_eq!("Москва".transliterate(), "Moskva");
+//! assert_eq!("Москва".transliterate()?, "Moskva");
+//! # Ok::<(), disarm::Error>(())
 //! ```
 
 // #208: the opt-in logging facade. `#[macro_use]` so the `tl_*!` macros are

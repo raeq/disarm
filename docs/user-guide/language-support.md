@@ -203,13 +203,13 @@ All 10 Brahmic scripts use virama/mātrā-aware transliteration: consonants carr
     use disarm::api::{self, Transliterate};
 
     // Chinese
-    assert_eq!(api::transliterate("北京市"), "bei jing shi");
+    assert_eq!(api::transliterate("北京市").unwrap(), "bei jing shi");
 
     // Korean
-    assert_eq!(api::transliterate("서울"), "seo ul");
+    assert_eq!(api::transliterate("서울").unwrap(), "seo ul");
 
     // Japanese (hiragana/katakana use Hepburn; kanji use Chinese pinyin)
-    assert_eq!(api::transliterate("ひらがな"), "hiragana");
+    assert_eq!(api::transliterate("ひらがな").unwrap(), "hiragana");
     assert_eq!(Transliterate::new().lang("ja").try_run("東京タワー").unwrap(), "dong jing tawa");
     ```
 

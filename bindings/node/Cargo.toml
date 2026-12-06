@@ -25,6 +25,10 @@ napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 disarm_core = { package = "disarm", version = "0.21", default-features = false }
 
+[lints.rust]
+# The panic probe (scripts/measure_binding_panics.py) builds under this cfg only.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(disarm_panic_probe)"] }
+
 [build-dependencies]
 napi-build = "2"
 

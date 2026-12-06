@@ -22,10 +22,12 @@ static void check(const char *label, const char *got, const char *want) {
 }
 
 int main(void) {
-    /* Plain string return: fullwidth H + accented e -> "Hello". */
-    char *ascii = disarm_transliterate("Ｈéllo");
-    check("transliterate", ascii, "Hello");
-    disarm_string_free(ascii);
+    /* transliterate is fallible: fullwidth H + accented e -> "Hello", no error. */
+    DisarmResult_t ascii = disarm_transliterate("Ｈéllo");
+    check("transliterate", ascii.value, "Hello");
+    if (ascii.error) { printf("unexpected error: %s\n", ascii.error); failures++; }
+    disarm_string_free(ascii.value);
+    disarm_string_free(ascii.error);
 
     /* Fallible success: NFC normalization returns a value, no error. */
     DisarmResult_t nfc = disarm_normalize("é", "NFC");
@@ -361,9 +363,10 @@ int main(void) {
     char *fc = disarm_fold_case("\xC0\xAF" "etc");
     check("fold_case(overlong)", fc, "\xEF\xBF\xBD\xEF\xBF\xBD" "etc");
     disarm_string_free(fc);
-    char *tl = disarm_transliterate("caf\xE9");
-    check("transliterate(Latin-1)", tl, "caf[?]");
-    disarm_string_free(tl);
+    DisarmResult_t tl = disarm_transliterate("caf\xE9");
+    check("transliterate(Latin-1)", tl.value, "caf[?]");
+    disarm_string_free(tl.value);
+    disarm_string_free(tl.error);
 
     /* The bindings harness findings (formal/bindings/README.md). */
 

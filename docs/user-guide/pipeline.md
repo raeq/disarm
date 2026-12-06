@@ -58,10 +58,10 @@ Steps execute in the order you chain them. This gives full control — there is 
     use disarm::DisarmStr;
 
     // Strip accents first, then transliterate the remainder
-    assert_eq!("café".strip_accents().transliterate(), "cafe"); // => "cafe"
+    assert_eq!("café".strip_accents().transliterate().unwrap(), "cafe"); // => "cafe"
 
     // Transliterate first (accents handled by the transliteration table)
-    assert_eq!("café".transliterate(), "cafe"); // => "cafe"
+    assert_eq!("café".transliterate().unwrap(), "cafe"); // => "cafe"
     ```
 
 ### Branching
@@ -90,7 +90,7 @@ Because each step returns a new `Text`, you can branch from a common base:
 
     let base = "Héllo Wörld".normalize(NormalizationForm::Nfc);
 
-    let ascii_version = base.transliterate();
+    let ascii_version = base.transliterate().unwrap();
     assert_eq!(ascii_version, "Hello World"); // => "Hello World"
     let lowered = base.fold_case();
     assert_eq!(lowered, "héllo wörld"); // => "héllo wörld"
@@ -137,7 +137,7 @@ Predicates return their native type and do not chain:
     assert_eq!("hello мир".detect_scripts(), vec!["Latin", "Cyrillic"]); // => ["Latin", "Cyrillic"]
     assert_eq!(api::is_ascii("hello мир"), false);
 
-    assert!(api::is_ascii(&"café".transliterate())); // => true
+    assert!(api::is_ascii(&"café".transliterate().unwrap())); // => true
     ```
 
 ### Extracting the result
@@ -155,13 +155,13 @@ Predicates return their native type and do not chain:
 
 === "Rust"
 
-    There is no wrapper to unwrap — each operation returns the string (a
-    `Cow<str>` or `String`) directly.
+    There is no wrapper object: each operation returns the string (a `Cow<str>` or
+    `String`), inside a `Result` when the operation can fail.
 
     ```rust
     use disarm::DisarmStr;
 
-    let t = "café".transliterate();
+    let t = "café".transliterate().unwrap();
 
     assert_eq!(t, "cafe");   // => "cafe"
     assert_eq!(t.len(), 4);  // => 4 (bytes)

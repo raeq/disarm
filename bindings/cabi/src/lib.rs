@@ -80,10 +80,25 @@ fn opt_str(s: Option<char_p::Ref<'_>>) -> Option<Cow<'_, str>> {
 
 // ── Transliteration ─────────────────────────────────────────────────────────────
 
-/// Unicode → ASCII with the default scheme.
+/// Panics. A test-only entry point: `scripts/measure_binding_panics.py` calls it to
+/// measure what this binding turns a Rust panic into. It exists only in a build made
+/// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
+#[cfg(disarm_panic_probe)]
 #[ffi_export]
-fn disarm_transliterate(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::transliterate(&arg(text)).into_owned())
+#[allow(clippy::panic)]
+fn disarm_panic_probe() -> DisarmResult {
+    panic!("disarm panic probe")
+}
+
+/// Unicode → ASCII with the default scheme, after the registered replacements.
+///
+/// An error is in the result's `error` half, as for `disarm_transliterate_opts`.
+#[ffi_export]
+fn disarm_transliterate(text: char_p::Ref<'_>) -> DisarmResult {
+    match api::transliterate(&arg(text)) {
+        Ok(s) => ok(s.into_owned()),
+        Err(e) => err(&e),
+    }
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`) and an

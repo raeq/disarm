@@ -1,0 +1,7 @@
+# The core denies the panic lints (indexing, slicing, unwrap, expect, panic).
+# Test code is exempt: a failed assertion there is the test reporting, not a
+# caller's process aborting.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true

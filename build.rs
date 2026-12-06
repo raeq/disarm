@@ -40,7 +40,9 @@ mod ranges;
 mod readers;
 
 use arrays::{build_dense_interned_array, generate_emoji_trie, generate_translit_flat_array};
-use confusables::{inject_folding_singleton_rows, is_latin_letter, COMMON_SCRIPT_TARGETS};
+use confusables::{
+    assert_no_chained_rows, inject_folding_singleton_rows, is_latin_letter, COMMON_SCRIPT_TARGETS,
+};
 use phf_tables::{
     build_char_str_map, escape_str, generate_char_set, generate_char_str_map,
     generate_excluded_compositions_map, generate_str_str_map,
@@ -173,28 +175,9 @@ fn main() {
                      folds toward, or be listed in COMMON_SCRIPT_TARGETS (#831)."
                 );
             }
-            let target: Vec<char> = value.chars().collect();
-            // EVERY character of the target, not just a single-character one (#723).
-            //
-            // The `len() == 1` form let `044B` -> `\u{0185}i` through: the target is two
-            // characters, and `0185` is itself a source that folds to `b`. So the
-            // iterating entry points reached `bi` and the single-pass ones stopped at
-            // `\u{0185}i` — `strip_obfuscation` was not a fixed point, and the exhaustive
-            // idempotence gate tested only the function that iterates.
-            //
-            // A multi-character target is not exempt from the rule; it was exempt from
-            // the check.
-            for (i, &ch) in target.iter().enumerate() {
-                assert!(
-                    !entries.contains_key(&(ch as u32)),
-                    "confusables_to_latin.tsv: U+{cp:04X} maps to {value:?}, whose \
-                     character {i} (U+{:04X}) is itself a source. That chains the fold, \
-                     so a single-pass caller stops one step short of the fixed point the \
-                     iterating ones reach (#831, #723).",
-                    ch as u32
-                );
-            }
         }
+        // And no target character is itself a source: the rule every table is held to.
+        assert_no_chained_rows("confusables_to_latin.tsv", &entries);
 
         let mut code = build_char_str_map(&entries, "TO_LATIN", "");
         emit_key_bitmap(&mut code, "TO_LATIN", &entries);
@@ -237,6 +220,7 @@ fn main() {
             !entries.is_empty(),
             "confusables_to_cyrillic.tsv: expected ≥1 entries, got 0",
         );
+        assert_no_chained_rows("confusables_to_cyrillic.tsv", &entries);
         let mut code = build_char_str_map(&entries, "TO_CYRILLIC", "");
         emit_key_bitmap(&mut code, "TO_CYRILLIC", &entries);
         fs::write(out_dir.join("confusables_to_cyrillic_phf.rs"), code).unwrap();
@@ -252,6 +236,7 @@ fn main() {
     for &(script, table, ident) in &CONFUSABLE_TABLES[2..] {
         let entries = read_char_str_tsv(&data_dir.join(table));
         assert!(!entries.is_empty(), "{table}: expected ≥1 entries, got 0");
+        assert_no_chained_rows(table, &entries);
         let mut code = build_char_str_map(&entries, ident, "");
         emit_key_bitmap(&mut code, ident, &entries);
         fs::write(

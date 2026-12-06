@@ -3,6 +3,19 @@
 //! Generated at build time as a PHF map from `case_folding.tsv`.
 //! Provides O(1) lookup for all 1,557 case folding mappings.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 include!(concat!(env!("OUT_DIR"), "/case_folding_phf.rs"));
 // `CASE_FOLD_BMP`: the BMP keys of `CASE_FOLD`, one bit each (build.rs).
 include!(concat!(env!("OUT_DIR"), "/case_folding_bmp.rs"));
@@ -16,7 +29,11 @@ include!(concat!(env!("OUT_DIR"), "/case_folding_bmp.rs"));
 #[inline]
 pub fn lookup(ch: char) -> Option<&'static str> {
     let cp = u32::from(ch);
-    if cp <= 0xFFFF && CASE_FOLD_BMP[(cp >> 6) as usize] >> (cp & 63) & 1 == 0 {
+    if cp <= 0xFFFF
+        && CASE_FOLD_BMP
+            .get((cp >> 6) as usize)
+            .is_some_and(|word| word >> (cp & 63) & 1 == 0)
+    {
         return None;
     }
     CASE_FOLD.get(&ch).copied()

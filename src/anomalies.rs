@@ -11,6 +11,21 @@
 //! segmentation branches; the invisible / bidi / zalgo / mixed-script branches need no
 //! lexicon and are script-agnostic.
 
+// A detector reads attacker-supplied text, so it has no panic path outside the tests
+// (#1308): every index is a `get`, an iterator or a slice pattern.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use std::collections::HashSet;
 
 use unicode_normalization::UnicodeNormalization;
@@ -829,8 +844,14 @@ fn decoded_payloads(text: &str) -> impl Iterator<Item = crate::smuggled::Carried
 fn overwriting_cr(text: &str) -> Option<(usize, &str)> {
     let mut line_start = 0;
     for (i, c) in text.char_indices() {
-        if c == '\r' && i > line_start && paints_over(&text[line_start..i], &text[i + 1..]) {
-            return Some((line_start, &text[line_start..i]));
+        if c == '\r' && i > line_start {
+            // Both bounds are character boundaries: `line_start` follows a whole character,
+            // and the `CR` at `i` is one byte.
+            if let (Some(line), Some(after)) = (text.get(line_start..i), text.get(i + 1..)) {
+                if paints_over(line, after) {
+                    return Some((line_start, line));
+                }
+            }
         }
         if is_line_break(c) {
             // A `CR` starts a line too, so a run of them collapses to one line start.
@@ -854,7 +875,8 @@ fn overwriting_cr(text: &str) -> Option<(usize, &str)> {
 /// * anything else — paints over the start of the line, however long it is.
 fn paints_over(line: &str, after: &str) -> bool {
     let after = after.trim_start_matches('\r');
-    let painted = after.find(is_line_break).map_or(after, |end| &after[..end]);
+    // Up to the first line break, or all of it: `split` always yields a first part.
+    let painted = after.split(is_line_break).next().unwrap_or(after);
     if painted.is_empty() {
         return false;
     }
@@ -935,7 +957,7 @@ fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut at = 0;
     while at < bytes.len() {
-        if bytes[at] != 0xF0 || indicator_at(bytes, at).is_none() {
+        if bytes.get(at) != Some(&0xF0) || indicator_at(bytes, at).is_none() {
             at += 1;
             continue;
         }
@@ -944,8 +966,10 @@ fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
         let mut registered = true;
         while let Some(letter) = indicator_at(bytes, at) {
             if let Some(opening) = first.take() {
-                let row: u32 = REGISTERED_FLAGS[usize::from(opening)];
-                registered &= row & (1 << letter) != 0;
+                // `indicator_at` answers 0..=25, one row each.
+                registered &= REGISTERED_FLAGS
+                    .get(usize::from(opening))
+                    .is_some_and(|row| row & (1 << letter) != 0);
             } else {
                 first = Some(letter);
             }
@@ -955,12 +979,17 @@ fn unregistered_indicator_run(text: &str) -> Option<(usize, usize)> {
         let reports = if len == 4 {
             // Through any marks, so `e` + `U+0308` is the letter that `U+00EB` is: canonically
             // equivalent spellings get one verdict (property 3 of the `anomalies` fuzz target).
-            text[..start]
+            // `start` and `at` bound whole four-byte indicators, so both are boundaries.
+            text.get(..start)
+                .unwrap_or_default()
                 .chars()
                 .rev()
                 .find(|&c| !unicode_normalization::char::is_combining_mark(c))
                 .is_some_and(char::is_alphabetic)
-                || text[at..].chars().next().is_some_and(char::is_alphabetic)
+                || text
+                    .get(at..)
+                    .and_then(|after| after.chars().next())
+                    .is_some_and(char::is_alphabetic)
         } else {
             !registered || first.is_some()
         };
@@ -1021,8 +1050,11 @@ fn spread_carriers(text: &str) -> Vec<((usize, usize), usize)> {
             // Read at the end of a run, so a run bounded by letters counts once.
             if let Some(after) = next.filter(|&n| !crate::invisibles::is_pua(n)) {
                 let run = private_use_start..i + c.len_utf8();
-                let before = &text[line_start..run.start];
-                let verdict = private_use_between_letters(before, &text[run.clone()], after);
+                // Every bound here is a `char_indices` offset or one past a whole character.
+                let verdict = text
+                    .get(line_start..run.start)
+                    .zip(text.get(run.clone()))
+                    .and_then(|(before, pua)| private_use_between_letters(before, pua, after));
                 if let Some(split) = verdict {
                     line.first.get_or_insert_with(|| (run.start, run.len()));
                     line.count += 1;
@@ -1335,29 +1367,40 @@ fn is_word_plus_trailing(s: &str) -> bool {
 fn nearest(d: &str, lexicon: &HashSet<String>) -> Option<String> {
     let chars: Vec<char> = d.chars().collect();
     let n = chars.len();
+    // `split_at_checked(i)` for `i <= n` always splits; `rest` is the character at `i` and
+    // after, so `split_first` of it is that character and what follows, while `i < n`.
     for i in 0..n {
+        let Some((head, rest)) = chars.split_at_checked(i) else {
+            break;
+        };
+        let Some((_, tail)) = rest.split_first() else {
+            break;
+        };
         let mut s = String::with_capacity(n.saturating_sub(1));
-        s.extend(chars[..i].iter().copied());
-        s.extend(chars[i + 1..].iter().copied());
+        s.extend(head.iter().copied());
+        s.extend(tail.iter().copied());
         if lexicon.contains(s.as_str()) {
             return Some(s);
         }
     }
     for i in 0..=n {
+        let Some((head, rest)) = chars.split_at_checked(i) else {
+            break;
+        };
         for c in b'a'..=b'z' {
             let ch = c as char;
             let mut ins = String::with_capacity(n + 1);
-            ins.extend(chars[..i].iter().copied());
+            ins.extend(head.iter().copied());
             ins.push(ch);
-            ins.extend(chars[i..].iter().copied());
+            ins.extend(rest.iter().copied());
             if lexicon.contains(ins.as_str()) {
                 return Some(ins);
             }
-            if i < n {
+            if let Some((_, tail)) = rest.split_first() {
                 let mut sub = String::with_capacity(n);
-                sub.extend(chars[..i].iter().copied());
+                sub.extend(head.iter().copied());
                 sub.push(ch);
-                sub.extend(chars[i + 1..].iter().copied());
+                sub.extend(tail.iter().copied());
                 if lexicon.contains(sub.as_str()) {
                     return Some(sub);
                 }
@@ -1543,7 +1586,8 @@ fn first_overlay_mark(text: &str) -> Option<(usize, char)> {
         .enumerate()
         .filter(|&(_, byte)| byte == 0xCC || byte == 0xE2)
         .find_map(|(at, _)| {
-            let mark = text[at..].chars().next()?;
+            // `0xCC` and `0xE2` are lead bytes, so `at` is a character boundary.
+            let mark = text.get(at..)?.chars().next()?;
             (is_strike_mark(mark) || is_underline_bar_mark(mark)).then_some((at, mark))
         })
 }
@@ -1766,9 +1810,13 @@ fn enclosing_marks(tok: &str) -> Vec<char> {
             continue;
         }
         if c == crate::emoji::KEYCAP
-            && i >= 2
-            && matches!(chars[i - 1], '\u{FE0E}' | '\u{FE0F}')
-            && crate::emoji::is_keycap_base(chars[i - 2])
+            && chars
+                .get(..i)
+                .and_then(<[char]>::last_chunk::<2>)
+                .is_some_and(|&[base, selector]| {
+                    matches!(selector, '\u{FE0E}' | '\u{FE0F}')
+                        && crate::emoji::is_keycap_base(base)
+                })
         {
             continue;
         }
@@ -1857,14 +1905,11 @@ fn space_fragmented_word(core: &str, lexicon: &HashSet<String>) -> Option<String
     let mut joined = String::with_capacity(core.len());
     for (i, &c) in chars.iter().enumerate() {
         if c.is_whitespace() && !is_token_boundary(c) {
-            let before = chars[..i]
-                .iter()
-                .next_back()
+            let before = i
+                .checked_sub(1)
+                .and_then(|p| chars.get(p))
                 .is_some_and(|p| p.is_alphabetic());
-            let after = chars[i + 1..]
-                .iter()
-                .next()
-                .is_some_and(|n| n.is_alphabetic());
+            let after = chars.get(i + 1).is_some_and(|n| n.is_alphabetic());
             if before && after {
                 word_internal = true;
             }
@@ -1940,22 +1985,23 @@ fn seg_word(core: &str, lexicon: &HashSet<String>) -> Option<String> {
 /// `crate::invisibles` already draws, and which is reused rather than restated so the
 /// detector and the stripper cannot disagree.
 fn carrier_run(chars: &[char]) -> Option<(char, usize)> {
-    let mut i = 0;
+    // `rest` is what is left to read; a skip past its end leaves it empty and ends the loop.
+    let mut rest = chars;
     let mut best: Option<(char, usize)> = None;
-    while i < chars.len() {
-        if let Some(len) = crate::invisibles::subdivision_flag_len(&chars[i..]) {
-            i += len;
+    while let Some((&first, after_first)) = rest.split_first() {
+        if let Some(len) = crate::invisibles::subdivision_flag_len(rest) {
+            rest = rest.get(len..).unwrap_or_default();
             continue;
         }
-        let Some(class) = Carrier::of(chars[i]) else {
-            i += 1;
+        let Some(class) = Carrier::of(first) else {
+            rest = after_first;
             continue;
         };
-        let start = i;
-        while i < chars.len() && Carrier::of(chars[i]) == Some(class) {
-            i += 1;
-        }
-        let len = i - start;
+        let len = rest
+            .iter()
+            .take_while(|&&c| Carrier::of(c) == Some(class))
+            .count();
+        rest = rest.get(len..).unwrap_or_default();
         // An explicit match rather than `map_or(true, ..)`, which clippy rewrites into
         // `is_none_or`. This comment used to give the MSRV as the reason — `is_none_or`
         // is Rust 1.82 and the crate was on 1.81 — and that stopped being true when the
@@ -1967,7 +2013,7 @@ fn carrier_run(chars: &[char]) -> Option<(char, usize)> {
             Some((_, best_len)) => len > best_len,
         };
         if len >= class.threshold() && longer {
-            best = Some((chars[start], len));
+            best = Some((first, len));
         }
     }
     best
@@ -2123,21 +2169,23 @@ fn classify(raw: &str, start: usize, lexicon: &HashSet<String>) -> Option<Findin
             // level, and it screened clean (Finding 2 of the Lean model in
             // `formal/lean/Detection`, whose `anyRlmBeforeDigit_iff` proves this form is
             // exactly the documented rule).
-            if let Some(w) = chars
-                .windows(2)
-                .find(|w| BIDI_RTL_MARKS.contains(&w[0]) && w[1].is_ascii_digit())
-            {
-                return Some(mk(AnomalyKind::Bidi, codepoint(w[0])));
+            if let Some(mark) = chars.windows(2).find_map(|w| match *w {
+                [mark, digit] if BIDI_RTL_MARKS.contains(&mark) && digit.is_ascii_digit() => {
+                    Some(mark)
+                }
+                _ => None,
+            }) {
+                return Some(mk(AnomalyKind::Bidi, codepoint(mark)));
             }
         }
         // #724: checked BEFORE the count-based zalgo rule, because it is a different fact
         // and the count never reaches that threshold — one mark per base is below it by
         // construction.
         let enclosing = enclosing_marks(tok);
-        if enclosing.len() >= 2 {
+        if let [first, _, ..] = *enclosing.as_slice() {
             return Some(mk(
                 AnomalyKind::EnclosingMark,
-                format!("{} \u{d7}{}", codepoint(enclosing[0]), enclosing.len()),
+                format!("{} \u{d7}{}", codepoint(first), enclosing.len()),
             ));
         }
         for part in word_parts(tok) {
@@ -2481,17 +2529,18 @@ fn leet_parts(s: &str) -> impl Iterator<Item = &str> {
 fn split_tokens(text: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
+    // Every bound is a `char_indices` offset, so every `get` is `Some`.
     for (i, c) in text.char_indices() {
         if is_token_boundary(c) {
-            if let Some(s) = start.take() {
-                out.push((s, &text[s..i]));
+            if let Some((s, tok)) = start.take().and_then(|s| text.get(s..i).map(|t| (s, t))) {
+                out.push((s, tok));
             }
         } else if start.is_none() {
             start = Some(i);
         }
     }
-    if let Some(s) = start {
-        out.push((s, &text[s..]));
+    if let Some((s, tok)) = start.and_then(|s| text.get(s..).map(|t| (s, t))) {
+        out.push((s, tok));
     }
     out
 }
@@ -2541,6 +2590,15 @@ pub fn has_anomalies(text: &str, lexicon: &HashSet<String>) -> bool {
         || overlay_after_canonicalize(text).is_some()
 }
 
+/// The `len` bytes of `text` at `start`, a span one of the text-level rules reported.
+///
+/// Every rule reports whole characters of `text`, so the `get` always succeeds. Were one
+/// not to, the finding keeps an empty token rather than being dropped, so
+/// [`inspect_anomalies`] still agrees with [`has_anomalies`].
+fn span(text: &str, start: usize, len: usize) -> &str {
+    text.get(start..start + len).unwrap_or_default()
+}
+
 /// Full analysis: every finding with its span and a plain-language reason. Parallel to
 /// [`crate::api::HostnameAnalysis`].
 #[must_use]
@@ -2560,7 +2618,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             at,
             Finding {
                 kind: AnomalyKind::CompatFold,
-                token: text[start..start + len].to_owned(),
+                token: span(text, start, len).to_owned(),
                 start,
                 end: start + len,
                 detail: format!("U+0020, one of {kinds} kinds of exotic space on the line"),
@@ -2591,7 +2649,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
                 at,
                 Finding {
                     kind: AnomalyKind::Zalgo,
-                    token: text[start..start + len].to_owned(),
+                    token: span(text, start, len).to_owned(),
                     start,
                     end: start + len,
                     detail,
@@ -2604,7 +2662,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
     // and each token on its own holds one and is clean (#1134).
     for ((start, len), count) in spread_carriers(text) {
         let at = findings.partition_point(|f: &Finding| f.start < start);
-        let carrier = &text[start..start + len];
+        let carrier = span(text, start, len);
         findings.insert(
             at,
             Finding {
@@ -2631,7 +2689,7 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
             at,
             Finding {
                 kind: AnomalyKind::Confusable,
-                token: text[start..start + len].to_owned(),
+                token: span(text, start, len).to_owned(),
                 start,
                 end: start + len,
                 detail: "regional indicators that are no sequence of registered flags".to_owned(),
@@ -2707,6 +2765,91 @@ pub fn inspect_anomalies(text: &str, lexicon: &HashSet<String>) -> AnomalyReport
 #[cfg(test)]
 mod tests {
     use super::{AnomalyKind, AnomalySeverity};
+
+    // The helpers below lost their slice indexing for #1308. These pin what they returned
+    // before, at the ends of their input, where an off-by-one in the rewrite would show.
+
+    #[test]
+    fn nearest_edits_at_both_ends_of_the_word() {
+        let one = |word: &str| super::lexicon([word]);
+        assert_eq!(
+            super::nearest("deals", &one("eals")).as_deref(),
+            Some("eals")
+        );
+        assert_eq!(
+            super::nearest("deals", &one("deal")).as_deref(),
+            Some("deal")
+        );
+        assert_eq!(
+            super::nearest("deals", &one("ideals")).as_deref(),
+            Some("ideals")
+        );
+        assert_eq!(
+            super::nearest("deals", &one("dealsx")).as_deref(),
+            Some("dealsx")
+        );
+        assert_eq!(
+            super::nearest("deals", &one("xeals")).as_deref(),
+            Some("xeals")
+        );
+        assert_eq!(
+            super::nearest("deals", &one("dealx")).as_deref(),
+            Some("dealx")
+        );
+        assert_eq!(super::nearest("deals", &one("zzzzz")), None);
+        assert_eq!(super::nearest("", &one("a")).as_deref(), Some("a"));
+        // A deletion is tried before an insertion or a substitution.
+        let both = super::lexicon(["deal", "dealt"]);
+        assert_eq!(super::nearest("deals", &both).as_deref(), Some("deal"));
+    }
+
+    #[test]
+    fn carrier_run_skips_a_flag_and_keeps_the_first_longest_run() {
+        let chars = |s: &str| s.chars().collect::<Vec<char>>();
+        let zw = "\u{200B}".repeat(8);
+        assert_eq!(super::carrier_run(&chars(&zw)), Some(('\u{200B}', 8)));
+        assert_eq!(super::carrier_run(&chars(&zw[3..])), None);
+        let flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        assert_eq!(super::carrier_run(&chars(flag)), None);
+        let after = format!("{flag}\u{E0041}");
+        assert_eq!(super::carrier_run(&chars(&after)), Some(('\u{E0041}', 1)));
+        let two = format!(
+            "a\u{FE0F}\u{FE0F}b\u{FE00}\u{FE00}c{}",
+            "\u{200B}".repeat(9)
+        );
+        assert_eq!(super::carrier_run(&chars(&two)), Some(('\u{200B}', 9)));
+        let tie = "a\u{FE0F}\u{FE0F}b\u{FE00}\u{FE00}c";
+        assert_eq!(super::carrier_run(&chars(tie)), Some(('\u{FE0F}', 2)));
+    }
+
+    #[test]
+    fn split_tokens_keeps_byte_offsets_and_the_last_token() {
+        assert_eq!(
+            super::split_tokens("ab  cd\u{2028}e"),
+            vec![(0, "ab"), (4, "cd"), (9, "e")]
+        );
+        assert_eq!(super::split_tokens(" x "), vec![(1, "x")]);
+        assert!(super::split_tokens("").is_empty());
+        assert!(super::split_tokens(" \n ").is_empty());
+    }
+
+    #[test]
+    fn a_keycap_is_read_two_back_from_its_mark() {
+        assert!(super::enclosing_marks("1\u{FE0F}\u{20E3}").is_empty());
+        assert!(super::enclosing_marks("#\u{FE0E}\u{20E3}").is_empty());
+        assert!(super::enclosing_marks("x1\u{FE0F}\u{20E3}").is_empty());
+    }
+
+    #[test]
+    fn a_fragmenting_space_needs_a_letter_on_both_sides() {
+        let lex = super::lexicon(["ignore"]);
+        assert_eq!(
+            super::space_fragmented_word("Ign\u{200A}ore", &lex).as_deref(),
+            Some("ignore")
+        );
+        assert_eq!(super::space_fragmented_word("\u{200A}ignore", &lex), None);
+        assert_eq!(super::space_fragmented_word("ignore\u{200A}", &lex), None);
+    }
 
     #[test]
     fn first_overlay_mark_reads_the_lead_byte_of_every_overlay_mark() {

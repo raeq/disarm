@@ -7,6 +7,19 @@
 //! - TR39 confusable character mappings via PHF
 //! - Emoji annotations from Unicode CLDR via PHF
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 pub mod case_folding_data;
 mod confusables_data;
 pub mod emoji_data;
@@ -88,9 +101,12 @@ struct Replacements {
 }
 
 impl Replacements {
-    fn new(map: HashMap<String, String>) -> Self {
-        let automaton = build_replacement_automaton(&map);
-        Self { map, automaton }
+    /// # Errors
+    ///
+    /// [`crate::ErrorRepr::ReplacementKeysTooLarge`] when the keys cannot be compiled.
+    fn new(map: HashMap<String, String>) -> Result<Self, crate::ErrorRepr> {
+        let automaton = build_replacement_automaton(&map)?;
+        Ok(Self { map, automaton })
     }
 }
 
@@ -102,18 +118,36 @@ static REPLACEMENTS: LazyLock<RwLock<Replacements>> =
 /// Build a `LeftmostLongest` replacement automaton from `map`, or `None` if the
 /// map has no non-empty keys. Patterns are sorted for a deterministic,
 /// reproducible build (length, not order, decides longest-match).
-fn build_replacement_automaton(map: &HashMap<String, String>) -> Option<ReplacementAutomaton> {
-    let mut keys: Vec<&String> = map.keys().filter(|k| !k.is_empty()).collect();
-    keys.sort();
-    if keys.is_empty() {
-        return None;
+///
+/// # Errors
+///
+/// [`crate::ErrorRepr::ReplacementKeysTooLarge`] when the keys pass aho-corasick's
+/// limits: a state count or a pattern length past `i32::MAX`, about 2 GiB of key bytes.
+/// The keys are the caller's, so this is an input the build can refuse.
+fn build_replacement_automaton(
+    map: &HashMap<String, String>,
+) -> Result<Option<ReplacementAutomaton>, crate::ErrorRepr> {
+    let mut pairs: Vec<(&String, &String)> = map.iter().filter(|(k, _)| !k.is_empty()).collect();
+    if pairs.is_empty() {
+        return Ok(None);
     }
-    let ac = aho_corasick::AhoCorasick::builder()
+    pairs.sort_unstable_by_key(|&(key, _)| key);
+    let built = aho_corasick::AhoCorasick::builder()
         .match_kind(aho_corasick::MatchKind::LeftmostLongest)
-        .build(keys.iter().map(|k| k.as_str()))
-        .expect("replacement keys are valid aho-corasick patterns");
-    let values = keys.iter().map(|k| map[*k].clone()).collect();
-    Some(ReplacementAutomaton { ac, values })
+        .build(pairs.iter().map(|(key, _)| key.as_str()))
+        .map_err(|e| e.to_string());
+    // No input small enough for a test reaches those limits, so a test injects the
+    // failure here.
+    let built = if crate::lock::fault_fails("automaton") {
+        Err("fault injected at automaton".to_owned())
+    } else {
+        built
+    };
+    let ac = built.map_err(|detail| crate::ErrorRepr::ReplacementKeysTooLarge { detail })?;
+    // `values[pattern_id]` pairs with the key at that position, as `ReplacementAutomaton`
+    // requires: both come from `pairs` in one order.
+    let values = pairs.into_iter().map(|(_, value)| value.clone()).collect();
+    Ok(Some(ReplacementAutomaton { ac, values }))
 }
 
 /// Fast "is the replacement table non-empty?" flag. Lets `apply_replacements`
@@ -686,7 +720,8 @@ pub(crate) fn clear_replacements(_gate: &Gate) -> Result<(), crate::ErrorRepr> {
 /// Build the automaton for `map` and swap the pair in. The caller holds the gate.
 fn publish_replacements(map: HashMap<String, String>) -> Result<(), crate::ErrorRepr> {
     let has = !map.is_empty();
-    let mut next = Replacements::new(map);
+    // A refused build returns before the flag or the lock is touched: the old table stays.
+    let mut next = Replacements::new(map)?;
     crate::lock::fault_point("build");
     // Readers take the locked path from here until the swap is done, so a panic in the
     // swap poisons the lock with the flag set and no reader skips it. The flag is
@@ -1238,7 +1273,7 @@ mod tests {
             "ababab",
         ];
         for t in &tables {
-            let automaton = build_replacement_automaton(t);
+            let automaton = build_replacement_automaton(t).unwrap();
             for inp in inputs {
                 let reference = replace_longest_match(inp, t, usize::MAX).expect("oracle");
                 let got = match automaton.as_ref() {
@@ -1719,6 +1754,27 @@ mod tests {
                 let _ = api::register_replacements(mapping("q", "new"));
             });
             assert_eq!(api::transliterate("q").unwrap(), "old");
+        }
+
+        /// No input small enough for a test reaches aho-corasick's limits (about 2 GiB of
+        /// key bytes), so the failure is injected where the build returns.
+        #[test]
+        fn keys_too_large_to_compile_are_an_error_and_leave_the_old_replacements() {
+            if !in_child(
+                "tables::tests::poisoned::keys_too_large_to_compile_are_an_error_and_leave_the_old_replacements",
+            ) {
+                return;
+            }
+            api::register_replacements(mapping("q", "old")).unwrap();
+            crate::lock::arm_fault("automaton");
+            let err = api::register_replacements(mapping("q", "new")).unwrap_err();
+            assert_eq!(err.code(), "replacement_keys_too_large");
+            assert_eq!(err.kind(), crate::ErrorKind::ResourceLimit);
+            // The failed build swapped nothing in, and the lock is not poisoned.
+            assert!(!REPLACEMENTS.is_poisoned());
+            assert_eq!(api::transliterate("q").unwrap(), "old");
+            api::register_replacements(mapping("q", "new")).unwrap();
+            assert_eq!(api::transliterate("q").unwrap(), "new");
         }
 
         #[test]

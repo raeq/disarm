@@ -16,6 +16,19 @@
 //! Each variant also exposes a stable machine-readable [`ErrorRepr::code`] — new
 //! metadata that is not yet surfaced to Python and changes no behaviour.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use thiserror::Error;
 
 /// Internal error type for the disarm core.
@@ -341,6 +354,18 @@ pub(crate) enum ErrorRepr {
         projected: usize,
     },
 
+    /// `register_replacements` keys too large for the longest-match automaton to index:
+    /// past aho-corasick's state or pattern-length limit, about 2 GiB of key bytes. Maps
+    /// to `ResourceLimitError`.
+    #[error(
+        "register_replacements(): the replacement keys are too large to compile into a \
+         matcher ({detail}); register fewer or shorter keys"
+    )]
+    ReplacementKeysTooLarge {
+        /// The automaton builder's message: a limit and a size, never key content.
+        detail: String,
+    },
+
     /// No context dictionary found for the language.
     #[error(
         "context dictionary for {lang} not found; context-aware transliteration needs \
@@ -567,6 +592,7 @@ impl ErrorRepr {
             ErrorRepr::RegisterLangLimit { .. } => "register_lang_limit",
             ErrorRepr::RegisterLangBadKeys { .. } => "register_lang_bad_keys",
             ErrorRepr::RegisterReplacementsLimit { .. } => "register_replacements_limit",
+            ErrorRepr::ReplacementKeysTooLarge { .. } => "replacement_keys_too_large",
             ErrorRepr::ContextDictNotFound { .. } => "context_dict_not_found",
             ErrorRepr::ContextDictCorrupt { .. } => "context_dict_corrupt",
             ErrorRepr::UnknownEncoding { .. } => "unknown_encoding",
@@ -686,7 +712,8 @@ impl From<ErrorRepr> for pyo3::PyErr {
             | ErrorRepr::NormalizeOutputTooLarge { .. }
             | ErrorRepr::FoldDidNotConverge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
-            | ErrorRepr::RegisterReplacementsLimit { .. } => {
+            | ErrorRepr::RegisterReplacementsLimit { .. }
+            | ErrorRepr::ReplacementKeysTooLarge { .. } => {
                 crate::py::ResourceLimitError::new_err(msg)
             }
 
@@ -793,7 +820,8 @@ impl Error {
             | ErrorRepr::NormalizeOutputTooLarge { .. }
             | ErrorRepr::FoldDidNotConverge { .. }
             | ErrorRepr::RegisterLangLimit { .. }
-            | ErrorRepr::RegisterReplacementsLimit { .. } => ErrorKind::ResourceLimit,
+            | ErrorRepr::RegisterReplacementsLimit { .. }
+            | ErrorRepr::ReplacementKeysTooLarge { .. } => ErrorKind::ResourceLimit,
 
             // A registration after `seal_registrations()` is an operation this process
             // has switched off, which is what `Unsupported` means, and what the Rust
@@ -974,6 +1002,9 @@ mod tests {
                 max: 1,
                 projected: 2,
             },
+            ErrorRepr::ReplacementKeysTooLarge {
+                detail: "pattern 0 with length 2147483647 exceeds the maximum".into(),
+            },
             ErrorRepr::ContextDictNotFound {
                 lang: "Arabic".into(),
             },
@@ -1094,6 +1125,12 @@ mod tests {
                     projected: 2,
                 },
                 false,
+            ),
+            (
+                ErrorRepr::ReplacementKeysTooLarge {
+                    detail: MARKER.into(),
+                },
+                true,
             ),
             (
                 ErrorRepr::ContextDictNotFound {

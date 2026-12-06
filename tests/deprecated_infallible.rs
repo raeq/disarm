@@ -39,11 +39,20 @@ fn find_untranslatable_falls_back_and_otherwise_matches() {
 }
 
 #[test]
-fn the_transliterate_shorthand_is_not_deprecated_and_is_the_tables_alone() {
-    // No `lang` to get wrong, so it stays; it matches `try_run` whenever no replacement
-    // is registered, which none is in this test binary.
-    assert_eq!(
-        api::transliterate(KYIV),
-        Transliterate::new().try_run(KYIV).unwrap()
-    );
+fn the_transliterate_shorthand_is_not_deprecated_and_is_try_run() {
+    // No `lang` to get wrong, so it stays, and it is the default builder's `try_run`:
+    // the default tables, toneless pinyin, `[?]` for a character with no romanization,
+    // and the input itself when nothing changes.
+    for text in [KYIV, "\u{5317}\u{4EAC}", "a\u{E000}b", "plain"] {
+        assert_eq!(
+            api::transliterate(text).unwrap(),
+            Transliterate::new().try_run(text).unwrap(),
+            "{text:?}"
+        );
+    }
+    assert_eq!(api::transliterate("a\u{E000}b").unwrap(), "a[?]b");
+    assert!(matches!(
+        api::transliterate("plain"),
+        Ok(std::borrow::Cow::Borrowed("plain"))
+    ));
 }

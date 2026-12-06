@@ -24,12 +24,13 @@ import pytest
 import disarm
 
 ROOT = Path(__file__).resolve().parent.parent
-TABLE = ROOT / "src" / "tables" / "data" / "confusables_to_latin.tsv"
+TARGETS = ("latin", "cyrillic", "arabic", "hebrew")
 
 
-def table_rows() -> dict[int, str]:
+def table_rows(target: str = "latin") -> dict[int, str]:
+    table = ROOT / "src" / "tables" / "data" / f"confusables_to_{target}.tsv"
     rows: dict[int, str] = {}
-    for line in TABLE.read_text(encoding="utf-8").splitlines():
+    for line in table.read_text(encoding="utf-8").splitlines():
         stripped = line.lstrip()
         if not stripped or stripped.startswith("#") or "\t" not in stripped:
             continue
@@ -39,12 +40,14 @@ def table_rows() -> dict[int, str]:
     return rows
 
 
-def test_no_target_contains_a_source() -> None:
+@pytest.mark.parametrize("target", TARGETS)
+def test_no_target_contains_a_source(target: str) -> None:
     """The property `build.rs` asserts, checked here too so a failure names the row.
 
-    A build-script panic is a wall of cargo output; this says which row and why.
+    A build-script panic is a wall of cargo output; this says which row and why. Every
+    table, ASCII values included: the non-Latin tables hold ASCII sources.
     """
-    rows = table_rows()
+    rows = table_rows(target)
     chained = [
         f"U+{source:04X} -> {value!r} (U+{ord(ch):04X} is itself a source)"
         for source, value in rows.items()
@@ -108,7 +111,10 @@ def test_the_generator_resolves_chains_rather_than_the_consumer() -> None:
     """
     generator = (ROOT / "scripts" / "gen_confusables.py").read_text(encoding="utf-8")
     assert "_resolve_target_chains" in generator
-    build = (ROOT / "build.rs").read_text(encoding="utf-8")
-    assert "is itself a source" in build
+    check = (ROOT / "codegen" / "confusables.rs").read_text(encoding="utf-8")
+    assert "is itself a source" in check
     # Every character, not just a single-character target — the hole #723 fell through.
-    assert "target.iter().enumerate()" in build
+    assert "value.chars().enumerate()" in check
+    # Every table: the latin and cyrillic blocks, and the loop over the other two.
+    build = (ROOT / "build.rs").read_text(encoding="utf-8")
+    assert build.count("assert_no_chained_rows(") == 3

@@ -238,8 +238,11 @@ mod tests {
 
     #[test]
     fn target_script_tokens() {
-        assert_eq!(TargetScript::Latin.as_str(), "latin");
-        assert_eq!(TargetScript::Cyrillic.as_str(), "cyrillic");
+        let tokens: Vec<&str> = TargetScript::ALL.iter().map(|t| t.as_str()).collect();
+        assert_eq!(tokens, ["latin", "cyrillic", "arabic", "hebrew"]);
+        for &target in TargetScript::ALL {
+            assert_eq!(target.as_str().parse::<TargetScript>().unwrap(), target);
+        }
     }
 
     #[test]

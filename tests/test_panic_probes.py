@@ -6,7 +6,8 @@ and calls an entry point that panics; its EXPECTED table is what THREAT_MODEL.md
 That script needs every binding's toolchain, so it runs on demand. This file builds
 nothing: it checks that each probe exists only under the cfg, that no build turns the cfg
 on, and that the document states the outcomes the script checks. It also checks that each
-shim denies the same no-panic restriction lints, which the binding's clippy gate enforces.
+shim denies the same no-panic restriction lints, which the binding's clippy gate enforces,
+and that no shim calls `json!`, whose expansion hides an unwrap from those lints.
 """
 
 from __future__ import annotations
@@ -44,6 +45,29 @@ NO_PANIC_BLOCK = re.compile(r"^#!\[cfg_attr\(\s*not\(test\),\s*deny\(([^)]*)\),?
 LINT_HOMES = {binding: rel for binding, (rel, _signature) in PROBES.items()} | {
     "python": "src/lib.rs"
 }
+
+
+# Each binding's Rust glue. `serde_json::json!` expands every interpolated value to
+# `to_value(&value).unwrap()`, and clippy does not lint code expanded from an external
+# macro, so a `json!` in a shim is an unwrap the no-panic lints cannot see.
+BINDING_SRC = (
+    "bindings/cabi/src",
+    "bindings/node/src",
+    "bindings/ruby/ext/disarm/src",
+    "bindings/java/rust/src",
+)
+JSON_MACRO = re.compile(r"\bjson\s*!")
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+
+
+def _json_macro_lines(source: str) -> list[int]:
+    """The 1-based lines of `source` that call `json!` outside a comment."""
+    source = BLOCK_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), source)
+    return [
+        number
+        for number, line in enumerate(source.splitlines(), 1)
+        if JSON_MACRO.search(line.split("//", 1)[0])
+    ]
 
 
 def _script():
@@ -92,6 +116,29 @@ def test_every_shim_denies_the_no_panic_lints() -> None:
         )
         lints = {lint.strip() for lint in blocks[0].split(",") if lint.strip()}
         assert lints == NO_PANIC_LINTS, f"{binding}: {rel} denies {sorted(lints)}"
+
+
+def test_the_json_macro_check_finds_a_call_and_skips_comments() -> None:
+    scratch = (
+        "// json!({}) in a line comment\n"
+        "/// serde_json::json! in a doc comment\n"
+        "/* json!(1)\n   json!(2) */\n"
+        'let v = serde_json::json!({ "a": 1 });\n'
+        "let w = json! ([1]);\n"
+    )
+    assert _json_macro_lines(scratch) == [5, 6]
+
+
+def test_no_binding_shim_calls_the_json_macro() -> None:
+    """Build JSON from `serde_json::Value`'s `From` impls and serialize it with
+    `serde_json::to_string`, which returns its error instead of panicking."""
+    found = [
+        f"{path.relative_to(ROOT)}:{number}"
+        for rel in BINDING_SRC
+        for path in sorted((ROOT / rel).rglob("*.rs"))
+        for number in _json_macro_lines(path.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"json! calls in binding glue: {found}"
 
 
 def test_no_build_turns_the_probe_on() -> None:

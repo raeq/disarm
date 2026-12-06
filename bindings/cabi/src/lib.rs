@@ -42,6 +42,7 @@ use std::borrow::Cow;
 
 use disarm_core::api;
 use safer_ffi::prelude::*;
+use serde_json::Value;
 
 /// Convert an owned Rust `String` into a C string the caller must free.
 ///
@@ -49,6 +50,38 @@ use safer_ffi::prelude::*;
 /// fail; if one ever did we substitute an empty string rather than panicking.
 fn to_c(s: String) -> char_p::Box {
     char_p::Box::try_from(s).unwrap_or_else(|_| char_p::Ref::EMPTY.to_owned())
+}
+
+/// A JSON object from `(key, value)` pairs. The object is a `BTreeMap` (serde_json's
+/// `preserve_order` feature is off), so its keys serialize sorted in any order given.
+fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    fields.into_iter().collect()
+}
+
+/// Serialize a JSON report into the `value` half of a [`DisarmResult`], or the `error`
+/// half if it cannot be serialized.
+///
+/// The reports are built from `Value`'s `From` impls and serialized with
+/// `serde_json::to_string`, which returns its error. `json!` is not used: it expands each
+/// interpolated value to `to_value(&value).unwrap()`, where the no-panic lints above
+/// cannot see it. Nor is `Value::to_string`: `ToString` panics if `Display` fails.
+fn ok_json(value: &Value) -> DisarmResult {
+    match serde_json::to_string(value) {
+        Ok(s) => ok(s),
+        Err(e) => DisarmResult {
+            value: None,
+            error: Some(to_c(format!(
+                "the result could not be serialized as JSON: {e}"
+            ))),
+        },
+    }
+}
+
+/// [`ok_json`] for a function that returns a bare string, which has no error half. A
+/// report that cannot be serialized becomes the empty string, as [`to_c`] does for an
+/// interior NUL; a JSON parser rejects it rather than reading it as a report.
+fn to_c_json(value: &Value) -> char_p::Box {
+    to_c(serde_json::to_string(value).unwrap_or_default())
 }
 
 /// Result of a fallible transform: exactly one of `value` / `error` is non-NULL.
@@ -601,11 +634,13 @@ fn disarm_nearest_match(
         candidates.iter().map(String::as_str),
         max_distance,
     );
-    let json = match hit {
-        Some(m) => serde_json::json!({ "value": m.value, "distance": m.distance }).to_string(),
-        None => "null".to_owned(),
-    };
-    ok(json)
+    match hit {
+        Some(m) => ok_json(&object([
+            ("value", Value::from(m.value)),
+            ("distance", Value::from(m.distance)),
+        ])),
+        None => ok("null".to_owned()),
+    }
 }
 
 // ── Predicates (infallible) ─────────────────────────────────────────────────────
@@ -688,7 +723,7 @@ fn disarm_terminal_width(text: char_p::Ref<'_>, ambiguous_wide: bool) -> u64 {
 // ── Structured reports (JSON transport, #553) ───────────────────────────────────
 //
 // Nested reports (Vec<Vec<String>>, Vec<Finding>, …) cross the C boundary as a JSON
-// string built with `serde_json::json!` — one transport for every shape, freed like
+// string built by `ok_json` / `to_c_json` — one transport for every shape, freed like
 // any other string via `disarm_string_free`. Consumers parse it with their language's
 // JSON library (Go `encoding/json`, cJSON, …). Infallible analyses return the JSON
 // directly; fallible lookups (`lang_info`/`script_info`) return a `DisarmResult` whose
@@ -720,24 +755,27 @@ fn disarm_analyze_hostname_opts(host: char_p::Ref<'_>, contractions: bool) -> ch
     let a = api::AnalyzeHostname::new()
         .contractions(contractions)
         .run(&arg(host));
-    to_c(
-        serde_json::json!({
-            "suspicious": a.suspicious,
-            "scripts": a.scripts,
-            "mixed_script": a.mixed_script,
-            "has_confusables": a.has_confusables,
-            "bidi_conflict": a.bidi_conflict,
-            "bidi_control": a.bidi_control,
-            "has_invisible": a.has_invisible,
-            "compat_fold": a.compat_fold,
-            "cross_label_script": a.cross_label_script,
-            "label_scripts": a.label_scripts,
-            "whole_script_confusable": a.whole_script_confusable,
-            "label_whole_script_confusable": a.label_whole_script_confusable,
-            "canonical": a.canonical,
-        })
-        .to_string(),
-    )
+    to_c_json(&object([
+        ("suspicious", Value::from(a.suspicious)),
+        ("scripts", Value::from(a.scripts)),
+        ("mixed_script", Value::from(a.mixed_script)),
+        ("has_confusables", Value::from(a.has_confusables)),
+        ("bidi_conflict", Value::from(a.bidi_conflict)),
+        ("bidi_control", Value::from(a.bidi_control)),
+        ("has_invisible", Value::from(a.has_invisible)),
+        ("compat_fold", Value::from(a.compat_fold)),
+        ("cross_label_script", Value::from(a.cross_label_script)),
+        ("label_scripts", Value::from(a.label_scripts)),
+        (
+            "whole_script_confusable",
+            Value::from(a.whole_script_confusable),
+        ),
+        (
+            "label_whole_script_confusable",
+            Value::from(a.label_whole_script_confusable),
+        ),
+        ("canonical", Value::from(a.canonical)),
+    ]))
 }
 
 /// The level a finding of this kind carries, by the name a report holds: `"error"` or
@@ -762,29 +800,26 @@ fn disarm_anomaly_severity(kind: char_p::Ref<'_>) -> DisarmResult {
 fn disarm_inspect_anomalies(text: char_p::Ref<'_>, lexicon_json: char_p::Ref<'_>) -> char_p::Box {
     let words: Vec<String> = serde_json::from_str(&arg(lexicon_json)).unwrap_or_default();
     let report = api::inspect_anomalies(&arg(text), &api::lexicon(words));
-    let findings: Vec<_> = report
+    let findings: Value = report
         .findings
         .iter()
         .map(|f| {
-            serde_json::json!({
-                "kind": f.kind.as_str(),
-                "token": f.token,
-                "start": f.start,
-                "end": f.end,
-                "detail": f.detail,
-                "reason": f.reason(),
-            })
+            object([
+                ("kind", Value::from(f.kind.as_str())),
+                ("token", Value::from(f.token.as_str())),
+                ("start", Value::from(f.start)),
+                ("end", Value::from(f.end)),
+                ("detail", Value::from(f.detail.as_str())),
+                ("reason", Value::from(f.reason())),
+            ])
         })
         .collect();
-    to_c(
-        serde_json::json!({
-            "anomalous": report.anomalous,
-            "kinds": report.kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>(),
-            "findings": findings,
-            "reason": report.reason,
-        })
-        .to_string(),
-    )
+    to_c_json(&object([
+        ("anomalous", Value::from(report.anomalous)),
+        ("kinds", report.kinds.iter().map(|k| k.as_str()).collect()),
+        ("findings", findings),
+        ("reason", Value::from(report.reason)),
+    ]))
 }
 
 /// Which of `values_json` are the same name under `key` (#620), as a JSON array of
@@ -824,15 +859,18 @@ fn disarm_find_key_collisions(
         };
     };
     match api::find_key_collisions(&values, key, opt_str(lang).as_deref()) {
-        Ok(found) => ok(serde_json::json!(found
-            .iter()
-            .map(|c| serde_json::json!({
-                "key": c.key,
-                "values": c.values,
-                "indices": c.indices,
-            }))
-            .collect::<Vec<_>>())
-        .to_string()),
+        Ok(found) => ok_json(
+            &found
+                .into_iter()
+                .map(|c| {
+                    object([
+                        ("key", Value::from(c.key)),
+                        ("values", Value::from(c.values)),
+                        ("indices", Value::from(c.indices)),
+                    ])
+                })
+                .collect(),
+        ),
         Err(e) => err(&e),
     }
 }
@@ -842,15 +880,12 @@ fn disarm_find_key_collisions(
 #[ffi_export]
 fn disarm_inspect_auto_lang(text: char_p::Ref<'_>) -> char_p::Box {
     let a = api::inspect_auto_lang(&arg(text));
-    to_c(
-        serde_json::json!({
-            "script": a.script,
-            "chosen_lang": a.chosen_lang,
-            "reason": a.reason,
-            "discriminators_hit": a.discriminators_hit,
-        })
-        .to_string(),
-    )
+    to_c_json(&object([
+        ("script", Value::from(a.script)),
+        ("chosen_lang", Value::from(a.chosen_lang)),
+        ("reason", Value::from(a.reason)),
+        ("discriminators_hit", Value::from(a.discriminators_hit)),
+    ]))
 }
 
 /// Metadata for a language code as JSON (`name`, `script`, `region`, `context`), or
@@ -858,13 +893,12 @@ fn disarm_inspect_auto_lang(text: char_p::Ref<'_>) -> char_p::Box {
 #[ffi_export]
 fn disarm_lang_info(code: char_p::Ref<'_>) -> DisarmResult {
     match api::lang_info(&arg(code)) {
-        Ok(m) => ok(serde_json::json!({
-            "name": m.name,
-            "script": m.script,
-            "region": m.region,
-            "context": m.context,
-        })
-        .to_string()),
+        Ok(m) => ok_json(&object([
+            ("name", Value::from(m.name)),
+            ("script", Value::from(m.script)),
+            ("region", Value::from(m.region)),
+            ("context", Value::from(m.context)),
+        ])),
         Err(e) => err(&e),
     }
 }
@@ -874,13 +908,12 @@ fn disarm_lang_info(code: char_p::Ref<'_>) -> DisarmResult {
 #[ffi_export]
 fn disarm_script_info(name: char_p::Ref<'_>) -> DisarmResult {
     match api::script_info(&arg(name)) {
-        Ok(m) => ok(serde_json::json!({
-            "name": m.name,
-            "default_lang": m.default_lang,
-            "example": m.example,
-            "context_aware": m.context_aware,
-        })
-        .to_string()),
+        Ok(m) => ok_json(&object([
+            ("name", Value::from(m.name)),
+            ("default_lang", Value::from(m.default_lang)),
+            ("example", Value::from(m.example)),
+            ("context_aware", Value::from(m.context_aware)),
+        ])),
         Err(e) => err(&e),
     }
 }
@@ -896,12 +929,11 @@ fn disarm_script_info(name: char_p::Ref<'_>) -> DisarmResult {
 #[ffi_export]
 fn disarm_confusable_coverage(script: char_p::Ref<'_>) -> DisarmResult {
     match api::confusable_coverage(&arg(script)) {
-        Ok(row) => ok(serde_json::json!({
-            "script": row.script,
-            "sources": row.sources,
-            "folded": row.folded,
-        })
-        .to_string()),
+        Ok(row) => ok_json(&object([
+            ("script", Value::from(row.script)),
+            ("sources", Value::from(row.sources)),
+            ("folded", Value::from(row.folded)),
+        ])),
         Err(e) => err(&e),
     }
 }
@@ -1020,13 +1052,12 @@ fn disarm_sanitize_filename(
 #[ffi_export]
 fn disarm_unmapped_confusables(target: char_p::Ref<'_>) -> DisarmResult {
     match arg(target).parse::<api::TargetScript>() {
-        Ok(target) => {
-            let items: Vec<String> = api::unmapped_confusables(target)
+        Ok(target) => ok_json(
+            &api::unmapped_confusables(target)
                 .into_iter()
                 .map(String::from)
-                .collect();
-            ok(serde_json::json!(items).to_string())
-        }
+                .collect(),
+        ),
         Err(e) => err(&e),
     }
 }
@@ -1041,13 +1072,17 @@ fn disarm_find_unmapped_confusables(
     target: char_p::Ref<'_>,
 ) -> DisarmResult {
     match arg(target).parse::<api::TargetScript>() {
-        Ok(target) => {
-            let items: Vec<_> = api::find_unmapped_confusables(&arg(text), target)
+        Ok(target) => ok_json(
+            &api::find_unmapped_confusables(&arg(text), target)
                 .into_iter()
-                .map(|u| serde_json::json!({ "char": u.ch.to_string(), "offset": u.offset }))
-                .collect();
-            ok(serde_json::json!(items).to_string())
-        }
+                .map(|u| {
+                    object([
+                        ("char", Value::from(String::from(u.ch))),
+                        ("offset", Value::from(u.offset)),
+                    ])
+                })
+                .collect(),
+        ),
         Err(e) => err(&e),
     }
 }

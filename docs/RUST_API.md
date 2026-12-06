@@ -47,6 +47,17 @@ a builder named for the operation (`Canonicalize`, `SanitizeFilename`, `Translit
   a `bool`;
 - no new `_with` functions.
 
+The rule covers options and modes, not plain data parameters. Three functions are exempt
+for that reason:
+
+- `find_key_collisions(values, key, lang)` takes three data parameters and no mode: the
+  values to compare, the `KeyForm` to compare them by, and the language of the key.
+- `nearest_match(value, candidates, max_distance)` takes three data parameters and no
+  mode. The distance limit is part of the question asked.
+- `get_pipeline(profile)` takes a preset name that a caller may only learn at run time,
+  from configuration or a request. `Preset` also lists presets that `get_pipeline`
+  cannot build, so the enum is not the right type for the argument.
+
 ```rust
 use disarm::api::{self, Canonicalize, DigitPolicy, Platform, SanitizeFilename};
 
@@ -69,8 +80,9 @@ assert_eq!(name, "report_final.pdf");
 A builder holds option values and nothing else. It must not match on a runtime value to
 pick a step list, hold an `Option<&dyn Fn>` that stays `None`, or reach the preset engine
 through a recursive dispatch: each of these links every step table into every entry point.
-`scripts/wasm_size_probe.py` measures it. `tests/api_surface_contract.rs` lists the
-public functions that still break the rule, against an allowlist that may only shrink.
+`scripts/wasm_size_probe.py` measures it. `tests/api_surface_contract.rs` fails on a
+public function that breaks the rule unless it is deprecated or one of the three exempt
+functions above, which it lists with their reasons.
 
 **Deprecation schedule.** A function that a builder replaces carries
 `#[deprecated(since = "0.22.0", note = "use …")]` from 0.22.0 and is removed at 1.0. Where
@@ -79,6 +91,8 @@ the plain name is the wide form, it comes back at 1.0 as the one-argument shortc
 | Deprecated in 0.22.0 | Use |
 | --- | --- |
 | `canonicalize_with`, `canonicalize_strict_with`, `strip_obfuscation_with` | `Canonicalize`, `CanonicalizeStrict`, `StripObfuscation` with `.digit_policy(..)` |
+| `normalize_confusables_with` | `NormalizeConfusables` with `.target(..)` and `.digit_policy(..)` |
+| `find_confusables_with` | `FindConfusables` with `.target(..)` and `.allowed_scripts(..)` |
 | `search_key_with`, `sort_key_with` | `SearchKey`, `SortKey` with `.lang(..)` and `.digit_policy(..)` |
 | `catalog_key`, `catalog_key_with` | `CatalogKey` with `.lang(..)`, `.scheme(..)` and `.digit_policy(..)` |
 | `ml_normalize` | `MlNormalize` with `.lang(..)`, `.emoji_style(EmojiStyle::..)`, `.fold_case(..)` |

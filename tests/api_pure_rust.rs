@@ -229,14 +229,19 @@ fn normalize_confusables_output_is_never_confusable() {
 #[test]
 fn preserve_keeps_what_is_confusable_flags() {
     let zero = "\u{0966}"; // DEVANAGARI DIGIT ZERO
-    let kept =
-        api::normalize_confusables_with(zero, api::TargetScript::Latin, api::DigitPolicy::Preserve)
-            .unwrap();
+    let kept = api::NormalizeConfusables::new()
+        .target(api::TargetScript::Latin)
+        .digit_policy(api::DigitPolicy::Preserve)
+        .try_run(zero)
+        .unwrap();
     assert_eq!(kept, zero);
     assert!(api::is_confusable(&kept, api::TargetScript::Latin));
     for policy in [api::DigitPolicy::Numeric, api::DigitPolicy::Tr39] {
-        let folded =
-            api::normalize_confusables_with(zero, api::TargetScript::Latin, policy).unwrap();
+        let folded = api::NormalizeConfusables::new()
+            .target(api::TargetScript::Latin)
+            .digit_policy(policy)
+            .try_run(zero)
+            .unwrap();
         assert!(
             !api::is_confusable(&folded, api::TargetScript::Latin),
             "{policy:?}"
@@ -275,8 +280,13 @@ fn normalize_confusables_composes_a_starter_pair() {
             api::DigitPolicy::Tr39,
             api::DigitPolicy::Preserve,
         ] {
-            let fold =
-                |s| api::normalize_confusables_with(s, api::TargetScript::Latin, policy).unwrap();
+            let fold = |s| {
+                api::NormalizeConfusables::new()
+                    .target(api::TargetScript::Latin)
+                    .digit_policy(policy)
+                    .try_run(s)
+                    .unwrap()
+            };
             assert_eq!(fold(nfd), fold(nfc), "{nfd:?} under {policy:?}");
             assert_eq!(fold(nfd), nfc);
         }
@@ -298,8 +308,16 @@ fn normalize_confusables_is_idempotent() {
                 "\u{00A5}\u{0300}",
                 "g\u{0966}\u{0966}gle",
             ] {
-                let once = api::normalize_confusables_with(input, target, policy).unwrap();
-                let twice = api::normalize_confusables_with(&once, target, policy).unwrap();
+                let once = api::NormalizeConfusables::new()
+                    .target(target)
+                    .digit_policy(policy)
+                    .try_run(input)
+                    .unwrap();
+                let twice = api::NormalizeConfusables::new()
+                    .target(target)
+                    .digit_policy(policy)
+                    .try_run(&once)
+                    .unwrap();
                 assert_eq!(
                     once, twice,
                     "{input:?} not idempotent for {target:?}/{policy:?}"

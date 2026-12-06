@@ -171,7 +171,10 @@ fn build_normalize_confusables(text: &str, target: &str, digit_policy: &str) -> 
         Ok(d) => d,
         Err(e) => return err(&e),
     };
-    match api::normalize_confusables_with(text, target, digit_policy) {
+    let fold = api::NormalizeConfusables::new()
+        .target(target)
+        .digit_policy(digit_policy);
+    match fold.try_run(text) {
         Ok(folded) => ok(folded.into_owned()),
         Err(e) => err(&e),
     }

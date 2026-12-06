@@ -34,7 +34,8 @@ end
 module Disarm
   # Base class for every error disarm raises, so consumers can `rescue
   # Disarm::Error`. The native shim raises Ruby's built-in ArgumentError /
-  # RuntimeError; the wrappers below translate those into this hierarchy.
+  # RuntimeError; the wrappers below translate those into this hierarchy. A panic
+  # in the native code it raises as Disarm::Error itself.
   class Error < StandardError; end
 
   # Raised for an invalid argument — an unknown scheme/target token, a

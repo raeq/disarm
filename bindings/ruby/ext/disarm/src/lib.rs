@@ -35,7 +35,9 @@ use std::collections::HashSet;
 
 use disarm_core::api;
 use magnus::encoding::EncodingCapable;
-use magnus::{function, kwargs, method, prelude::*, Error, RHash, RString, Ruby};
+use magnus::{
+    function, kwargs, method, prelude::*, Error, ExceptionClass, RHash, RModule, RString, Ruby,
+};
 
 /// Map a `disarm` error onto the closest standard Ruby exception:
 /// `InvalidArgument` → `ArgumentError`, everything else → `RuntimeError`. The
@@ -58,6 +60,41 @@ fn map_err(e: &disarm_core::Error) -> Error {
         _ => ruby.exception_runtime_error(),
     };
     Error::new(class, e.to_string())
+}
+
+/// The message a caught panic carries, when `panic!` was given one.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
+}
+
+/// Run a method's body, and turn a panic in it into `Disarm::Error`, a `StandardError`.
+/// magnus would raise Ruby's `fatal` instead, which no `rescue` catches, so the process
+/// would exit. Every method's body runs inside one. `Disarm::Error` is defined by
+/// `lib/disarm.rb`; if it is absent, the panic is a `RuntimeError`.
+fn guard<T>(body: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|payload| {
+        // As in `map_err`: a method body runs while holding the GVL.
+        #[allow(clippy::expect_used)]
+        let ruby = Ruby::get().expect("a method body must run while holding the Ruby GVL");
+        let class = ruby
+            .class_object()
+            .const_get::<_, RModule>("Disarm")
+            .and_then(|module| module.const_get::<_, ExceptionClass>("Error"))
+            .unwrap_or_else(|_| ruby.exception_runtime_error());
+        Err(Error::new(
+            class,
+            format!("disarm panicked: {}", panic_message(&*payload)),
+        ))
+    })
+}
+
+/// [`guard`] for a body that cannot fail.
+fn guard_ok<T>(body: impl FnOnce() -> T) -> Result<T, Error> {
+    guard(|| Ok(body()))
 }
 
 // ── Malformed-Unicode boundary (#469 / #472) ──────────────────────────────────
@@ -232,16 +269,18 @@ impl magnus::TryConvert for Wtf8Text {
 /// with `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets.
 #[cfg(disarm_panic_probe)]
 #[allow(clippy::panic)]
-fn panic_probe() -> String {
-    panic!("disarm panic probe")
+fn panic_probe() -> Result<String, Error> {
+    guard_ok(|| panic!("disarm panic probe"))
 }
 
 /// `Disarm._transliterate(text)` — Unicode → ASCII with the default scheme, after the
 /// registered replacements (the common case; keeps the core's borrow-on-no-op fast path).
 fn transliterate(text: Wtf8Text) -> Result<String, Error> {
-    api::transliterate(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::transliterate(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._transliterate_opts(text, "default" | "strict_iso9" | "gost7034", lang)`
@@ -254,11 +293,13 @@ fn transliterate_opts(
     scheme: String,
     lang: Option<String>,
 ) -> Result<String, Error> {
-    // `try_run` rejects an unknown `lang` (B2) and applies registered replacements.
-    transliterate_builder(&scheme, lang)?
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        // `try_run` rejects an unknown `lang` (B2) and applies registered replacements.
+        transliterate_builder(&scheme, lang)?
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// The core's `Transliterate` builder for a scheme token and an optional `lang`; the
@@ -283,14 +324,16 @@ fn normalize_confusables(
     target: String,
     digit_policy: String,
 ) -> Result<String, Error> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
-    api::NormalizeConfusables::new()
-        .target(target)
-        .digit_policy(digit_policy)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
+        api::NormalizeConfusables::new()
+            .target(target)
+            .digit_policy(digit_policy)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// The `digit_policy` token every key builder takes (#896): parsed once, at the boundary.
@@ -300,27 +343,33 @@ fn parse_policy(digit_policy: &str) -> Result<api::DigitPolicy, Error> {
 
 /// `Disarm._is_canonical?(text, preset)` — already its own canonical form (#730).
 fn is_canonical(text: Wtf8Text, preset: String) -> Result<bool, Error> {
-    let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
-    api::IsCanonical::new()
-        .preset(preset)
-        .try_run(&text)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
+        api::IsCanonical::new()
+            .preset(preset)
+            .try_run(&text)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._confusable?(text, "latin" | "cyrillic" | "arabic" | "hebrew")`.
 fn is_confusable(text: Wtf8Text, target: String) -> Result<bool, Error> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::is_confusable(&text, target))
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::is_confusable(&text, target))
+    })
 }
 
 /// `Disarm._unmapped_confusables(target)` — every upstream confusable source the
 /// bundled table does not fold (#563).
 fn unmapped_confusables(target: String) -> Result<Vec<String>, Error> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::unmapped_confusables(target)
-        .into_iter()
-        .map(String::from)
-        .collect())
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::unmapped_confusables(target)
+            .into_iter()
+            .map(String::from)
+            .collect())
+    })
 }
 
 /// `Disarm._find_unmapped_confusables(text, target)` — unfolded confusable sources in
@@ -330,27 +379,29 @@ fn find_unmapped_confusables(
     text: Wtf8Text,
     target: String,
 ) -> Result<Vec<(String, usize)>, Error> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::find_unmapped_confusables(&text, target)
-        .into_iter()
-        .map(|u| (u.ch.to_string(), u.offset))
-        .collect())
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::find_unmapped_confusables(&text, target)
+            .into_iter()
+            .map(|u| (u.ch.to_string(), u.offset))
+            .collect())
+    })
 }
 
 // ── Canonicalization primitives ───────────────────────────────────────────────
 
-fn strip_accents(text: Wtf8Text) -> String {
-    api::strip_accents(&text).into_owned()
+fn strip_accents(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_accents(&text).into_owned())
 }
 
-fn fold_case(text: Wtf8Text) -> String {
-    api::fold_case(&text).into_owned()
+fn fold_case(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::fold_case(&text).into_owned())
 }
 
 /// `Disarm._is_case_fold_stable?(text)` — whether case folding and simple
 /// lowercasing agree, so the value is a stable identity key (#619).
-fn is_case_fold_stable(text: Wtf8Text) -> bool {
-    api::is_case_fold_stable(&text)
+fn is_case_fold_stable(text: Wtf8Text) -> Result<bool, Error> {
+    guard_ok(|| api::is_case_fold_stable(&text))
 }
 
 /// `Disarm._find_key_collisions(values, key, lang)` — which values share an
@@ -364,25 +415,29 @@ fn find_key_collisions(
     key: String,
     lang: Option<String>,
 ) -> Result<Vec<KeyCollisionTuple>, Error> {
-    let key: api::KeyForm = key.parse().map_err(|e| map_err(&e))?;
-    Ok(api::find_key_collisions(&values, key, lang.as_deref())
-        .map_err(|e| map_err(&e))?
-        .into_iter()
-        .map(|c| (c.key, c.values, c.indices))
-        .collect())
+    guard(|| {
+        let key: api::KeyForm = key.parse().map_err(|e| map_err(&e))?;
+        Ok(api::find_key_collisions(&values, key, lang.as_deref())
+            .map_err(|e| map_err(&e))?
+            .into_iter()
+            .map(|c| (c.key, c.values, c.indices))
+            .collect())
+    })
 }
 
 /// `Disarm._replace_emoji(text, replacement)` — every emoji replaced, verbatim (#972).
-fn replace_emoji(text: Wtf8Text, replacement: String) -> String {
-    api::replace_emoji(&text, &replacement)
+fn replace_emoji(text: Wtf8Text, replacement: String) -> Result<String, Error> {
+    guard_ok(|| api::replace_emoji(&text, &replacement))
 }
 
 /// `Disarm._demojize(text, strip_modifiers)`. An emoji CLDR cannot name becomes `[?]`,
 /// as in every binding.
-fn demojize(text: Wtf8Text, strip_modifiers: bool) -> String {
-    api::Demojize::new()
-        .strip_modifiers(strip_modifiers)
-        .run(&text)
+fn demojize(text: Wtf8Text, strip_modifiers: bool) -> Result<String, Error> {
+    guard_ok(|| {
+        api::Demojize::new()
+            .strip_modifiers(strip_modifiers)
+            .run(&text)
+    })
 }
 
 // ── Security presets (fallible) ───────────────────────────────────────────────
@@ -400,55 +455,65 @@ fn demojize(text: Wtf8Text, strip_modifiers: bool) -> String {
 /// Unlike `canonicalize` it does NOT fold confusables, so non-Latin text keeps its script
 /// — the point of the preset.
 fn canonicalize_strict(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::CanonicalizeStrict::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::CanonicalizeStrict::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
-fn strip_format(text: Wtf8Text) -> String {
-    api::strip_format(&text).into_owned()
+fn strip_format(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_format(&text).into_owned())
 }
 
 fn strip_obfuscation(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::StripObfuscation::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::StripObfuscation::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 fn canonicalize(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::Canonicalize::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::Canonicalize::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._search_key(text, lang)` — case/accent/script-insensitive lookup key.
 /// `lang` is `nil` (no profile) or a code like `"ru"`. Fails on an unknown `lang`.
 fn search_key(text: Wtf8Text, lang: Option<String>, digit_policy: String) -> Result<String, Error> {
-    let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._sort_key(text, lang)` — collation sort key (preserves base accented
 /// characters for correct ordering). Fails on an unknown `lang`.
 fn sort_key(text: Wtf8Text, lang: Option<String>, digit_policy: String) -> Result<String, Error> {
-    let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._catalog_key(text, lang, strict_iso9)` — catalog deduplication key.
@@ -459,33 +524,37 @@ fn catalog_key(
     strict_iso9: bool,
     digit_policy: String,
 ) -> Result<String, Error> {
-    let scheme = if strict_iso9 {
-        api::Scheme::StrictIso9
-    } else {
-        api::Scheme::Default
-    };
-    let mut key = api::CatalogKey::new()
-        .scheme(scheme)
-        .digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let scheme = if strict_iso9 {
+            api::Scheme::StrictIso9
+        } else {
+            api::Scheme::Default
+        };
+        let mut key = api::CatalogKey::new()
+            .scheme(scheme)
+            .digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._skeleton_key(text, digit_policy)` — the TR39 identifier skeleton plus the two
 /// prototype classes disarm's table keeps apart (#650). A spoof key: never for display.
 fn skeleton_key(text: Wtf8Text, digit_policy: String) -> Result<String, Error> {
-    api::skeleton_key(&text, parse_policy(&digit_policy)?)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::skeleton_key(&text, parse_policy(&digit_policy)?)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// `Disarm._edit_distance(a, b)` — Levenshtein distance in characters (#894).
-fn edit_distance(a: Wtf8Text, b: Wtf8Text) -> usize {
-    api::edit_distance(&a, &b)
+fn edit_distance(a: Wtf8Text, b: Wtf8Text) -> Result<usize, Error> {
+    guard_ok(|| api::edit_distance(&a, &b))
 }
 
 /// `Disarm._nearest_match(value, candidates, max_distance)` — the closest candidate and
@@ -495,15 +564,17 @@ fn nearest_match(
     value: Wtf8Text,
     candidates: Vec<String>,
     max_distance: usize,
-) -> Option<(String, usize)> {
-    api::nearest_match(&value, candidates.iter().map(String::as_str), max_distance)
-        .map(|m| (m.value, m.distance))
+) -> Result<Option<(String, usize)>, Error> {
+    guard_ok(|| {
+        api::nearest_match(&value, candidates.iter().map(String::as_str), max_distance)
+            .map(|m| (m.value, m.distance))
+    })
 }
 
 /// `Disarm._suspicious_hostname?(host)` — flags mixed-script / confusable IDN
 /// spoofs. A false result asserts nothing was *found*, not that the host is safe.
-fn suspicious_hostname(host: Wtf8Text) -> bool {
-    api::is_suspicious_hostname(&host)
+fn suspicious_hostname(host: Wtf8Text) -> Result<bool, Error> {
+    guard_ok(|| api::is_suspicious_hostname(&host))
 }
 
 /// The full `HostnameAnalysis` (#549) flattened into the tuple shape `lib/disarm.rb`
@@ -538,24 +609,26 @@ type HostnameAnalysisTuple = (
 
 /// `Disarm._analyze_hostname(host)` — the full analysis behind the
 /// `suspicious_hostname?` predicate, as the tuple the Ruby layer maps to a hash.
-fn analyze_hostname(host: Wtf8Text, contractions: bool) -> HostnameAnalysisTuple {
-    let a = api::AnalyzeHostname::new()
-        .contractions(contractions)
-        .run(&host);
-    (
-        a.suspicious,
-        a.scripts,
-        a.mixed_script,
-        a.has_confusables,
-        a.bidi_conflict,
-        a.bidi_control,
-        a.has_invisible,
-        a.compat_fold,
-        a.cross_label_script,
-        a.label_scripts,
-        a.whole_script_confusable,
-        (a.label_whole_script_confusable, a.canonical),
-    )
+fn analyze_hostname(host: Wtf8Text, contractions: bool) -> Result<HostnameAnalysisTuple, Error> {
+    guard_ok(|| {
+        let a = api::AnalyzeHostname::new()
+            .contractions(contractions)
+            .run(&host);
+        (
+            a.suspicious,
+            a.scripts,
+            a.mixed_script,
+            a.has_confusables,
+            a.bidi_conflict,
+            a.bidi_control,
+            a.has_invisible,
+            a.compat_fold,
+            a.cross_label_script,
+            a.label_scripts,
+            a.whole_script_confusable,
+            (a.label_whole_script_confusable, a.canonical),
+        )
+    })
 }
 
 // ── Normalization (#375) ──────────────────────────────────────────────────────
@@ -563,100 +636,108 @@ fn analyze_hostname(host: Wtf8Text, contractions: bool) -> HostnameAnalysisTuple
 /// `Disarm._normalize(text, "NFC" | "NFD" | "NFKC" | "NFKD")`. The idiomatic
 /// layer upcases its `form:` symbol/string before forwarding.
 fn normalize(text: Wtf8Text, form: String) -> Result<String, Error> {
-    let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
-    Ok(api::normalize(&text, form))
+    guard(|| {
+        let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
+        Ok(api::normalize(&text, form))
+    })
 }
 
 /// `Disarm._normalized?(text, form)`.
 fn is_normalized(text: Wtf8Text, form: String) -> Result<bool, Error> {
-    let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
-    Ok(api::is_normalized(&text, form))
+    guard(|| {
+        let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
+        Ok(api::is_normalized(&text, form))
+    })
 }
 
 // ── Text cleaning (#375) ──────────────────────────────────────────────────────
 
 /// `Disarm._collapse_whitespace(text)` — fold whitespace only (#433).
-fn collapse_whitespace(text: Wtf8Text) -> String {
-    api::collapse_whitespace(&text)
+fn collapse_whitespace(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::collapse_whitespace(&text))
 }
 
 /// `Disarm._strip_control_chars(text)` — remove C0/C1 controls (except tab/newline).
-fn strip_control_chars(text: Wtf8Text) -> String {
-    api::strip_control_chars(&text)
+fn strip_control_chars(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_control_chars(&text))
 }
 
 /// `Disarm._strip_zero_width_chars(text)` — remove ZWSP/ZWNJ/ZWJ/word-joiner.
-fn strip_zero_width_chars(text: Wtf8Text) -> String {
-    api::strip_zero_width_chars(&text)
+fn strip_zero_width_chars(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_zero_width_chars(&text))
 }
 
 /// `Disarm._strip_bidi(text)` — remove Unicode bidirectional control characters.
-fn strip_bidi(text: Wtf8Text) -> String {
-    api::strip_bidi(&text)
+fn strip_bidi(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_bidi(&text))
 }
 
 /// `Disarm._strip_tags(text)` — strip the Unicode Tags block, keeping emoji flags (#413).
-fn strip_tags(text: Wtf8Text) -> String {
-    api::strip_tags(&text)
+fn strip_tags(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_tags(&text))
 }
 
 /// `Disarm._strip_variation_selectors(text)` — strip every variation selector (#413).
-fn strip_variation_selectors(text: Wtf8Text) -> String {
-    api::strip_variation_selectors(&text)
+fn strip_variation_selectors(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_variation_selectors(&text))
 }
 
 /// `Disarm._strip_noncharacters(text)` — strip every Unicode noncharacter (#413).
-fn strip_noncharacters(text: Wtf8Text) -> String {
-    api::strip_noncharacters(&text)
+fn strip_noncharacters(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_noncharacters(&text))
 }
 
 /// `Disarm._strip_pua(text)` — strip every Private Use Area code point (#413).
-fn strip_pua(text: Wtf8Text) -> String {
-    api::strip_pua(&text)
+fn strip_pua(text: Wtf8Text) -> Result<String, Error> {
+    guard_ok(|| api::strip_pua(&text))
 }
 
 /// `Disarm._strip_zalgo(text, max_marks)` — cap combining marks per base.
-fn strip_zalgo(text: Wtf8Text, max_marks: usize) -> String {
-    api::strip_zalgo(&text, max_marks)
+fn strip_zalgo(text: Wtf8Text, max_marks: usize) -> Result<String, Error> {
+    guard_ok(|| api::strip_zalgo(&text, max_marks))
 }
 
 /// `Disarm._zalgo?(text, threshold)` — any base carrying > threshold marks.
-fn is_zalgo(text: Wtf8Text, threshold: usize) -> bool {
-    api::is_zalgo(&text, threshold)
+fn is_zalgo(text: Wtf8Text, threshold: usize) -> Result<bool, Error> {
+    guard_ok(|| api::is_zalgo(&text, threshold))
 }
 
 // ── Grapheme clusters (#375) ──────────────────────────────────────────────────
 
 /// `Disarm._grapheme_len(text)` — count of user-perceived characters.
-fn grapheme_len(text: Wtf8Text) -> usize {
-    api::grapheme_len(&text)
+fn grapheme_len(text: Wtf8Text) -> Result<usize, Error> {
+    guard_ok(|| api::grapheme_len(&text))
 }
 
 /// `Disarm._grapheme_split(text)` — split into grapheme-cluster strings.
-fn grapheme_split(text: Wtf8Text) -> Vec<String> {
-    api::grapheme_split(&text)
+fn grapheme_split(text: Wtf8Text) -> Result<Vec<String>, Error> {
+    guard_ok(|| api::grapheme_split(&text))
 }
 
 /// `Disarm._grapheme_truncate(text, max_graphemes)` — truncate by graphemes,
 /// never mid-cluster.
-fn grapheme_truncate(text: Wtf8Text, max_graphemes: usize) -> String {
-    api::grapheme_truncate(&text, max_graphemes)
+fn grapheme_truncate(text: Wtf8Text, max_graphemes: usize) -> Result<String, Error> {
+    guard_ok(|| api::grapheme_truncate(&text, max_graphemes))
 }
 
 /// `Disarm._grapheme_width(cluster, ambiguous_wide)` — display columns of one
 /// cluster (East Asian Width).
-fn grapheme_width(cluster: String, ambiguous_wide: bool) -> usize {
-    api::GraphemeWidth::new()
-        .ambiguous_width(ambiguous_width(ambiguous_wide))
-        .run(&cluster)
+fn grapheme_width(cluster: String, ambiguous_wide: bool) -> Result<usize, Error> {
+    guard_ok(|| {
+        api::GraphemeWidth::new()
+            .ambiguous_width(ambiguous_width(ambiguous_wide))
+            .run(&cluster)
+    })
 }
 
 /// `Disarm._terminal_width(text, ambiguous_wide)` — display columns of the whole
 /// string.
-fn terminal_width(text: Wtf8Text, ambiguous_wide: bool) -> usize {
-    api::TerminalWidth::new()
-        .ambiguous_width(ambiguous_width(ambiguous_wide))
-        .run(&text)
+fn terminal_width(text: Wtf8Text, ambiguous_wide: bool) -> Result<usize, Error> {
+    guard_ok(|| {
+        api::TerminalWidth::new()
+            .ambiguous_width(ambiguous_width(ambiguous_wide))
+            .run(&text)
+    })
 }
 
 /// The `ambiguous_wide` flag this binding takes, as the core's width mode.
@@ -681,16 +762,18 @@ fn sanitize_filename(
     lang: Option<String>,
     preserve_extension: bool,
 ) -> Result<String, Error> {
-    let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
-    let mut builder = api::SanitizeFilename::new()
-        .separator(separator)
-        .max_length(max_length)
-        .platform(platform)
-        .preserve_extension(preserve_extension);
-    if let Some(lang) = lang {
-        builder = builder.lang(lang);
-    }
-    builder.try_run(&text).map_err(|e| map_err(&e))
+    guard(|| {
+        let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
+        let mut builder = api::SanitizeFilename::new()
+            .separator(separator)
+            .max_length(max_length)
+            .platform(platform)
+            .preserve_extension(preserve_extension);
+        if let Some(lang) = lang {
+            builder = builder.lang(lang);
+        }
+        builder.try_run(&text).map_err(|e| map_err(&e))
+    })
 }
 
 // ── Reverse transliteration & untranslatable scan (#375) ──────────────────────
@@ -698,8 +781,10 @@ fn sanitize_filename(
 /// `Disarm._reverse_transliterate(text, lang)` — Latin → native; `lang` is
 /// "el" | "ru" | "uk".
 fn reverse_transliterate(text: Wtf8Text, lang: String) -> Result<String, Error> {
-    let lang: api::ReverseLang = lang.parse().map_err(|e| map_err(&e))?;
-    Ok(api::reverse_transliterate(&text, lang))
+    guard(|| {
+        let lang: api::ReverseLang = lang.parse().map_err(|e| map_err(&e))?;
+        Ok(api::reverse_transliterate(&text, lang))
+    })
 }
 
 /// `Disarm._find_untranslatable(text, scheme, lang)` — every character with no
@@ -710,12 +795,14 @@ fn find_untranslatable(
     scheme: String,
     lang: Option<String>,
 ) -> Result<Vec<(String, usize)>, Error> {
-    Ok(transliterate_builder(&scheme, lang)?
-        .try_find_untranslatable(&text)
-        .map_err(|e| map_err(&e))?
-        .into_iter()
-        .map(|u| (u.ch.to_string(), u.offset))
-        .collect())
+    guard(|| {
+        Ok(transliterate_builder(&scheme, lang)?
+            .try_find_untranslatable(&text)
+            .map_err(|e| map_err(&e))?
+            .into_iter()
+            .map(|u| (u.ch.to_string(), u.offset))
+            .collect())
+    })
 }
 
 /// `Disarm._ml_normalize(text, lang, emoji_style, fold_case)` — the ML/NLP preset.
@@ -725,41 +812,45 @@ fn ml_normalize(
     emoji_style: String,
     fold_case: bool,
 ) -> Result<String, Error> {
-    let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
-    let mut builder = api::MlNormalize::new()
-        .emoji_style(emoji_style)
-        .fold_case(fold_case);
-    if let Some(lang) = lang {
-        builder = builder.lang(lang);
-    }
-    builder
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
+        let mut builder = api::MlNormalize::new()
+            .emoji_style(emoji_style)
+            .fold_case(fold_case);
+        if let Some(lang) = lang {
+            builder = builder.lang(lang);
+        }
+        builder
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 // ── Script analysis (#375) ────────────────────────────────────────────────────
 
 /// `Disarm._detect_scripts(text)` — Unicode scripts present, in first-appearance
 /// order (Common/Inherited excluded).
-fn detect_scripts(text: Wtf8Text) -> Vec<String> {
-    api::detect_scripts(&text)
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+fn detect_scripts(text: Wtf8Text) -> Result<Vec<String>, Error> {
+    guard_ok(|| {
+        api::detect_scripts(&text)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 /// `Disarm._is_mixed_script?(text)` — whether `text` mixes more than one script.
-fn is_mixed_script(text: Wtf8Text) -> bool {
-    api::is_mixed_script(&text)
+fn is_mixed_script(text: Wtf8Text) -> Result<bool, Error> {
+    guard_ok(|| api::is_mixed_script(&text))
 }
 
 /// `Disarm._has_bidi_conflict?(text)` — whether `text` mixes strong left-to-right
 /// and strong right-to-left characters (the "BiDi Swap" reorder precondition,
 /// #412). Fires on the real letters, no `U+202x` override; `false` is not a
 /// safety guarantee.
-fn has_bidi_conflict(text: Wtf8Text) -> bool {
-    api::has_bidi_conflict(&text)
+fn has_bidi_conflict(text: Wtf8Text) -> Result<bool, Error> {
+    guard_ok(|| api::has_bidi_conflict(&text))
 }
 
 /// `Disarm._has_bidi_control?(text)` — All twelve UAX #9 explicit formatting characters, uncontexted (#778).
@@ -767,16 +858,21 @@ fn has_bidi_conflict(text: Wtf8Text) -> bool {
 /// blind to these; the two are disjoint. The anomaly detector's `bidi` kind reports nine
 /// of the twelve, holding back LRM, RLM and ALM because a lone directional mark is
 /// ordinary in right-to-left text.
-fn has_bidi_control(text: Wtf8Text) -> bool {
-    api::has_bidi_control(&text)
+fn has_bidi_control(text: Wtf8Text) -> Result<bool, Error> {
+    guard_ok(|| api::has_bidi_control(&text))
 }
+
+/// `[script, chosen_lang, reason, discriminators_hit]`.
+type AutoLangTuple = (Option<String>, Option<String>, String, Vec<String>);
 
 /// `Disarm._inspect_auto_lang(text)` — `[script, chosen_lang, reason,
 /// discriminators_hit]` (the Ruby layer maps it to a hash). `script`/`chosen_lang`
 /// are nil when nothing was detected.
-fn inspect_auto_lang(text: Wtf8Text) -> (Option<String>, Option<String>, String, Vec<String>) {
-    let r = api::inspect_auto_lang(&text);
-    (r.script, r.chosen_lang, r.reason, r.discriminators_hit)
+fn inspect_auto_lang(text: Wtf8Text) -> Result<AutoLangTuple, Error> {
+    guard_ok(|| {
+        let r = api::inspect_auto_lang(&text);
+        (r.script, r.chosen_lang, r.reason, r.discriminators_hit)
+    })
 }
 
 // ── Metadata introspection (#404 phase 3) ─────────────────────────────────────
@@ -786,16 +882,18 @@ fn inspect_auto_lang(text: Wtf8Text) -> (Option<String>, Option<String>, String,
 /// hash-building style of `inspect_auto_lang`'s wrapper. Fails (ArgumentError →
 /// Disarm::InvalidArgument) on an unknown code.
 fn lang_info(code: String) -> Result<RHash, Error> {
-    let meta = api::lang_info(&code).map_err(|e| map_err(&e))?;
-    // GVL invariant: a Ruby method callback always holds the GVL. Justified.
-    #[allow(clippy::expect_used)]
-    let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
-    let hash = ruby.hash_new();
-    hash.aset(ruby.to_symbol("name"), meta.name)?;
-    hash.aset(ruby.to_symbol("script"), meta.script)?;
-    hash.aset(ruby.to_symbol("region"), meta.region)?;
-    hash.aset(ruby.to_symbol("context"), meta.context)?;
-    Ok(hash)
+    guard(|| {
+        let meta = api::lang_info(&code).map_err(|e| map_err(&e))?;
+        // GVL invariant: a Ruby method callback always holds the GVL. Justified.
+        #[allow(clippy::expect_used)]
+        let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
+        let hash = ruby.hash_new();
+        hash.aset(ruby.to_symbol("name"), meta.name)?;
+        hash.aset(ruby.to_symbol("script"), meta.script)?;
+        hash.aset(ruby.to_symbol("region"), meta.region)?;
+        hash.aset(ruby.to_symbol("context"), meta.context)?;
+        Ok(hash)
+    })
 }
 
 /// `Disarm._confusable_coverage(script)` — TR39 sources whose prototype is in `script`
@@ -803,15 +901,17 @@ fn lang_info(code: String) -> Result<RHash, Error> {
 /// (`{ script:, sources:, folded: }`). The denominator `unmapped_confusables` does not
 /// have. Fails (ArgumentError → Disarm::InvalidArgument) on an unknown script.
 fn confusable_coverage(script: String) -> Result<RHash, Error> {
-    let row = api::confusable_coverage(&script).map_err(|e| map_err(&e))?;
-    // GVL invariant: a Ruby method callback always holds the GVL. Justified.
-    #[allow(clippy::expect_used)]
-    let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
-    let hash = ruby.hash_new();
-    hash.aset(ruby.to_symbol("script"), row.script)?;
-    hash.aset(ruby.to_symbol("sources"), row.sources)?;
-    hash.aset(ruby.to_symbol("folded"), row.folded)?;
-    Ok(hash)
+    guard(|| {
+        let row = api::confusable_coverage(&script).map_err(|e| map_err(&e))?;
+        // GVL invariant: a Ruby method callback always holds the GVL. Justified.
+        #[allow(clippy::expect_used)]
+        let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
+        let hash = ruby.hash_new();
+        hash.aset(ruby.to_symbol("script"), row.script)?;
+        hash.aset(ruby.to_symbol("sources"), row.sources)?;
+        hash.aset(ruby.to_symbol("folded"), row.folded)?;
+        Ok(hash)
+    })
 }
 
 /// `Disarm._script_info(name)` — curated metadata for one script as a Ruby Hash
@@ -819,50 +919,54 @@ fn confusable_coverage(script: String) -> Result<RHash, Error> {
 /// `default_lang` is `nil` when the core has none. Fails (ArgumentError →
 /// Disarm::InvalidArgument) on an unknown script.
 fn script_info(name: String) -> Result<RHash, Error> {
-    let meta = api::script_info(&name).map_err(|e| map_err(&e))?;
-    // GVL invariant: a Ruby method callback always holds the GVL. Justified.
-    #[allow(clippy::expect_used)]
-    let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
-    let hash = ruby.hash_new();
-    hash.aset(ruby.to_symbol("name"), meta.name)?;
-    // `Option<&str>` maps to the string or `nil`, matching the core's `None`.
-    hash.aset(ruby.to_symbol("default_lang"), meta.default_lang)?;
-    hash.aset(ruby.to_symbol("example"), meta.example)?;
-    hash.aset(ruby.to_symbol("context_aware"), meta.context_aware)?;
-    Ok(hash)
+    guard(|| {
+        let meta = api::script_info(&name).map_err(|e| map_err(&e))?;
+        // GVL invariant: a Ruby method callback always holds the GVL. Justified.
+        #[allow(clippy::expect_used)]
+        let ruby = Ruby::get().expect("a Ruby method callback always holds the GVL");
+        let hash = ruby.hash_new();
+        hash.aset(ruby.to_symbol("name"), meta.name)?;
+        // `Option<&str>` maps to the string or `nil`, matching the core's `None`.
+        hash.aset(ruby.to_symbol("default_lang"), meta.default_lang)?;
+        hash.aset(ruby.to_symbol("example"), meta.example)?;
+        hash.aset(ruby.to_symbol("context_aware"), meta.context_aware)?;
+        Ok(hash)
+    })
 }
 
 /// The UCD release disarm's normalizer implements (#645). Not a library-wide Unicode
 /// version — the bundled tables track different releases; this is the one integrators ask
 /// about, because it decides whether disarm's normalization agrees with the host
 /// platform's.
-fn unicode_version() -> String {
-    api::UNICODE_VERSION.to_owned()
+fn unicode_version() -> Result<String, Error> {
+    guard_ok(|| api::UNICODE_VERSION.to_owned())
 }
 
 /// Whether a key stored under an earlier release still compares equal (#645). A
 /// monotonic counter, not a version: two artifacts reporting the same value produce the
 /// same key for the same input. Meaningless in isolation, by design.
-fn key_schema_version() -> u32 {
-    api::KEY_SCHEMA_VERSION
+fn key_schema_version() -> Result<u32, Error> {
+    guard_ok(|| api::KEY_SCHEMA_VERSION)
 }
 
 /// `Disarm._confusables_version` — the bundled `confusables.txt` release (#560).
-fn confusables_version() -> String {
-    api::CONFUSABLES_VERSION.to_owned()
+fn confusables_version() -> Result<String, Error> {
+    guard_ok(|| api::CONFUSABLES_VERSION.to_owned())
 }
 
 /// `Disarm._list_scripts` — every script disarm knows, as stable UCD identifiers.
-fn list_scripts() -> Vec<String> {
-    api::list_scripts().into_iter().map(str::to_owned).collect()
+fn list_scripts() -> Result<Vec<String>, Error> {
+    guard_ok(|| api::list_scripts().into_iter().map(str::to_owned).collect())
 }
 
 /// `Disarm._list_context_langs` — language codes with context-aware support.
-fn list_context_langs() -> Vec<String> {
-    api::list_context_langs()
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+fn list_context_langs() -> Result<Vec<String>, Error> {
+    guard_ok(|| {
+        api::list_context_langs()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 // ── Anomaly detection (#389) ──────────────────────────────────────────────────
@@ -886,21 +990,21 @@ struct Lexicon {
 
 /// `Disarm::Lexicon.new(words)` — build the internal `HashSet<String>` once from an
 /// Array/Set of words (reusing `collect_lexicon`).
-fn lexicon_new(words: Vec<String>) -> Lexicon {
-    Lexicon {
+fn lexicon_new(words: Vec<String>) -> Result<Lexicon, Error> {
+    guard_ok(|| Lexicon {
         inner: collect_lexicon(words),
-    }
+    })
 }
 
 /// `Disarm._has_anomalies?(text, lexicon)` — `lexicon` is an array of common words.
-fn has_anomalies(text: Wtf8Text, lexicon: Vec<String>) -> bool {
-    api::has_anomalies(&text, &collect_lexicon(lexicon))
+fn has_anomalies(text: Wtf8Text, lexicon: Vec<String>) -> Result<bool, Error> {
+    guard_ok(|| api::has_anomalies(&text, &collect_lexicon(lexicon)))
 }
 
 /// `Disarm._has_anomalies_lex(text, lexicon)` — the reuse path: takes a pre-built
 /// `Disarm::Lexicon`, so the `HashSet` is shared rather than rebuilt per call.
-fn has_anomalies_lex(text: Wtf8Text, lex: &Lexicon) -> bool {
-    api::has_anomalies(&text, &lex.inner)
+fn has_anomalies_lex(text: Wtf8Text, lex: &Lexicon) -> Result<bool, Error> {
+    guard_ok(|| api::has_anomalies(&text, &lex.inner))
 }
 
 // The flat tuple return is intentional: `lib/disarm.rb` maps it to a named hash.
@@ -939,21 +1043,23 @@ fn inspect_anomalies_impl(text: &str, lex: &HashSet<String>) -> AnomalyReportTup
 
 /// `Disarm._anomaly_severity(kind)` — the level a finding of this kind carries (#946).
 fn anomaly_severity(kind: String) -> Result<String, Error> {
-    let kind: api::AnomalyKind = kind.parse().map_err(|e| map_err(&e))?;
-    Ok(kind.severity().as_str().to_owned())
+    guard(|| {
+        let kind: api::AnomalyKind = kind.parse().map_err(|e| map_err(&e))?;
+        Ok(kind.severity().as_str().to_owned())
+    })
 }
 
 /// `Disarm._inspect_anomalies(text, lexicon)` — `[anomalous, kinds, findings,
 /// reason]` where each finding is `[kind, token, start, end, detail, reason]` (the
 /// Ruby layer maps it to a hash).
-fn inspect_anomalies(text: Wtf8Text, lexicon: Vec<String>) -> AnomalyReportTuple {
-    inspect_anomalies_impl(&text, &collect_lexicon(lexicon))
+fn inspect_anomalies(text: Wtf8Text, lexicon: Vec<String>) -> Result<AnomalyReportTuple, Error> {
+    guard_ok(|| inspect_anomalies_impl(&text, &collect_lexicon(lexicon)))
 }
 
 /// `Disarm._inspect_anomalies_lex(text, lexicon)` — the reuse path: the same tuple
 /// shape as `inspect_anomalies`, but taking a pre-built `Disarm::Lexicon`.
-fn inspect_anomalies_lex(text: Wtf8Text, lex: &Lexicon) -> AnomalyReportTuple {
-    inspect_anomalies_impl(&text, &lex.inner)
+fn inspect_anomalies_lex(text: Wtf8Text, lex: &Lexicon) -> Result<AnomalyReportTuple, Error> {
+    guard_ok(|| inspect_anomalies_impl(&text, &lex.inner))
 }
 
 // ── Pipeline (#404 phase 2) ───────────────────────────────────────────────────
@@ -970,12 +1076,12 @@ struct Pipeline {
 
 /// `Disarm::Pipeline#process(text)` — run the pre-built pipeline over `text`.
 fn pipeline_process(rb_self: &Pipeline, text: Wtf8Text) -> Result<String, Error> {
-    rb_self.inner.process(&text).map_err(|e| map_err(&e))
+    guard(|| rb_self.inner.process(&text).map_err(|e| map_err(&e)))
 }
 
 /// `Disarm::Pipeline#purpose` — what the named profile is for, or `nil` (#860).
-fn pipeline_purpose(rb_self: &Pipeline) -> Option<String> {
-    rb_self.inner.purpose().map(str::to_owned)
+fn pipeline_purpose(rb_self: &Pipeline) -> Result<Option<String>, Error> {
+    guard_ok(|| rb_self.inner.purpose().map(str::to_owned))
 }
 
 /// `Disarm::Pipeline#_with_digit_policy(policy)` — a copy of this pipeline whose confusable
@@ -984,20 +1090,24 @@ fn pipeline_purpose(rb_self: &Pipeline) -> Option<String> {
 /// The Ruby layer wraps it as `#with_digit_policy` so the error arrives as
 /// `Disarm::InvalidArgument`, the way every module-level call does.
 fn pipeline_with_digit_policy(rb_self: &Pipeline, digit_policy: String) -> Result<Pipeline, Error> {
-    Ok(Pipeline {
-        inner: rb_self
-            .inner
-            .clone()
-            .with_digit_policy(parse_policy(&digit_policy)?)
-            .map_err(|e| map_err(&e))?,
+    guard(|| {
+        Ok(Pipeline {
+            inner: rb_self
+                .inner
+                .clone()
+                .with_digit_policy(parse_policy(&digit_policy)?)
+                .map_err(|e| map_err(&e))?,
+        })
     })
 }
 
 /// `Disarm._get_pipeline(profile)` — build a reusable `Disarm::Pipeline` for a
 /// named policy profile. Fails (Disarm::InvalidArgument) on an unknown profile.
 fn get_pipeline(profile: String) -> Result<Pipeline, Error> {
-    Ok(Pipeline {
-        inner: api::get_pipeline(&profile).map_err(|e| map_err(&e))?,
+    guard(|| {
+        Ok(Pipeline {
+            inner: api::get_pipeline(&profile).map_err(|e| map_err(&e))?,
+        })
     })
 }
 

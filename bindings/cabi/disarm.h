@@ -48,6 +48,12 @@ disarm_analyze_hostname_opts (
 /** \brief
  *  Result of a fallible transform: exactly one of `value` / `error` is non-NULL.
  *  The caller frees whichever is set with [`disarm_string_free`].
+ *
+ *  A panic in the Rust under a call does not unwind into C. A function that returns a
+ *  `DisarmResult` returns its `error` half, with a message that starts
+ *  `disarm panicked:`; one that returns a bare `char *` returns NULL; and
+ *  `disarm_is_canonical` returns `-1`. A function that returns a `bool` or a number has
+ *  no error value, so a panic in one still aborts the process.
  */
 typedef struct DisarmResult {
     /** \brief

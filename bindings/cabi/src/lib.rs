@@ -86,6 +86,12 @@ fn to_c_json(value: &Value) -> char_p::Box {
 
 /// Result of a fallible transform: exactly one of `value` / `error` is non-NULL.
 /// The caller frees whichever is set with [`disarm_string_free`].
+///
+/// A panic in the Rust under a call does not unwind into C. A function that returns a
+/// `DisarmResult` returns its `error` half, with a message that starts
+/// `disarm panicked:`; one that returns a bare `char *` returns NULL; and
+/// `disarm_is_canonical` returns `-1`. A function that returns a `bool` or a number has
+/// no error value, so a panic in one still aborts the process.
 #[derive_ReprC]
 #[repr(C)]
 pub struct DisarmResult {
@@ -107,6 +113,41 @@ fn err(e: &disarm_core::Error) -> DisarmResult {
         value: None,
         error: Some(to_c(e.to_string())),
     }
+}
+
+/// The message a caught panic carries, when `panic!` was given one.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
+}
+
+/// Run an export's body, and turn a panic in it into the `error` half of a
+/// [`DisarmResult`]. A panic cannot unwind out of an `extern "C"` function, so without
+/// this Rust aborts the process. Every export that has an error value runs its body
+/// inside this, [`guard_ptr`] or [`guard_or`].
+fn guard(body: impl FnOnce() -> DisarmResult) -> DisarmResult {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|payload| {
+        DisarmResult {
+            value: None,
+            error: Some(to_c(format!(
+                "disarm panicked: {}",
+                panic_message(&*payload)
+            ))),
+        }
+    })
+}
+
+/// Run an export's body, and return `on_panic` if it panics.
+fn guard_or<T>(on_panic: T, body: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(on_panic)
+}
+
+/// [`guard_or`] for a function that returns a bare string: NULL if the body panics.
+fn guard_ptr(body: impl FnOnce() -> char_p::Box) -> Option<char_p::Box> {
+    guard_or(None, || Some(body()))
 }
 
 /// Decode a C string argument, replacing any byte sequence that is not UTF-8 with
@@ -137,7 +178,7 @@ fn opt_str(s: Option<char_p::Ref<'_>>) -> Option<Cow<'_, str>> {
 #[ffi_export]
 #[allow(clippy::panic)]
 fn disarm_panic_probe() -> DisarmResult {
-    panic!("disarm panic probe")
+    guard(|| panic!("disarm panic probe"))
 }
 
 /// Unicode → ASCII with the default scheme, after the registered replacements.
@@ -145,10 +186,10 @@ fn disarm_panic_probe() -> DisarmResult {
 /// An error is in the result's `error` half, as for `disarm_transliterate_opts`.
 #[ffi_export]
 fn disarm_transliterate(text: char_p::Ref<'_>) -> DisarmResult {
-    match api::transliterate(&arg(text)) {
+    guard(|| match api::transliterate(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`) and an
@@ -163,19 +204,21 @@ fn disarm_transliterate_opts(
     scheme: char_p::Ref<'_>,
     lang: Option<char_p::Ref<'_>>,
 ) -> DisarmResult {
-    match build_transliterate(&arg(text), &arg(scheme), opt_str(lang).as_deref()) {
-        Ok(s) => ok(s),
-        Err(e) => err(&e),
-    }
+    guard(
+        || match build_transliterate(&arg(text), &arg(scheme), opt_str(lang).as_deref()) {
+            Ok(s) => ok(s),
+            Err(e) => err(&e),
+        },
+    )
 }
 
 /// Reverse-transliterate Latin → native script. `lang` is `"el"` | `"ru"` | `"uk"`.
 #[ffi_export]
 fn disarm_reverse_transliterate(text: char_p::Ref<'_>, lang: char_p::Ref<'_>) -> DisarmResult {
-    match arg(lang).parse::<api::ReverseLang>() {
+    guard(|| match arg(lang).parse::<api::ReverseLang>() {
         Ok(l) => ok(api::reverse_transliterate(&arg(text), l)),
         Err(e) => err(&e),
-    }
+    })
 }
 
 fn build_transliterate(
@@ -199,7 +242,9 @@ fn build_transliterate(
 /// Fold cross-script confusables toward `target` (`"latin"` | `"cyrillic"` | `"arabic"` | `"hebrew"`).
 #[ffi_export]
 fn disarm_normalize_confusables(text: char_p::Ref<'_>, target: char_p::Ref<'_>) -> DisarmResult {
-    build_normalize_confusables(&arg(text), &arg(target), api::DigitPolicy::Numeric.as_str())
+    guard(|| {
+        build_normalize_confusables(&arg(text), &arg(target), api::DigitPolicy::Numeric.as_str())
+    })
 }
 
 /// [`disarm_normalize_confusables`] with an explicit `digit_policy` (#561).
@@ -220,7 +265,7 @@ fn disarm_normalize_confusables_opts(
     target: char_p::Ref<'_>,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    build_normalize_confusables(&arg(text), &arg(target), &arg(digit_policy))
+    guard(|| build_normalize_confusables(&arg(text), &arg(target), &arg(digit_policy)))
 }
 
 /// Shared body of the two entry points above: parse both tokens (target first, so the
@@ -273,24 +318,24 @@ fn catalog_key(
 /// Apply a normalization form: `"NFC"` | `"NFD"` | `"NFKC"` | `"NFKD"`.
 #[ffi_export]
 fn disarm_normalize(text: char_p::Ref<'_>, form: char_p::Ref<'_>) -> DisarmResult {
-    match arg(form).parse::<api::NormalizationForm>() {
+    guard(|| match arg(form).parse::<api::NormalizationForm>() {
         Ok(f) => ok(api::normalize(&arg(text), f)),
         Err(e) => err(&e),
-    }
+    })
 }
 
 // ── Canonicalization primitives (infallible) ────────────────────────────────────
 
 /// Strip diacritics, leaving base letters.
 #[ffi_export]
-fn disarm_strip_accents(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_accents(&arg(text)).into_owned())
+fn disarm_strip_accents(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_accents(&arg(text)).into_owned()))
 }
 
 /// Unicode case folding (aggressive lowercase for caseless comparison).
 #[ffi_export]
-fn disarm_fold_case(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::fold_case(&arg(text)).into_owned())
+fn disarm_fold_case(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::fold_case(&arg(text)).into_owned()))
 }
 
 /// Whether case folding and simple lowercasing agree, so `text` is a stable
@@ -307,12 +352,14 @@ fn disarm_is_case_fold_stable(text: char_p::Ref<'_>) -> bool {
 /// regional indicator or a Plane 14 tag character standing alone) becomes `[?]`, as in
 /// every binding.
 #[ffi_export]
-fn disarm_demojize(text: char_p::Ref<'_>, strip_modifiers: bool) -> char_p::Box {
-    to_c(
-        api::Demojize::new()
-            .strip_modifiers(strip_modifiers)
-            .run(&arg(text)),
-    )
+fn disarm_demojize(text: char_p::Ref<'_>, strip_modifiers: bool) -> Option<char_p::Box> {
+    guard_ptr(|| {
+        to_c(
+            api::Demojize::new()
+                .strip_modifiers(strip_modifiers)
+                .run(&arg(text)),
+        )
+    })
 }
 
 /// Replace every emoji with `replacement`, verbatim (#972). Free the result with
@@ -324,58 +371,61 @@ fn disarm_demojize(text: char_p::Ref<'_>, strip_modifiers: bool) -> char_p::Box 
 /// inserted exactly as given — `""` closes an intra-word split and `" "` keeps two
 /// words apart, and no rule serves both.
 #[ffi_export]
-fn disarm_replace_emoji(text: char_p::Ref<'_>, replacement: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::replace_emoji(&arg(text), &arg(replacement)))
+fn disarm_replace_emoji(
+    text: char_p::Ref<'_>,
+    replacement: char_p::Ref<'_>,
+) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::replace_emoji(&arg(text), &arg(replacement))))
 }
 
 // ── Text cleaning (infallible) ──────────────────────────────────────────────────
 
 /// Collapse runs of whitespace to single spaces and trim.
 #[ffi_export]
-fn disarm_collapse_whitespace(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::collapse_whitespace(&arg(text)))
+fn disarm_collapse_whitespace(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::collapse_whitespace(&arg(text))))
 }
 
 /// Remove control characters.
 #[ffi_export]
-fn disarm_strip_control_chars(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_control_chars(&arg(text)))
+fn disarm_strip_control_chars(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_control_chars(&arg(text))))
 }
 
 /// Remove zero-width characters.
 #[ffi_export]
-fn disarm_strip_zero_width_chars(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_zero_width_chars(&arg(text)))
+fn disarm_strip_zero_width_chars(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_zero_width_chars(&arg(text))))
 }
 
 /// Remove bidi control characters.
 #[ffi_export]
-fn disarm_strip_bidi(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_bidi(&arg(text)))
+fn disarm_strip_bidi(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_bidi(&arg(text))))
 }
 
 /// Strip the Unicode Tags block (U+E0000–U+E007F), preserving valid emoji flags.
 #[ffi_export]
-fn disarm_strip_tags(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_tags(&arg(text)))
+fn disarm_strip_tags(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_tags(&arg(text))))
 }
 
 /// Strip every variation selector (VS1–VS256).
 #[ffi_export]
-fn disarm_strip_variation_selectors(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_variation_selectors(&arg(text)))
+fn disarm_strip_variation_selectors(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_variation_selectors(&arg(text))))
 }
 
 /// Strip every Unicode noncharacter.
 #[ffi_export]
-fn disarm_strip_noncharacters(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_noncharacters(&arg(text)))
+fn disarm_strip_noncharacters(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_noncharacters(&arg(text))))
 }
 
 /// Strip every Private Use Area code point.
 #[ffi_export]
-fn disarm_strip_pua(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_pua(&arg(text)))
+fn disarm_strip_pua(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_pua(&arg(text))))
 }
 
 // ── Deobfuscation & key-derivation presets (fallible) ───────────────────────────
@@ -386,10 +436,10 @@ fn disarm_strip_pua(text: char_p::Ref<'_>) -> char_p::Box {
 /// the sender never wrote.
 #[ffi_export]
 fn disarm_canonicalize_strict(text: char_p::Ref<'_>) -> DisarmResult {
-    match api::canonicalize_strict(&arg(text)) {
+    guard(|| match api::canonicalize_strict(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Strip the non-interchange and invisible classes while KEEPING the script (#698).
@@ -407,17 +457,17 @@ fn disarm_canonicalize_strict(text: char_p::Ref<'_>) -> DisarmResult {
 ///
 /// Infallible: returns the string directly rather than a `DisarmResult`.
 #[ffi_export]
-fn disarm_strip_format(text: char_p::Ref<'_>) -> char_p::Box {
-    to_c(api::strip_format(&arg(text)).into_owned())
+fn disarm_strip_format(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::strip_format(&arg(text)).into_owned()))
 }
 
 /// Aggressively strip obfuscation (invisibles, bidi, zero-width, etc.).
 #[ffi_export]
 fn disarm_strip_obfuscation(text: char_p::Ref<'_>) -> DisarmResult {
-    match api::strip_obfuscation(&arg(text)) {
+    guard(|| match api::strip_obfuscation(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// The strongest security-canonicalization preset.
@@ -430,28 +480,32 @@ fn disarm_strip_obfuscation(text: char_p::Ref<'_>) -> DisarmResult {
 /// ordinary non-Latin text from firing; a delimiter-only string is not reported.
 #[ffi_export]
 fn disarm_canonicalize(text: char_p::Ref<'_>) -> DisarmResult {
-    match api::canonicalize(&arg(text)) {
+    guard(|| match api::canonicalize(&arg(text)) {
         Ok(s) => ok(s.into_owned()),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Case/accent/script-insensitive search key; `lang` may be NULL.
 #[ffi_export]
 fn disarm_search_key(text: char_p::Ref<'_>, lang: Option<char_p::Ref<'_>>) -> DisarmResult {
-    match api::search_key(&arg(text), opt_str(lang).as_deref()) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(
+        || match api::search_key(&arg(text), opt_str(lang).as_deref()) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        },
+    )
 }
 
 /// Collation sort key (preserves base accented characters); `lang` may be NULL.
 #[ffi_export]
 fn disarm_sort_key(text: char_p::Ref<'_>, lang: Option<char_p::Ref<'_>>) -> DisarmResult {
-    match api::sort_key(&arg(text), opt_str(lang).as_deref()) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(
+        || match api::sort_key(&arg(text), opt_str(lang).as_deref()) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        },
+    )
 }
 
 /// Library-catalog dedup key; `lang` may be NULL, `strict_iso9` selects ISO 9:1995.
@@ -461,10 +515,12 @@ fn disarm_catalog_key(
     lang: Option<char_p::Ref<'_>>,
     strict_iso9: bool,
 ) -> DisarmResult {
-    match catalog_key(lang, strict_iso9, api::DigitPolicy::default()).try_run(&arg(text)) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        match catalog_key(lang, strict_iso9, api::DigitPolicy::default()).try_run(&arg(text)) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_canonicalize` under a `digit_policy` (#896): `"numeric"` — the default, and
@@ -473,17 +529,19 @@ fn disarm_catalog_key(
 /// linked against it — the shape `disarm_normalize_confusables_opts` uses.
 #[ffi_export]
 fn disarm_canonicalize_opts(text: char_p::Ref<'_>, digit_policy: char_p::Ref<'_>) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    match api::Canonicalize::new()
-        .digit_policy(policy)
-        .try_run(&arg(text))
-    {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        match api::Canonicalize::new()
+            .digit_policy(policy)
+            .try_run(&arg(text))
+        {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_canonicalize_strict` under a `digit_policy` (#896). See `disarm_canonicalize_opts`.
@@ -492,17 +550,19 @@ fn disarm_canonicalize_strict_opts(
     text: char_p::Ref<'_>,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    match api::CanonicalizeStrict::new()
-        .digit_policy(policy)
-        .try_run(&arg(text))
-    {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        match api::CanonicalizeStrict::new()
+            .digit_policy(policy)
+            .try_run(&arg(text))
+        {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_strip_obfuscation` under a `digit_policy` (#896). See `disarm_canonicalize_opts`.
@@ -511,17 +571,19 @@ fn disarm_strip_obfuscation_opts(
     text: char_p::Ref<'_>,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    match api::StripObfuscation::new()
-        .digit_policy(policy)
-        .try_run(&arg(text))
-    {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        match api::StripObfuscation::new()
+            .digit_policy(policy)
+            .try_run(&arg(text))
+        {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_search_key` under a `digit_policy` (#896); `lang` may be NULL. The fold runs on
@@ -532,18 +594,20 @@ fn disarm_search_key_opts(
     lang: Option<char_p::Ref<'_>>,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    let mut key = api::SearchKey::new().digit_policy(policy);
-    if let Some(lang) = opt_str(lang) {
-        key = key.lang(lang);
-    }
-    match key.try_run(&arg(text)) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        let mut key = api::SearchKey::new().digit_policy(policy);
+        if let Some(lang) = opt_str(lang) {
+            key = key.lang(lang);
+        }
+        match key.try_run(&arg(text)) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_sort_key` under a `digit_policy` (#896); `lang` may be NULL.
@@ -553,18 +617,20 @@ fn disarm_sort_key_opts(
     lang: Option<char_p::Ref<'_>>,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    let mut key = api::SortKey::new().digit_policy(policy);
-    if let Some(lang) = opt_str(lang) {
-        key = key.lang(lang);
-    }
-    match key.try_run(&arg(text)) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        let mut key = api::SortKey::new().digit_policy(policy);
+        if let Some(lang) = opt_str(lang) {
+            key = key.lang(lang);
+        }
+        match key.try_run(&arg(text)) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// `disarm_catalog_key` under a `digit_policy` (#896); `lang` may be NULL.
@@ -575,14 +641,16 @@ fn disarm_catalog_key_opts(
     strict_iso9: bool,
     digit_policy: char_p::Ref<'_>,
 ) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    match catalog_key(lang, strict_iso9, policy).try_run(&arg(text)) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        match catalog_key(lang, strict_iso9, policy).try_run(&arg(text)) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// The TR39 identifier skeleton plus the two prototype classes disarm's table keeps apart
@@ -591,14 +659,16 @@ fn disarm_catalog_key_opts(
 /// `"tr39"` (adds `1 ≡ l` and `0 ≡ O`) or `"preserve"`.
 #[ffi_export]
 fn disarm_skeleton_key(text: char_p::Ref<'_>, digit_policy: char_p::Ref<'_>) -> DisarmResult {
-    let policy = match parse_policy(&arg(digit_policy)) {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    match api::skeleton_key(&arg(text), policy) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let policy = match parse_policy(&arg(digit_policy)) {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        match api::skeleton_key(&arg(text), policy) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// Levenshtein edit distance between `a` and `b`, in characters (#894). The one class of
@@ -621,26 +691,28 @@ fn disarm_nearest_match(
     candidates_json: char_p::Ref<'_>,
     max_distance: usize,
 ) -> DisarmResult {
-    let Ok(candidates) = serde_json::from_str::<Vec<String>>(&arg(candidates_json)) else {
-        return DisarmResult {
-            value: None,
-            error: Some(to_c(
-                "candidates_json must be a JSON array of strings".to_owned(),
-            )),
+    guard(|| {
+        let Ok(candidates) = serde_json::from_str::<Vec<String>>(&arg(candidates_json)) else {
+            return DisarmResult {
+                value: None,
+                error: Some(to_c(
+                    "candidates_json must be a JSON array of strings".to_owned(),
+                )),
+            };
         };
-    };
-    let hit = api::nearest_match(
-        &arg(value),
-        candidates.iter().map(String::as_str),
-        max_distance,
-    );
-    match hit {
-        Some(m) => ok_json(&object([
-            ("value", Value::from(m.value)),
-            ("distance", Value::from(m.distance)),
-        ])),
-        None => ok("null".to_owned()),
-    }
+        let hit = api::nearest_match(
+            &arg(value),
+            candidates.iter().map(String::as_str),
+            max_distance,
+        );
+        match hit {
+            Some(m) => ok_json(&object([
+                ("value", Value::from(m.value)),
+                ("distance", Value::from(m.distance)),
+            ])),
+            None => ok("null".to_owned()),
+        }
+    })
 }
 
 // ── Predicates (infallible) ─────────────────────────────────────────────────────
@@ -660,14 +732,16 @@ fn disarm_nearest_match(
 /// otherwise treating a non-zero value as "canonical" would read a new `-2` as a yes.
 #[ffi_export]
 fn disarm_is_canonical(text: char_p::Ref<'_>, preset: char_p::Ref<'_>) -> i8 {
-    let checked = arg(preset)
-        .parse::<api::Preset>()
-        .and_then(|preset| api::IsCanonical::new().preset(preset).try_run(&arg(text)));
-    match checked {
-        Ok(true) => 1,
-        Ok(false) => 0,
-        Err(_) => -1,
-    }
+    guard_or(-1, || {
+        let checked = arg(preset)
+            .parse::<api::Preset>()
+            .and_then(|preset| api::IsCanonical::new().preset(preset).try_run(&arg(text)));
+        match checked {
+            Ok(true) => 1,
+            Ok(false) => 0,
+            Err(_) => -1,
+        }
+    })
 }
 
 /// Whether the hostname looks like a mixed-script / confusable / bidi IDN spoof.
@@ -735,8 +809,8 @@ fn disarm_terminal_width(text: char_p::Ref<'_>, ambiguous_wide: bool) -> u64 {
 /// `cross_label_script`, `label_scripts`, `whole_script_confusable`,
 /// `label_whole_script_confusable`, `canonical`).
 #[ffi_export]
-fn disarm_analyze_hostname(host: char_p::Ref<'_>) -> char_p::Box {
-    disarm_analyze_hostname_opts(host, false)
+fn disarm_analyze_hostname(host: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_or(None, || disarm_analyze_hostname_opts(host, false))
 }
 
 /// [`disarm_analyze_hostname`] with the opt-in digraph contraction pass (#562).
@@ -751,41 +825,43 @@ fn disarm_analyze_hostname(host: char_p::Ref<'_>) -> char_p::Box {
 /// shipped in 0.13.0 and callers are linked against its 1-argument form. Same shape as
 /// `disarm_transliterate` / `_opts` and `disarm_normalize_confusables` / `_opts`.
 #[ffi_export]
-fn disarm_analyze_hostname_opts(host: char_p::Ref<'_>, contractions: bool) -> char_p::Box {
-    let a = api::AnalyzeHostname::new()
-        .contractions(contractions)
-        .run(&arg(host));
-    to_c_json(&object([
-        ("suspicious", Value::from(a.suspicious)),
-        ("scripts", Value::from(a.scripts)),
-        ("mixed_script", Value::from(a.mixed_script)),
-        ("has_confusables", Value::from(a.has_confusables)),
-        ("bidi_conflict", Value::from(a.bidi_conflict)),
-        ("bidi_control", Value::from(a.bidi_control)),
-        ("has_invisible", Value::from(a.has_invisible)),
-        ("compat_fold", Value::from(a.compat_fold)),
-        ("cross_label_script", Value::from(a.cross_label_script)),
-        ("label_scripts", Value::from(a.label_scripts)),
-        (
-            "whole_script_confusable",
-            Value::from(a.whole_script_confusable),
-        ),
-        (
-            "label_whole_script_confusable",
-            Value::from(a.label_whole_script_confusable),
-        ),
-        ("canonical", Value::from(a.canonical)),
-    ]))
+fn disarm_analyze_hostname_opts(host: char_p::Ref<'_>, contractions: bool) -> Option<char_p::Box> {
+    guard_ptr(|| {
+        let a = api::AnalyzeHostname::new()
+            .contractions(contractions)
+            .run(&arg(host));
+        to_c_json(&object([
+            ("suspicious", Value::from(a.suspicious)),
+            ("scripts", Value::from(a.scripts)),
+            ("mixed_script", Value::from(a.mixed_script)),
+            ("has_confusables", Value::from(a.has_confusables)),
+            ("bidi_conflict", Value::from(a.bidi_conflict)),
+            ("bidi_control", Value::from(a.bidi_control)),
+            ("has_invisible", Value::from(a.has_invisible)),
+            ("compat_fold", Value::from(a.compat_fold)),
+            ("cross_label_script", Value::from(a.cross_label_script)),
+            ("label_scripts", Value::from(a.label_scripts)),
+            (
+                "whole_script_confusable",
+                Value::from(a.whole_script_confusable),
+            ),
+            (
+                "label_whole_script_confusable",
+                Value::from(a.label_whole_script_confusable),
+            ),
+            ("canonical", Value::from(a.canonical)),
+        ]))
+    })
 }
 
 /// The level a finding of this kind carries, by the name a report holds: `"error"` or
 /// `"warning"`, which are SARIF's names (#946). An unknown name is an error.
 #[ffi_export]
 fn disarm_anomaly_severity(kind: char_p::Ref<'_>) -> DisarmResult {
-    match arg(kind).parse::<api::AnomalyKind>() {
+    guard(|| match arg(kind).parse::<api::AnomalyKind>() {
         Ok(kind) => ok(kind.severity().as_str().to_owned()),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Structural anomaly report for `text` as a JSON object (`anomalous`, `kinds`,
@@ -797,29 +873,34 @@ fn disarm_anomaly_severity(kind: char_p::Ref<'_>) -> DisarmResult {
 /// or malformed JSON means "no lexicon": the structural branches (invisible, bidi,
 /// zalgo, mixed-script) still fire, matching the other bindings' no-arg behaviour.
 #[ffi_export]
-fn disarm_inspect_anomalies(text: char_p::Ref<'_>, lexicon_json: char_p::Ref<'_>) -> char_p::Box {
-    let words: Vec<String> = serde_json::from_str(&arg(lexicon_json)).unwrap_or_default();
-    let report = api::inspect_anomalies(&arg(text), &api::lexicon(words));
-    let findings: Value = report
-        .findings
-        .iter()
-        .map(|f| {
-            object([
-                ("kind", Value::from(f.kind.as_str())),
-                ("token", Value::from(f.token.as_str())),
-                ("start", Value::from(f.start)),
-                ("end", Value::from(f.end)),
-                ("detail", Value::from(f.detail.as_str())),
-                ("reason", Value::from(f.reason())),
-            ])
-        })
-        .collect();
-    to_c_json(&object([
-        ("anomalous", Value::from(report.anomalous)),
-        ("kinds", report.kinds.iter().map(|k| k.as_str()).collect()),
-        ("findings", findings),
-        ("reason", Value::from(report.reason)),
-    ]))
+fn disarm_inspect_anomalies(
+    text: char_p::Ref<'_>,
+    lexicon_json: char_p::Ref<'_>,
+) -> Option<char_p::Box> {
+    guard_ptr(|| {
+        let words: Vec<String> = serde_json::from_str(&arg(lexicon_json)).unwrap_or_default();
+        let report = api::inspect_anomalies(&arg(text), &api::lexicon(words));
+        let findings: Value = report
+            .findings
+            .iter()
+            .map(|f| {
+                object([
+                    ("kind", Value::from(f.kind.as_str())),
+                    ("token", Value::from(f.token.as_str())),
+                    ("start", Value::from(f.start)),
+                    ("end", Value::from(f.end)),
+                    ("detail", Value::from(f.detail.as_str())),
+                    ("reason", Value::from(f.reason())),
+                ])
+            })
+            .collect();
+        to_c_json(&object([
+            ("anomalous", Value::from(report.anomalous)),
+            ("kinds", report.kinds.iter().map(|k| k.as_str()).collect()),
+            ("findings", findings),
+            ("reason", Value::from(report.reason)),
+        ]))
+    })
 }
 
 /// Which of `values_json` are the same name under `key` (#620), as a JSON array of
@@ -840,59 +921,63 @@ fn disarm_find_key_collisions(
     key: char_p::Ref<'_>,
     lang: Option<char_p::Ref<'_>>,
 ) -> DisarmResult {
-    // Parse the key first: an unknown token is a real core `Error` with the
-    // canonical message, and reporting it before the JSON means a caller who got
-    // both wrong is told about the one they can fix from the docs.
-    let key: api::KeyForm = match arg(key).parse() {
-        Ok(k) => k,
-        Err(e) => return err(&e),
-    };
-    // A parse failure is NOT an empty set: reading "malformed input" as "no
-    // collisions" is the exact confusion this function exists to prevent, so it
-    // is reported as an error string rather than as a clean result.
-    let Ok(values) = serde_json::from_str::<Vec<String>>(&arg(values_json)) else {
-        return DisarmResult {
-            value: None,
-            error: Some(to_c(
-                "values_json must be a JSON array of strings".to_owned(),
-            )),
+    guard(|| {
+        // Parse the key first: an unknown token is a real core `Error` with the
+        // canonical message, and reporting it before the JSON means a caller who got
+        // both wrong is told about the one they can fix from the docs.
+        let key: api::KeyForm = match arg(key).parse() {
+            Ok(k) => k,
+            Err(e) => return err(&e),
         };
-    };
-    match api::find_key_collisions(&values, key, opt_str(lang).as_deref()) {
-        Ok(found) => ok_json(
-            &found
-                .into_iter()
-                .map(|c| {
-                    object([
-                        ("key", Value::from(c.key)),
-                        ("values", Value::from(c.values)),
-                        ("indices", Value::from(c.indices)),
-                    ])
-                })
-                .collect(),
-        ),
-        Err(e) => err(&e),
-    }
+        // A parse failure is NOT an empty set: reading "malformed input" as "no
+        // collisions" is the exact confusion this function exists to prevent, so it
+        // is reported as an error string rather than as a clean result.
+        let Ok(values) = serde_json::from_str::<Vec<String>>(&arg(values_json)) else {
+            return DisarmResult {
+                value: None,
+                error: Some(to_c(
+                    "values_json must be a JSON array of strings".to_owned(),
+                )),
+            };
+        };
+        match api::find_key_collisions(&values, key, opt_str(lang).as_deref()) {
+            Ok(found) => ok_json(
+                &found
+                    .into_iter()
+                    .map(|c| {
+                        object([
+                            ("key", Value::from(c.key)),
+                            ("values", Value::from(c.values)),
+                            ("indices", Value::from(c.indices)),
+                        ])
+                    })
+                    .collect(),
+            ),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// Auto-language inspection for `text` as a JSON object (`script`, `chosen_lang`,
 /// `reason`, `discriminators_hit`).
 #[ffi_export]
-fn disarm_inspect_auto_lang(text: char_p::Ref<'_>) -> char_p::Box {
-    let a = api::inspect_auto_lang(&arg(text));
-    to_c_json(&object([
-        ("script", Value::from(a.script)),
-        ("chosen_lang", Value::from(a.chosen_lang)),
-        ("reason", Value::from(a.reason)),
-        ("discriminators_hit", Value::from(a.discriminators_hit)),
-    ]))
+fn disarm_inspect_auto_lang(text: char_p::Ref<'_>) -> Option<char_p::Box> {
+    guard_ptr(|| {
+        let a = api::inspect_auto_lang(&arg(text));
+        to_c_json(&object([
+            ("script", Value::from(a.script)),
+            ("chosen_lang", Value::from(a.chosen_lang)),
+            ("reason", Value::from(a.reason)),
+            ("discriminators_hit", Value::from(a.discriminators_hit)),
+        ]))
+    })
 }
 
 /// Metadata for a language code as JSON (`name`, `script`, `region`, `context`), or
 /// an error in the [`DisarmResult`] for an unknown code.
 #[ffi_export]
 fn disarm_lang_info(code: char_p::Ref<'_>) -> DisarmResult {
-    match api::lang_info(&arg(code)) {
+    guard(|| match api::lang_info(&arg(code)) {
         Ok(m) => ok_json(&object([
             ("name", Value::from(m.name)),
             ("script", Value::from(m.script)),
@@ -900,14 +985,14 @@ fn disarm_lang_info(code: char_p::Ref<'_>) -> DisarmResult {
             ("context", Value::from(m.context)),
         ])),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Metadata for a script name as JSON (`name`, `default_lang`, `example`,
 /// `context_aware`), or an error in the [`DisarmResult`] for an unknown name.
 #[ffi_export]
 fn disarm_script_info(name: char_p::Ref<'_>) -> DisarmResult {
-    match api::script_info(&arg(name)) {
+    guard(|| match api::script_info(&arg(name)) {
         Ok(m) => ok_json(&object([
             ("name", Value::from(m.name)),
             ("default_lang", Value::from(m.default_lang)),
@@ -915,7 +1000,7 @@ fn disarm_script_info(name: char_p::Ref<'_>) -> DisarmResult {
             ("context_aware", Value::from(m.context_aware)),
         ])),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Per-script confusable coverage as JSON (`script`, `sources`, `folded`), or an error
@@ -928,14 +1013,14 @@ fn disarm_script_info(name: char_p::Ref<'_>) -> DisarmResult {
 /// script.
 #[ffi_export]
 fn disarm_confusable_coverage(script: char_p::Ref<'_>) -> DisarmResult {
-    match api::confusable_coverage(&arg(script)) {
+    guard(|| match api::confusable_coverage(&arg(script)) {
         Ok(row) => ok_json(&object([
             ("script", Value::from(row.script)),
             ("sources", Value::from(row.sources)),
             ("folded", Value::from(row.folded)),
         ])),
         Err(e) => err(&e),
-    }
+    })
 }
 
 // ── Bundled data versions ───────────────────────────────────────────────────────
@@ -947,8 +1032,8 @@ fn disarm_confusable_coverage(script: char_p::Ref<'_>) -> DisarmResult {
 /// tables track different releases (see `docs/provenance.md`). This answers one
 /// question — how current is the confusables fold?
 #[ffi_export]
-fn disarm_confusables_version() -> char_p::Box {
-    to_c(api::CONFUSABLES_VERSION.to_owned())
+fn disarm_confusables_version() -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::CONFUSABLES_VERSION.to_owned()))
 }
 
 /// The UCD release disarm's normalizer implements (#645). Free with
@@ -958,8 +1043,8 @@ fn disarm_confusables_version() -> char_p::Box {
 /// `docs/provenance.md` is the census. This is the one integrators ask about, because it
 /// decides whether disarm's normalization agrees with the host platform's.
 #[ffi_export]
-fn disarm_unicode_version() -> char_p::Box {
-    to_c(api::UNICODE_VERSION.to_owned())
+fn disarm_unicode_version() -> Option<char_p::Box> {
+    guard_ptr(|| to_c(api::UNICODE_VERSION.to_owned()))
 }
 
 /// Whether a key stored under an earlier release still compares equal (#645).
@@ -987,20 +1072,22 @@ fn disarm_ml_normalize(
     emoji_style: char_p::Ref<'_>,
     fold_case: bool,
 ) -> DisarmResult {
-    let style: api::EmojiStyle = match arg(emoji_style).parse() {
-        Ok(style) => style,
-        Err(e) => return err(&e),
-    };
-    let mut builder = api::MlNormalize::new()
-        .emoji_style(style)
-        .fold_case(fold_case);
-    if let Some(lang) = opt_str(lang) {
-        builder = builder.lang(lang);
-    }
-    match builder.try_run(&arg(text)) {
-        Ok(s) => ok(s.into_owned()),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let style: api::EmojiStyle = match arg(emoji_style).parse() {
+            Ok(style) => style,
+            Err(e) => return err(&e),
+        };
+        let mut builder = api::MlNormalize::new()
+            .emoji_style(style)
+            .fold_case(fold_case);
+        if let Some(lang) = opt_str(lang) {
+            builder = builder.lang(lang);
+        }
+        match builder.try_run(&arg(text)) {
+            Ok(s) => ok(s.into_owned()),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 /// Sanitize `text` into a filename safe on `platform` (#707).
@@ -1022,22 +1109,24 @@ fn disarm_sanitize_filename(
     lang: Option<char_p::Ref<'_>>,
     preserve_extension: bool,
 ) -> DisarmResult {
-    let platform: api::Platform = match arg(platform).parse() {
-        Ok(p) => p,
-        Err(e) => return err(&e),
-    };
-    let mut builder = api::SanitizeFilename::new()
-        .separator(arg(separator))
-        .max_length(max_length)
-        .platform(platform)
-        .preserve_extension(preserve_extension);
-    if let Some(lang) = opt_str(lang) {
-        builder = builder.lang(lang);
-    }
-    match builder.try_run(&arg(text)) {
-        Ok(s) => ok(s),
-        Err(e) => err(&e),
-    }
+    guard(|| {
+        let platform: api::Platform = match arg(platform).parse() {
+            Ok(p) => p,
+            Err(e) => return err(&e),
+        };
+        let mut builder = api::SanitizeFilename::new()
+            .separator(arg(separator))
+            .max_length(max_length)
+            .platform(platform)
+            .preserve_extension(preserve_extension);
+        if let Some(lang) = opt_str(lang) {
+            builder = builder.lang(lang);
+        }
+        match builder.try_run(&arg(text)) {
+            Ok(s) => ok(s),
+            Err(e) => err(&e),
+        }
+    })
 }
 
 // ── Coverage introspection (#563) ───────────────────────────────────────────────
@@ -1051,7 +1140,7 @@ fn disarm_sanitize_filename(
 /// `m` to `rn` corrupts prose and folding `"` to `''` breaks every JSON document (#1236).
 #[ffi_export]
 fn disarm_unmapped_confusables(target: char_p::Ref<'_>) -> DisarmResult {
-    match arg(target).parse::<api::TargetScript>() {
+    guard(|| match arg(target).parse::<api::TargetScript>() {
         Ok(target) => ok_json(
             &api::unmapped_confusables(target)
                 .into_iter()
@@ -1059,7 +1148,7 @@ fn disarm_unmapped_confusables(target: char_p::Ref<'_>) -> DisarmResult {
                 .collect(),
         ),
         Err(e) => err(&e),
-    }
+    })
 }
 
 /// Confusable sources in `text` the bundled `target` table does not fold, as a JSON
@@ -1071,7 +1160,7 @@ fn disarm_find_unmapped_confusables(
     text: char_p::Ref<'_>,
     target: char_p::Ref<'_>,
 ) -> DisarmResult {
-    match arg(target).parse::<api::TargetScript>() {
+    guard(|| match arg(target).parse::<api::TargetScript>() {
         Ok(target) => ok_json(
             &api::find_unmapped_confusables(&arg(text), target)
                 .into_iter()
@@ -1084,7 +1173,7 @@ fn disarm_find_unmapped_confusables(
                 .collect(),
         ),
         Err(e) => err(&e),
-    }
+    })
 }
 
 // ── Memory management ───────────────────────────────────────────────────────────

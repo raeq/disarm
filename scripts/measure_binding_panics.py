@@ -6,7 +6,9 @@ Ruby, `panicProbe` in Node and Java, `disarm_panic_probe` in C. It is compiled o
 under `RUSTFLAGS="--cfg disarm_panic_probe"`, which no release build sets, so no
 shipped artifact carries it. This script builds each binding with that cfg, in its
 release profile and against the in-repo core, calls the probe in a child process, and
-compares the outcome with EXPECTED, the table THREAT_MODEL.md states.
+compares the outcome with EXPECTED, the table THREAT_MODEL.md states. Each caller then
+makes an ordinary call in the same process, and an outcome counts only if that call
+succeeds.
 
 Run from the repository root, after `npm ci` in bindings/node and `bundle install` in
 bindings/ruby:
@@ -40,11 +42,14 @@ CFG = "--cfg disarm_panic_probe"
 # and a line the process writes to stderr on the way (None: nothing to check).
 EXPECTED: dict[str, tuple[str, str | None]] = {
     "python": ("raised pyo3_runtime.PanicException (a BaseException, not an Exception)", None),
-    "node": ("process killed by SIGABRT", "fatal runtime error: failed to initiate panic"),
-    "ruby": ("process exited with status 1", "disarm panic probe (fatal)"),
+    "node": ("raised DisarmError: disarm panicked: disarm panic probe", None),
+    "ruby": ("raised Disarm::Error (a StandardError): disarm panicked: disarm panic probe", None),
     "java": ("raised java.lang.RuntimeException", None),
-    "c": ("process killed by SIGABRT", "thread caused non-unwinding panic. aborting."),
+    "c": ("returned value=NULL error=disarm panicked: disarm panic probe", None),
 }
+
+# The line each caller prints when its ordinary call after the probe returned the right value.
+SECOND_CALL = "then a second call succeeded"
 
 
 def run(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
@@ -82,21 +87,24 @@ def redirected(manifest: Path, core: str) -> Iterator[None]:
         yield
 
 
-Outcome = tuple[str, str]
+Outcome = tuple[str, str, bool]
 
 
 def outcome(cmd: list[str], env: dict[str, str] | None = None) -> Outcome:
-    """Run a probe caller and return what happened, with its stderr. The caller prints
-    `raised ...` or `returned ...` if the host language got control back; otherwise the
+    """Run a probe caller and return what happened, its stderr, and whether the ordinary
+    call after the probe succeeded. The caller prints `raised ...` or `returned ...` if the
+    host language got control back, then `then ...` for the second call; otherwise the
     process status is what happened."""
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=env)
-    for line in proc.stdout.splitlines():
+    lines = proc.stdout.splitlines()
+    second = SECOND_CALL in lines
+    for line in lines:
         if line.startswith(("raised", "returned", "missing")):
-            return line, proc.stderr
+            return line, proc.stderr, second
     print("  stderr tail: " + " | ".join(proc.stderr.strip().splitlines()[-3:]))
     if proc.returncode < 0:
-        return f"process killed by {signal.Signals(-proc.returncode).name}", proc.stderr
-    return f"process exited with status {proc.returncode}", proc.stderr
+        return f"process killed by {signal.Signals(-proc.returncode).name}", proc.stderr, second
+    return f"process exited with status {proc.returncode}", proc.stderr, second
 
 
 def python(tmp: Path) -> Outcome:
@@ -116,27 +124,43 @@ def python(tmp: Path) -> Outcome:
         "    kind = 'an Exception' if isinstance(e, Exception) else 'a BaseException, not an Exception'\n"
         "    print(f'raised {type(e).__module__}.{type(e).__qualname__} ({kind})')\n"
         "else:\n    print('returned')\n"
+        "ok = _core._transliterate('\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442') == 'Privet'\n"
+        f"print({SECOND_CALL!r} if ok else 'then a second call failed')\n"
     )
     return outcome([sys.executable, "-I", "-c", code, str(site)])
 
 
 def node(tmp: Path) -> Outcome:
+    """Build the package (addon, JS loader, compiled `index.ts`) into a scratch directory
+    and call the probe through the package's own error translation, which every export
+    goes through. `index.ts` exports no probe, so the caller points one public function's
+    native binding at it before loading the package."""
     pkg = ROOT / "bindings/node"
     out = tmp / "node"
     with redirected(pkg / "Cargo.toml", "../.."):
         run(
-            ["npx", "napi", "build", "--platform", "--release", "--no-js", "-o", str(out)],
+            [
+                *("npx", "napi", "build", "--platform", "--release", "-o", str(out)),
+                *("--js", "binding.js", "--dts", "binding.d.ts"),
+            ],
             pkg,
             build_env(tmp / "target"),
         )
-    addon = next(out.glob("*.node"))
+    for name in ("index.ts", "tsconfig.json", "package.json"):
+        shutil.copy(pkg / name, out / name)
+    run([str(pkg / "node_modules/.bin/tsc"), "-p", str(out / "tsconfig.json")], out)
     code = (
-        "const m = require(process.argv[1]);\n"
-        "if (typeof m.panicProbe !== 'function') { console.log('missing'); process.exit(0); }\n"
-        "try { m.panicProbe(); console.log('returned'); }\n"
-        "catch (e) { console.log(`raised ${e && e.constructor && e.constructor.name}`); }\n"
+        "const dir = process.argv[1];\n"
+        "const binding = require(`${dir}/binding.js`);\n"
+        "if (typeof binding.panicProbe !== 'function') { console.log('missing'); process.exit(0); }\n"
+        "binding.langInfo = binding.panicProbe;\n"
+        "const disarm = require(`${dir}/index.js`);\n"
+        "try { disarm.langInfo('en'); console.log('returned'); }\n"
+        "catch (e) { console.log(`raised ${e && e.constructor && e.constructor.name}: ${e && e.message}`); }\n"
+        "const ok = disarm.transliterate('\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442') === 'Privet';\n"
+        f"console.log(ok ? {SECOND_CALL!r} : 'then a second call failed');\n"
     )
-    return outcome(["node", "-e", code, str(addon)])
+    return outcome(["node", "-e", code, str(out)])
 
 
 def ruby(tmp: Path) -> Outcome:
@@ -151,7 +175,11 @@ def ruby(tmp: Path) -> Outcome:
             'require "disarm"\n'
             'unless Disarm.respond_to?(:_panic_probe) then puts "missing"; exit end\n'
             "begin\n  Disarm._panic_probe\n  puts 'returned'\n"
-            'rescue Exception => e\n  puts "raised #{e.class}"\nend\n'
+            'rescue StandardError => e\n  puts "raised #{e.class} (a StandardError): #{e.message}"\n'
+            'rescue Exception => e\n  puts "raised #{e.class} (not a StandardError): #{e.message}"\n'
+            "end\n"
+            'ok = Disarm.transliterate("\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442") == "Privet"\n'
+            f"puts(ok ? {SECOND_CALL!r} : 'then a second call failed')\n"
         )
         return outcome(["ruby", f"-I{gem / 'lib'}", "-e", code])
 
@@ -172,7 +200,20 @@ public final class PanicProbe {
         } catch (Throwable t) {
             System.out.println("raised " + t.getClass().getName());
         }
+        boolean ok = "Privet".equals(Native.transliterate("\\u041f\\u0440\\u0438\\u0432\\u0435\\u0442"));
+        System.out.println(ok ? "then a second call succeeded" : "then a second call failed");
     }
+}
+"""
+
+# The one ordinary entry point the Java caller makes its second call through: JNI binds
+# a native method by its class's binary name, so a class of the same name with only this
+# declaration reaches the binding's `transliterate`.
+JAVA_NATIVE = """\
+package dev.disarm.internal;
+
+final class Native {
+    static native String transliterate(String text);
 }
 """
 
@@ -188,7 +229,9 @@ def java(tmp: Path) -> Outcome:
     src = tmp / "java/dev/disarm/internal/PanicProbe.java"
     src.parent.mkdir(parents=True)
     src.write_text(JAVA_PROBE, encoding="utf-8")
-    run([javac, "-d", str(tmp / "classes"), str(src)], tmp)
+    native = src.with_name("Native.java")
+    native.write_text(JAVA_NATIVE, encoding="utf-8")
+    run([javac, "-d", str(tmp / "classes"), str(src), str(native)], tmp)
     return outcome(
         [java_bin, "-cp", str(tmp / "classes"), "dev.disarm.internal.PanicProbe", str(lib)]
     )
@@ -196,11 +239,21 @@ def java(tmp: Path) -> Outcome:
 
 C_PROBE = """\
 #include <stdio.h>
+#include <string.h>
 typedef struct { char *value; char *error; } DisarmResult_t;
 DisarmResult_t disarm_panic_probe(void);
+DisarmResult_t disarm_transliterate(char const *text);
+void disarm_string_free(char *string);
 int main(void) {
     DisarmResult_t r = disarm_panic_probe();
-    printf("returned value=%s error=%s\\n", r.value ? "set" : "NULL", r.error ? "set" : "NULL");
+    printf("returned value=%s error=%s\\n", r.value ? r.value : "NULL", r.error ? r.error : "NULL");
+    disarm_string_free(r.value);
+    disarm_string_free(r.error);
+    DisarmResult_t t = disarm_transliterate("\\xd0\\x9f\\xd1\\x80\\xd0\\xb8\\xd0\\xb2\\xd0\\xb5\\xd1\\x82");
+    int ok = t.value && strcmp(t.value, "Privet") == 0;
+    printf("%s\\n", ok ? "then a second call succeeded" : "then a second call failed");
+    disarm_string_free(t.value);
+    disarm_string_free(t.error);
     return 0;
 }
 """
@@ -239,12 +292,12 @@ def main(argv: list[str]) -> int:
     for name in names:
         print(f"{name}:")
         with tempfile.TemporaryDirectory(prefix=f"disarm-panic-{name}-") as tmp:
-            got, stderr = BINDINGS[name](Path(tmp))
+            got, stderr, second = BINDINGS[name](Path(tmp))
         want, line = EXPECTED[name]
-        same = got == want and (line is None or line in stderr)
+        same = got == want and (line is None or line in stderr) and second
         failed += not same
         verdict = "ok" if same else f"DIFFERS (expected: {want}; stderr line: {line})"
-        print(f"  {got}  [{verdict}]")
+        print(f"  {got}; {SECOND_CALL if second else 'no second call succeeded'}  [{verdict}]")
     return 1 if failed else 0
 
 

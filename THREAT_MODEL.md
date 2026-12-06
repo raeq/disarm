@@ -219,15 +219,16 @@ shims. Where a bound is a proven invariant, the item carries an `#[expect]` that
 `scripts/measure_binding_panics.py` builds each binding with it and calls it in a child
 process. The probe is compiled only under `RUSTFLAGS="--cfg disarm_panic_probe"`. No workflow,
 manifest or build script sets that cfg, and `tests/test_panic_probes.py` fails if one does, so
-no shipped artifact contains the probe. Measured:
+no shipped artifact contains the probe. Each caller then makes an ordinary call in the same
+process, and the script fails a binding unless that call succeeds. Measured:
 
 | Binding | A panic in the Rust under a call | Script outcome |
 |---|---|---|
 | Python | raises `pyo3_runtime.PanicException`, which derives from `BaseException`: `except Exception` does not catch it | `raised pyo3_runtime.PanicException (a BaseException, not an Exception)` |
-| Node | ends the process: the panic cannot unwind out of the N-API call, and Rust aborts | `process killed by SIGABRT` |
-| Ruby | ends the process: magnus raises Ruby's `fatal`, which `rescue Exception` does not catch | `process exited with status 1` |
+| Node | throws `DisarmError` from the call | `raised DisarmError: disarm panicked: disarm panic probe` |
+| Ruby | raises `Disarm::Error`, a `StandardError`, from the call | `raised Disarm::Error (a StandardError): disarm panicked: disarm panic probe` |
 | Java | throws `java.lang.RuntimeException` from the call | `raised java.lang.RuntimeException` |
-| C | ends the process: the exported function cannot unwind, and Rust aborts | `process killed by SIGABRT` |
+| C | returns an error: the `error` half of a `DisarmResult`, `NULL` from a function that returns a bare `char *`, `-1` from `disarm_is_canonical`. A function that returns a `bool` or a number has no error value, and a panic in one still ends the process | `returned value=NULL error=disarm panicked: disarm panic probe` |
 
 **Registries.** Registration is process-wide. Every thread and every caller in the process
 shares one copy of each registry, and only the Python package exposes the calls that write

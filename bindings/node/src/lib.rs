@@ -47,6 +47,32 @@ fn map_err(e: &disarm_core::Error) -> NapiError {
     NapiError::from_reason(format!("{tag}: {e}"))
 }
 
+/// The message a caught panic carries, when `panic!` was given one.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
+}
+
+/// Run an export's body, and turn a panic in it into a `DisarmError`-tagged error, which
+/// the TS layer throws as a `DisarmError`. A panic cannot unwind out of the N-API call, so
+/// without this Rust aborts the process. Every export's body runs inside one.
+fn guard<T>(body: impl FnOnce() -> Result<T, NapiError>) -> Result<T, NapiError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|payload| {
+        Err(NapiError::from_reason(format!(
+            "DisarmError: disarm panicked: {}",
+            panic_message(&*payload)
+        )))
+    })
+}
+
+/// [`guard`] for a body that cannot fail.
+fn guard_ok<T>(body: impl FnOnce() -> T) -> Result<T, NapiError> {
+    guard(|| Ok(body()))
+}
+
 /// Validate a size/threshold parameter and cast it to `usize`.
 ///
 /// napi coerces JS numbers to `i64` here (not `u32`) precisely so a negative
@@ -78,16 +104,18 @@ fn to_lexicon(v: Vec<String>) -> HashSet<String> {
 #[cfg(disarm_panic_probe)]
 #[napi]
 #[allow(clippy::panic)]
-pub fn panic_probe() -> String {
-    panic!("disarm panic probe")
+pub fn panic_probe() -> Result<String, NapiError> {
+    guard_ok(|| panic!("disarm panic probe"))
 }
 
 /// Unicode → ASCII with the default scheme, after the registered replacements.
 #[napi]
 pub fn transliterate(text: String) -> Result<String, NapiError> {
-    api::transliterate(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::transliterate(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Transliterate with a scheme (`"default"` | `"strict_iso9"` | `"gost7034"`)
@@ -99,10 +127,12 @@ pub fn transliterate_opts(
     scheme: String,
     lang: Option<String>,
 ) -> Result<String, NapiError> {
-    builder(&scheme, lang)?
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        builder(&scheme, lang)?
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// The core's `Transliterate` builder for a scheme token and an optional `lang`.
@@ -122,8 +152,10 @@ fn builder(scheme: &str, lang: Option<String>) -> Result<api::Transliterate, Nap
 /// Reverse-transliterate Latin → native script. `lang` is `"el"` | `"ru"` | `"uk"`.
 #[napi]
 pub fn reverse_transliterate(text: String, lang: String) -> Result<String, NapiError> {
-    let lang: api::ReverseLang = lang.parse().map_err(|e| map_err(&e))?;
-    Ok(api::reverse_transliterate(&text, lang))
+    guard(|| {
+        let lang: api::ReverseLang = lang.parse().map_err(|e| map_err(&e))?;
+        Ok(api::reverse_transliterate(&text, lang))
+    })
 }
 
 /// Characters with no romanization, as `{ char, offset }` (byte offset), in order.
@@ -133,17 +165,19 @@ pub fn find_untranslatable(
     scheme: String,
     lang: Option<String>,
 ) -> Result<Vec<Untranslatable>, NapiError> {
-    Ok(builder(&scheme, lang)?
-        .try_find_untranslatable(&text)
-        .map_err(|e| map_err(&e))?
-        .into_iter()
-        .map(|u| Untranslatable {
-            char: u.ch.to_string(),
-            // i64 (→ JS number) holds any real byte offset without the u32
-            // truncation a >4 GiB input could otherwise cause.
-            offset: u.offset as i64,
-        })
-        .collect())
+    guard(|| {
+        Ok(builder(&scheme, lang)?
+            .try_find_untranslatable(&text)
+            .map_err(|e| map_err(&e))?
+            .into_iter()
+            .map(|u| Untranslatable {
+                char: u.ch.to_string(),
+                // i64 (→ JS number) holds any real byte offset without the u32
+                // truncation a >4 GiB input could otherwise cause.
+                offset: u.offset as i64,
+            })
+            .collect())
+    })
 }
 
 /// A character with no transliteration, located in the input.
@@ -164,14 +198,16 @@ pub fn normalize_confusables(
     target: String,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
-    api::NormalizeConfusables::new()
-        .target(target)
-        .digit_policy(digit_policy)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        let digit_policy: api::DigitPolicy = digit_policy.parse().map_err(|e| map_err(&e))?;
+        api::NormalizeConfusables::new()
+            .target(target)
+            .digit_policy(digit_policy)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// The `digitPolicy` token every key builder takes (#896): parsed once, at the boundary.
@@ -182,18 +218,22 @@ fn parse_policy(digit_policy: &str) -> Result<api::DigitPolicy, NapiError> {
 /// Whether `text` is already its own canonical form under `preset` (#730).
 #[napi]
 pub fn is_canonical(text: String, preset: String) -> Result<bool, NapiError> {
-    let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
-    api::IsCanonical::new()
-        .preset(preset)
-        .try_run(&text)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let preset: api::Preset = preset.parse().map_err(|e| map_err(&e))?;
+        api::IsCanonical::new()
+            .preset(preset)
+            .try_run(&text)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Whether `text` contains a character confusable with `target`.
 #[napi]
 pub fn is_confusable(text: String, target: String) -> Result<bool, NapiError> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::is_confusable(&text, target))
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::is_confusable(&text, target))
+    })
 }
 
 /// An upstream confusable source the bundled table does not fold, located in the
@@ -209,11 +249,13 @@ pub struct UnmappedConfusable {
 /// Every upstream confusable source the bundled `target` table does not fold (#563).
 #[napi]
 pub fn unmapped_confusables(target: String) -> Result<Vec<String>, NapiError> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::unmapped_confusables(target)
-        .into_iter()
-        .map(String::from)
-        .collect())
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::unmapped_confusables(target)
+            .into_iter()
+            .map(String::from)
+            .collect())
+    })
 }
 
 /// Scan `text` for confusable sources the bundled `target` table does not fold (#563).
@@ -222,33 +264,35 @@ pub fn find_unmapped_confusables(
     text: String,
     target: String,
 ) -> Result<Vec<UnmappedConfusable>, NapiError> {
-    let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
-    Ok(api::find_unmapped_confusables(&text, target)
-        .into_iter()
-        .map(|u| UnmappedConfusable {
-            char: u.ch.to_string(),
-            offset: u.offset as i64,
-        })
-        .collect())
+    guard(|| {
+        let target: api::TargetScript = target.parse().map_err(|e| map_err(&e))?;
+        Ok(api::find_unmapped_confusables(&text, target)
+            .into_iter()
+            .map(|u| UnmappedConfusable {
+                char: u.ch.to_string(),
+                offset: u.offset as i64,
+            })
+            .collect())
+    })
 }
 
 // ── Canonicalization primitives ───────────────────────────────────────────────
 
 #[napi]
-pub fn strip_accents(text: String) -> String {
-    api::strip_accents(&text).into_owned()
+pub fn strip_accents(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_accents(&text).into_owned())
 }
 
 #[napi]
-pub fn fold_case(text: String) -> String {
-    api::fold_case(&text).into_owned()
+pub fn fold_case(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::fold_case(&text).into_owned())
 }
 
 /// Whether case folding and simple lowercasing agree, so the value is a stable
 /// identity key (#619).
 #[napi]
-pub fn is_case_fold_stable(text: String) -> bool {
-    api::is_case_fold_stable(&text)
+pub fn is_case_fold_stable(text: String) -> Result<bool, NapiError> {
+    guard_ok(|| api::is_case_fold_stable(&text))
 }
 
 /// One group of distinct inputs that reduce to the same key (#620).
@@ -275,16 +319,18 @@ pub fn find_key_collisions(
     key: String,
     lang: Option<String>,
 ) -> Result<Vec<KeyCollision>, NapiError> {
-    let key: api::KeyForm = key.parse().map_err(|e| map_err(&e))?;
-    Ok(api::find_key_collisions(&values, key, lang.as_deref())
-        .map_err(|e| map_err(&e))?
-        .into_iter()
-        .map(|c| KeyCollision {
-            key: c.key,
-            values: c.values,
-            indices: c.indices.into_iter().map(|i| i as i64).collect(),
-        })
-        .collect())
+    guard(|| {
+        let key: api::KeyForm = key.parse().map_err(|e| map_err(&e))?;
+        Ok(api::find_key_collisions(&values, key, lang.as_deref())
+            .map_err(|e| map_err(&e))?
+            .into_iter()
+            .map(|c| KeyCollision {
+                key: c.key,
+                values: c.values,
+                indices: c.indices.into_iter().map(|i| i as i64).collect(),
+            })
+            .collect())
+    })
 }
 
 /// The TR39 identifier skeleton plus the two prototype classes disarm's table keeps apart
@@ -293,15 +339,17 @@ pub fn find_key_collisions(
 /// `"tr39"` (adds `1 ≡ l` and `0 ≡ O`) or `"preserve"`.
 #[napi]
 pub fn skeleton_key(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::skeleton_key(&text, parse_policy(&digit_policy)?)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::skeleton_key(&text, parse_policy(&digit_policy)?)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Levenshtein edit distance between `a` and `b`, in characters (#894).
 #[napi]
-pub fn edit_distance(a: String, b: String) -> i64 {
-    i64::try_from(api::edit_distance(&a, &b)).unwrap_or(i64::MAX)
+pub fn edit_distance(a: String, b: String) -> Result<i64, NapiError> {
+    guard_ok(|| i64::try_from(api::edit_distance(&a, &b)).unwrap_or(i64::MAX))
 }
 
 /// A candidate and how far `nearestMatch` found it from the value asked about (#894).
@@ -322,33 +370,37 @@ pub fn nearest_match(
     candidates: Vec<String>,
     max_distance: i64,
 ) -> Result<Option<NearestMatch>, NapiError> {
-    // A negative threshold is rejected, not coerced to "exact match only" (#952 review).
-    let max = checked_size("maxDistance", max_distance)?;
-    Ok(
-        api::nearest_match(&value, candidates.iter().map(String::as_str), max).map(|m| {
-            NearestMatch {
-                value: m.value,
-                distance: i64::try_from(m.distance).unwrap_or(i64::MAX),
-            }
-        }),
-    )
+    guard(|| {
+        // A negative threshold is rejected, not coerced to "exact match only" (#952 review).
+        let max = checked_size("maxDistance", max_distance)?;
+        Ok(
+            api::nearest_match(&value, candidates.iter().map(String::as_str), max).map(|m| {
+                NearestMatch {
+                    value: m.value,
+                    distance: i64::try_from(m.distance).unwrap_or(i64::MAX),
+                }
+            }),
+        )
+    })
 }
 
 /// Replace emoji with their plain names; `strip_modifiers` drops skin-tone marks. An
 /// emoji CLDR cannot name becomes `[?]`, as in every binding.
 #[napi]
-pub fn demojize(text: String, strip_modifiers: bool) -> String {
-    api::Demojize::new()
-        .strip_modifiers(strip_modifiers)
-        .run(&text)
+pub fn demojize(text: String, strip_modifiers: bool) -> Result<String, NapiError> {
+    guard_ok(|| {
+        api::Demojize::new()
+            .strip_modifiers(strip_modifiers)
+            .run(&text)
+    })
 }
 
 /// Replace every emoji with `replacement`, verbatim (#972). The counterpart to
 /// `demojize`: that names an emoji from the CLDR table, which is wider than the emoji
 /// set, and this replaces what the UCD calls an emoji and nothing else.
 #[napi]
-pub fn replace_emoji(text: String, replacement: String) -> String {
-    api::replace_emoji(&text, &replacement)
+pub fn replace_emoji(text: String, replacement: String) -> Result<String, NapiError> {
+    guard_ok(|| api::replace_emoji(&text, &replacement))
 }
 
 // ── Normalization ─────────────────────────────────────────────────────────────
@@ -356,83 +408,91 @@ pub fn replace_emoji(text: String, replacement: String) -> String {
 /// Apply a normalization form: `"NFC"` | `"NFD"` | `"NFKC"` | `"NFKD"`.
 #[napi]
 pub fn normalize(text: String, form: String) -> Result<String, NapiError> {
-    let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
-    Ok(api::normalize(&text, form))
+    guard(|| {
+        let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
+        Ok(api::normalize(&text, form))
+    })
 }
 
 /// Whether `text` is already in normalization `form`.
 #[napi]
 pub fn is_normalized(text: String, form: String) -> Result<bool, NapiError> {
-    let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
-    Ok(api::is_normalized(&text, form))
+    guard(|| {
+        let form: api::NormalizationForm = form.parse().map_err(|e| map_err(&e))?;
+        Ok(api::is_normalized(&text, form))
+    })
 }
 
 // ── Text cleaning ─────────────────────────────────────────────────────────────
 
 #[napi]
-pub fn collapse_whitespace(text: String) -> String {
-    api::collapse_whitespace(&text)
+pub fn collapse_whitespace(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::collapse_whitespace(&text))
 }
 
 #[napi]
-pub fn strip_control_chars(text: String) -> String {
-    api::strip_control_chars(&text)
+pub fn strip_control_chars(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_control_chars(&text))
 }
 
 #[napi]
-pub fn strip_zero_width_chars(text: String) -> String {
-    api::strip_zero_width_chars(&text)
+pub fn strip_zero_width_chars(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_zero_width_chars(&text))
 }
 
 #[napi]
-pub fn strip_bidi(text: String) -> String {
-    api::strip_bidi(&text)
+pub fn strip_bidi(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_bidi(&text))
 }
 
 /// Strip the Unicode Tags block (U+E0000–U+E007F), preserving valid emoji flags (#413).
 #[napi]
-pub fn strip_tags(text: String) -> String {
-    api::strip_tags(&text)
+pub fn strip_tags(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_tags(&text))
 }
 
 /// Strip every variation selector (VS1–VS256) (#413).
 #[napi]
-pub fn strip_variation_selectors(text: String) -> String {
-    api::strip_variation_selectors(&text)
+pub fn strip_variation_selectors(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_variation_selectors(&text))
 }
 
 /// Strip every Unicode noncharacter (#413).
 #[napi]
-pub fn strip_noncharacters(text: String) -> String {
-    api::strip_noncharacters(&text)
+pub fn strip_noncharacters(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_noncharacters(&text))
 }
 
 /// Strip every Private Use Area code point (#413).
 #[napi]
-pub fn strip_pua(text: String) -> String {
-    api::strip_pua(&text)
+pub fn strip_pua(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_pua(&text))
 }
 
 /// Cap combining marks per base at `max_marks`; omitted, the core's default
 /// (`api::DEFAULT_ZALGO_MAX_MARKS`, 3), so this binding never restates it (B1).
 #[napi]
 pub fn strip_zalgo(text: String, max_marks: Option<i64>) -> Result<String, NapiError> {
-    let max_marks = match max_marks {
-        Some(n) => checked_size("maxMarks", n)?,
-        None => api::DEFAULT_ZALGO_MAX_MARKS,
-    };
-    Ok(api::strip_zalgo(&text, max_marks))
+    guard(|| {
+        let max_marks = match max_marks {
+            Some(n) => checked_size("maxMarks", n)?,
+            None => api::DEFAULT_ZALGO_MAX_MARKS,
+        };
+        Ok(api::strip_zalgo(&text, max_marks))
+    })
 }
 
 /// Whether any base carries more than `threshold` marks; omitted, the core's default
 /// (`api::DEFAULT_ZALGO_THRESHOLD`, 3).
 #[napi]
 pub fn is_zalgo(text: String, threshold: Option<i64>) -> Result<bool, NapiError> {
-    let threshold = match threshold {
-        Some(n) => checked_size("threshold", n)?,
-        None => api::DEFAULT_ZALGO_THRESHOLD,
-    };
-    Ok(api::is_zalgo(&text, threshold))
+    guard(|| {
+        let threshold = match threshold {
+            Some(n) => checked_size("threshold", n)?,
+            None => api::DEFAULT_ZALGO_THRESHOLD,
+        };
+        Ok(api::is_zalgo(&text, threshold))
+    })
 }
 
 // ── Deobfuscation & security presets (fallible) ───────────────────────────────
@@ -452,25 +512,29 @@ pub fn is_zalgo(text: String, threshold: Option<i64>) -> Result<bool, NapiError>
 /// Canonicalize, but fail rather than silently normalize a structural difference away.
 #[napi]
 pub fn canonicalize_strict(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::CanonicalizeStrict::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::CanonicalizeStrict::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 #[napi]
-pub fn strip_format(text: String) -> String {
-    api::strip_format(&text).into_owned()
+pub fn strip_format(text: String) -> Result<String, NapiError> {
+    guard_ok(|| api::strip_format(&text).into_owned())
 }
 
 #[napi]
 pub fn strip_obfuscation(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::StripObfuscation::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::StripObfuscation::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Canonicalize text for security-sensitive comparison. Not an output sanitizer —
@@ -484,11 +548,13 @@ pub fn strip_obfuscation(text: String, digit_policy: String) -> Result<String, N
 /// non-Latin text from firing; a delimiter-only string is not reported.
 #[napi]
 pub fn canonicalize(text: String, digit_policy: String) -> Result<String, NapiError> {
-    api::Canonicalize::new()
-        .digit_policy(parse_policy(&digit_policy)?)
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        api::Canonicalize::new()
+            .digit_policy(parse_policy(&digit_policy)?)
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Turn arbitrary text into a safe filename. `platform` is `"universal"` |
@@ -512,17 +578,19 @@ pub fn sanitize_filename(
     lang: Option<String>,
     preserve_extension: bool,
 ) -> Result<String, NapiError> {
-    let max_length = checked_size("maxLength", max_length)?;
-    let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
-    let mut builder = api::SanitizeFilename::new()
-        .separator(separator)
-        .max_length(max_length)
-        .platform(platform)
-        .preserve_extension(preserve_extension);
-    if let Some(lang) = lang {
-        builder = builder.lang(lang);
-    }
-    builder.try_run(&text).map_err(|e| map_err(&e))
+    guard(|| {
+        let max_length = checked_size("maxLength", max_length)?;
+        let platform: api::Platform = platform.parse().map_err(|e| map_err(&e))?;
+        let mut builder = api::SanitizeFilename::new()
+            .separator(separator)
+            .max_length(max_length)
+            .platform(platform)
+            .preserve_extension(preserve_extension);
+        if let Some(lang) = lang {
+            builder = builder.lang(lang);
+        }
+        builder.try_run(&text).map_err(|e| map_err(&e))
+    })
 }
 
 // ── Key-derivation presets (fallible, #404) ───────────────────────────────────
@@ -535,13 +603,15 @@ pub fn search_key(
     lang: Option<String>,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let mut key = api::SearchKey::new().digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Collation sort key (like `searchKey` but preserves base accented characters
@@ -552,13 +622,15 @@ pub fn sort_key(
     lang: Option<String>,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let mut key = api::SortKey::new().digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// Library catalog deduplication key (like `searchKey` plus confusable folding).
@@ -571,20 +643,22 @@ pub fn catalog_key(
     strict_iso9: bool,
     digit_policy: String,
 ) -> Result<String, NapiError> {
-    let scheme = if strict_iso9 {
-        api::Scheme::StrictIso9
-    } else {
-        api::Scheme::Default
-    };
-    let mut key = api::CatalogKey::new()
-        .scheme(scheme)
-        .digit_policy(parse_policy(&digit_policy)?);
-    if let Some(lang) = lang {
-        key = key.lang(lang);
-    }
-    key.try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let scheme = if strict_iso9 {
+            api::Scheme::StrictIso9
+        } else {
+            api::Scheme::Default
+        };
+        let mut key = api::CatalogKey::new()
+            .scheme(scheme)
+            .digit_policy(parse_policy(&digit_policy)?);
+        if let Some(lang) = lang {
+            key = key.lang(lang);
+        }
+        key.try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 /// ML/NLP normalization: resolve deletions → NFKC → emoji→text → transliterate →
@@ -601,17 +675,19 @@ pub fn ml_normalize(
     emoji_style: String,
     fold_case: bool,
 ) -> Result<String, NapiError> {
-    let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
-    let mut builder = api::MlNormalize::new()
-        .emoji_style(emoji_style)
-        .fold_case(fold_case);
-    if let Some(lang) = lang {
-        builder = builder.lang(lang);
-    }
-    builder
-        .try_run(&text)
-        .map(std::borrow::Cow::into_owned)
-        .map_err(|e| map_err(&e))
+    guard(|| {
+        let emoji_style: api::EmojiStyle = emoji_style.parse().map_err(|e| map_err(&e))?;
+        let mut builder = api::MlNormalize::new()
+            .emoji_style(emoji_style)
+            .fold_case(fold_case);
+        if let Some(lang) = lang {
+            builder = builder.lang(lang);
+        }
+        builder
+            .try_run(&text)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|e| map_err(&e))
+    })
 }
 
 // ── Grapheme clusters ─────────────────────────────────────────────────────────
@@ -626,33 +702,39 @@ fn ambiguous_width(ambiguous_wide: bool) -> api::AmbiguousWidth {
 }
 
 #[napi]
-pub fn grapheme_len(text: String) -> i64 {
-    api::grapheme_len(&text) as i64
+pub fn grapheme_len(text: String) -> Result<i64, NapiError> {
+    guard_ok(|| api::grapheme_len(&text) as i64)
 }
 
 #[napi]
-pub fn grapheme_split(text: String) -> Vec<String> {
-    api::grapheme_split(&text)
+pub fn grapheme_split(text: String) -> Result<Vec<String>, NapiError> {
+    guard_ok(|| api::grapheme_split(&text))
 }
 
 #[napi]
 pub fn grapheme_truncate(text: String, max_graphemes: i64) -> Result<String, NapiError> {
-    let max_graphemes = checked_size("maxGraphemes", max_graphemes)?;
-    Ok(api::grapheme_truncate(&text, max_graphemes))
+    guard(|| {
+        let max_graphemes = checked_size("maxGraphemes", max_graphemes)?;
+        Ok(api::grapheme_truncate(&text, max_graphemes))
+    })
 }
 
 #[napi]
-pub fn grapheme_width(cluster: String, ambiguous_wide: bool) -> i64 {
-    api::GraphemeWidth::new()
-        .ambiguous_width(ambiguous_width(ambiguous_wide))
-        .run(&cluster) as i64
+pub fn grapheme_width(cluster: String, ambiguous_wide: bool) -> Result<i64, NapiError> {
+    guard_ok(|| {
+        api::GraphemeWidth::new()
+            .ambiguous_width(ambiguous_width(ambiguous_wide))
+            .run(&cluster) as i64
+    })
 }
 
 #[napi]
-pub fn terminal_width(text: String, ambiguous_wide: bool) -> i64 {
-    api::TerminalWidth::new()
-        .ambiguous_width(ambiguous_width(ambiguous_wide))
-        .run(&text) as i64
+pub fn terminal_width(text: String, ambiguous_wide: bool) -> Result<i64, NapiError> {
+    guard_ok(|| {
+        api::TerminalWidth::new()
+            .ambiguous_width(ambiguous_width(ambiguous_wide))
+            .run(&text) as i64
+    })
 }
 
 // ── Hostname / script analysis ────────────────────────────────────────────────
@@ -662,8 +744,8 @@ pub fn terminal_width(text: String, ambiguous_wide: bool) -> i64 {
 /// bidi-direction conflict (`hasBidiConflict`, the "BiDi Swap" precondition,
 /// #412). A `false` asserts nothing was *found*, not that the host is safe.
 #[napi]
-pub fn is_suspicious_hostname(host: String) -> bool {
-    api::is_suspicious_hostname(&host)
+pub fn is_suspicious_hostname(host: String) -> Result<bool, NapiError> {
+    guard_ok(|| api::is_suspicious_hostname(&host))
 }
 
 /// Findings from a hostname homoglyph analysis (#549). Factual signals only — a
@@ -721,41 +803,45 @@ pub struct HostnameAnalysis {
 /// [`HostnameAnalysis`] (verdict + granular signals). `isSuspiciousHostname` is
 /// the boolean shorthand for `.suspicious`.
 #[napi]
-pub fn analyze_hostname(host: String, contractions: bool) -> HostnameAnalysis {
-    let a = api::AnalyzeHostname::new()
-        .contractions(contractions)
-        .run(&host);
-    HostnameAnalysis {
-        suspicious: a.suspicious,
-        scripts: a.scripts,
-        mixed_script: a.mixed_script,
-        has_confusables: a.has_confusables,
-        bidi_conflict: a.bidi_conflict,
-        bidi_control: a.bidi_control,
-        has_invisible: a.has_invisible,
-        compat_fold: a.compat_fold,
-        cross_label_script: a.cross_label_script,
-        label_scripts: a.label_scripts,
-        whole_script_confusable: a.whole_script_confusable,
-        label_whole_script_confusable: a.label_whole_script_confusable,
-        canonical: a.canonical,
-    }
+pub fn analyze_hostname(host: String, contractions: bool) -> Result<HostnameAnalysis, NapiError> {
+    guard_ok(|| {
+        let a = api::AnalyzeHostname::new()
+            .contractions(contractions)
+            .run(&host);
+        HostnameAnalysis {
+            suspicious: a.suspicious,
+            scripts: a.scripts,
+            mixed_script: a.mixed_script,
+            has_confusables: a.has_confusables,
+            bidi_conflict: a.bidi_conflict,
+            bidi_control: a.bidi_control,
+            has_invisible: a.has_invisible,
+            compat_fold: a.compat_fold,
+            cross_label_script: a.cross_label_script,
+            label_scripts: a.label_scripts,
+            whole_script_confusable: a.whole_script_confusable,
+            label_whole_script_confusable: a.label_whole_script_confusable,
+            canonical: a.canonical,
+        }
+    })
 }
 
 /// The Unicode scripts present, in first-appearance order (Common/Inherited
 /// excluded), as stable UCD identifiers.
 #[napi]
-pub fn detect_scripts(text: String) -> Vec<String> {
-    api::detect_scripts(&text)
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+pub fn detect_scripts(text: String) -> Result<Vec<String>, NapiError> {
+    guard_ok(|| {
+        api::detect_scripts(&text)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 /// Whether `text` mixes characters from more than one script.
 #[napi]
-pub fn is_mixed_script(text: String) -> bool {
-    api::is_mixed_script(&text)
+pub fn is_mixed_script(text: String) -> Result<bool, NapiError> {
+    guard_ok(|| api::is_mixed_script(&text))
 }
 
 /// Whether `text` mixes strong left-to-right and strong right-to-left characters
@@ -763,8 +849,8 @@ pub fn is_mixed_script(text: String) -> bool {
 /// real letters (no `U+202x` override); a `false` result is not a safety
 /// guarantee.
 #[napi]
-pub fn has_bidi_conflict(text: String) -> bool {
-    api::has_bidi_conflict(&text)
+pub fn has_bidi_conflict(text: String) -> Result<bool, NapiError> {
+    guard_ok(|| api::has_bidi_conflict(&text))
 }
 
 /// All twelve UAX #9 explicit formatting characters, uncontexted (#778).
@@ -773,8 +859,8 @@ pub fn has_bidi_conflict(text: String) -> bool {
 /// of the twelve, holding back LRM, RLM and ALM because a lone directional mark is
 /// ordinary in right-to-left text.
 #[napi]
-pub fn has_bidi_control(text: String) -> bool {
-    api::has_bidi_control(&text)
+pub fn has_bidi_control(text: String) -> Result<bool, NapiError> {
+    guard_ok(|| api::has_bidi_control(&text))
 }
 
 /// How `lang: "auto"` detection resolves `text`.
@@ -792,14 +878,16 @@ pub struct AutoLangInspection {
 
 /// Explain how auto-language detection resolves `text`.
 #[napi]
-pub fn inspect_auto_lang(text: String) -> AutoLangInspection {
-    let r = api::inspect_auto_lang(&text);
-    AutoLangInspection {
-        script: r.script,
-        chosen_lang: r.chosen_lang,
-        reason: r.reason,
-        discriminators_hit: r.discriminators_hit,
-    }
+pub fn inspect_auto_lang(text: String) -> Result<AutoLangInspection, NapiError> {
+    guard_ok(|| {
+        let r = api::inspect_auto_lang(&text);
+        AutoLangInspection {
+            script: r.script,
+            chosen_lang: r.chosen_lang,
+            reason: r.reason,
+            discriminators_hit: r.discriminators_hit,
+        }
+    })
 }
 
 // ── Metadata introspection (#404) ─────────────────────────────────────────────
@@ -845,12 +933,14 @@ pub struct ScriptMeta {
 /// `DisarmInvalidArgument`-tagged error.
 #[napi]
 pub fn lang_info(code: String) -> Result<LangMeta, NapiError> {
-    let m = api::lang_info(&code).map_err(|e| map_err(&e))?;
-    Ok(LangMeta {
-        name: m.name.to_string(),
-        script: m.script.to_string(),
-        region: m.region.to_string(),
-        context: m.context.to_string(),
+    guard(|| {
+        let m = api::lang_info(&code).map_err(|e| map_err(&e))?;
+        Ok(LangMeta {
+            name: m.name.to_string(),
+            script: m.script.to_string(),
+            region: m.region.to_string(),
+            context: m.context.to_string(),
+        })
     })
 }
 
@@ -861,11 +951,13 @@ pub fn lang_info(code: String) -> Result<LangMeta, NapiError> {
 /// `DisarmInvalidArgument`-tagged error.
 #[napi]
 pub fn confusable_coverage(script: String) -> Result<ConfusableCoverage, NapiError> {
-    let row = api::confusable_coverage(&script).map_err(|e| map_err(&e))?;
-    Ok(ConfusableCoverage {
-        script: row.script.to_string(),
-        sources: row.sources,
-        folded: row.folded,
+    guard(|| {
+        let row = api::confusable_coverage(&script).map_err(|e| map_err(&e))?;
+        Ok(ConfusableCoverage {
+            script: row.script.to_string(),
+            sources: row.sources,
+            folded: row.folded,
+        })
     })
 }
 
@@ -873,12 +965,14 @@ pub fn confusable_coverage(script: String) -> Result<ConfusableCoverage, NapiErr
 /// `DisarmInvalidArgument`-tagged error.
 #[napi]
 pub fn script_info(name: String) -> Result<ScriptMeta, NapiError> {
-    let m = api::script_info(&name).map_err(|e| map_err(&e))?;
-    Ok(ScriptMeta {
-        name: m.name.to_string(),
-        default_lang: m.default_lang.map(str::to_owned),
-        example: m.example.to_string(),
-        context_aware: m.context_aware,
+    guard(|| {
+        let m = api::script_info(&name).map_err(|e| map_err(&e))?;
+        Ok(ScriptMeta {
+            name: m.name.to_string(),
+            default_lang: m.default_lang.map(str::to_owned),
+            example: m.example.to_string(),
+            context_aware: m.context_aware,
+        })
     })
 }
 
@@ -891,36 +985,38 @@ pub fn script_info(name: String) -> Result<ScriptMeta, NapiError> {
 /// about, because it decides whether disarm's normalization agrees with the host
 /// platform's.
 #[napi]
-pub fn unicode_version() -> String {
-    api::UNICODE_VERSION.to_owned()
+pub fn unicode_version() -> Result<String, NapiError> {
+    guard_ok(|| api::UNICODE_VERSION.to_owned())
 }
 
 /// Whether a key stored under an earlier release still compares equal (#645). A
 /// monotonic counter, not a version: two artifacts reporting the same value produce the
 /// same key for the same input. Meaningless in isolation, by design.
 #[napi]
-pub fn key_schema_version() -> u32 {
-    api::KEY_SCHEMA_VERSION
+pub fn key_schema_version() -> Result<u32, NapiError> {
+    guard_ok(|| api::KEY_SCHEMA_VERSION)
 }
 
 #[napi]
-pub fn confusables_version() -> String {
-    api::CONFUSABLES_VERSION.to_owned()
+pub fn confusables_version() -> Result<String, NapiError> {
+    guard_ok(|| api::CONFUSABLES_VERSION.to_owned())
 }
 
 /// Every Unicode script name known to the transliteration tables.
 #[napi]
-pub fn list_scripts() -> Vec<String> {
-    api::list_scripts().into_iter().map(str::to_owned).collect()
+pub fn list_scripts() -> Result<Vec<String>, NapiError> {
+    guard_ok(|| api::list_scripts().into_iter().map(str::to_owned).collect())
 }
 
 /// Every language code that has a context-aware transliteration profile.
 #[napi]
-pub fn list_context_langs() -> Vec<String> {
-    api::list_context_langs()
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+pub fn list_context_langs() -> Result<Vec<String>, NapiError> {
+    guard_ok(|| {
+        api::list_context_langs()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 // ── Anomaly detection (#389) ──────────────────────────────────────────────────
@@ -971,29 +1067,34 @@ impl Lexicon {
     /// Build a reusable lexicon from a word list, folding it into the internal
     /// set once.
     #[napi(constructor)]
-    pub fn new(words: Vec<String>) -> Self {
-        Self {
+    pub fn new(words: Vec<String>) -> Result<Self, NapiError> {
+        guard_ok(|| Self {
             inner: to_lexicon(words),
-        }
+        })
     }
 }
 
 /// `hasAnomalies(text, lexicon)` — `lexicon` is either an array of common words
 /// or a prebuilt `Lexicon` handle (no per-call rebuild).
 #[napi]
-pub fn has_anomalies(text: String, lexicon: Either<Vec<String>, ClassInstance<Lexicon>>) -> bool {
-    match lexicon {
+pub fn has_anomalies(
+    text: String,
+    lexicon: Either<Vec<String>, ClassInstance<Lexicon>>,
+) -> Result<bool, NapiError> {
+    guard_ok(|| match lexicon {
         Either::A(words) => api::has_anomalies(&text, &to_lexicon(words)),
         Either::B(lex) => api::has_anomalies(&text, &lex.inner),
-    }
+    })
 }
 
 /// `anomalySeverity(kind)` — the level a finding of this kind carries, `"error"` or
 /// `"warning"` (#946). `kind` is the name a report holds.
 #[napi]
 pub fn anomaly_severity(kind: String) -> Result<String, NapiError> {
-    let kind: api::AnomalyKind = kind.parse().map_err(|e| map_err(&e))?;
-    Ok(kind.severity().as_str().to_owned())
+    guard(|| {
+        let kind: api::AnomalyKind = kind.parse().map_err(|e| map_err(&e))?;
+        Ok(kind.severity().as_str().to_owned())
+    })
 }
 
 /// `inspectAnomalies(text, lexicon)` — full analysis with per-token findings.
@@ -1002,31 +1103,33 @@ pub fn anomaly_severity(kind: String) -> Result<String, NapiError> {
 pub fn inspect_anomalies(
     text: String,
     lexicon: Either<Vec<String>, ClassInstance<Lexicon>>,
-) -> AnomalyReport {
-    let r = match lexicon {
-        Either::A(words) => api::inspect_anomalies(&text, &to_lexicon(words)),
-        Either::B(lex) => api::inspect_anomalies(&text, &lex.inner),
-    };
-    AnomalyReport {
-        anomalous: r.anomalous,
-        kinds: r.kinds.iter().map(|k| k.as_str().to_string()).collect(),
-        findings: r
-            .findings
-            .into_iter()
-            .map(|f| {
-                let reason = f.reason();
-                Finding {
-                    kind: f.kind.as_str().to_string(),
-                    token: f.token,
-                    start: f.start as i64,
-                    end: f.end as i64,
-                    detail: f.detail,
-                    reason,
-                }
-            })
-            .collect(),
-        reason: r.reason,
-    }
+) -> Result<AnomalyReport, NapiError> {
+    guard_ok(|| {
+        let r = match lexicon {
+            Either::A(words) => api::inspect_anomalies(&text, &to_lexicon(words)),
+            Either::B(lex) => api::inspect_anomalies(&text, &lex.inner),
+        };
+        AnomalyReport {
+            anomalous: r.anomalous,
+            kinds: r.kinds.iter().map(|k| k.as_str().to_string()).collect(),
+            findings: r
+                .findings
+                .into_iter()
+                .map(|f| {
+                    let reason = f.reason();
+                    Finding {
+                        kind: f.kind.as_str().to_string(),
+                        token: f.token,
+                        start: f.start as i64,
+                        end: f.end as i64,
+                        detail: f.detail,
+                        reason,
+                    }
+                })
+                .collect(),
+            reason: r.reason,
+        }
+    })
 }
 
 // ── Pipeline (reusable policy-profile handle, #404) ───────────────────────────
@@ -1047,14 +1150,14 @@ impl Pipeline {
     /// Run the named pipeline over `text`, returning the cleaned string.
     #[napi]
     pub fn process(&self, text: String) -> Result<String, NapiError> {
-        self.inner.process(&text).map_err(|e| map_err(&e))
+        guard(|| self.inner.process(&text).map_err(|e| map_err(&e)))
     }
 
     /// What the named profile this was built from is for, in one sentence (#860).
     /// `null` for a pipeline not built from a profile.
     #[napi(getter)]
-    pub fn purpose(&self) -> Option<String> {
-        self.inner.purpose().map(str::to_owned)
+    pub fn purpose(&self) -> Result<Option<String>, NapiError> {
+        guard_ok(|| self.inner.purpose().map(str::to_owned))
     }
 
     /// A copy of this pipeline whose confusable passes fold under `digitPolicy` (#646).
@@ -1062,12 +1165,14 @@ impl Pipeline {
     /// a setting that would never run is refused rather than kept.
     #[napi]
     pub fn with_digit_policy(&self, digit_policy: String) -> Result<Pipeline, NapiError> {
-        Ok(Pipeline {
-            inner: self
-                .inner
-                .clone()
-                .with_digit_policy(parse_policy(&digit_policy)?)
-                .map_err(|e| map_err(&e))?,
+        guard(|| {
+            Ok(Pipeline {
+                inner: self
+                    .inner
+                    .clone()
+                    .with_digit_policy(parse_policy(&digit_policy)?)
+                    .map_err(|e| map_err(&e))?,
+            })
         })
     }
 }
@@ -1077,7 +1182,9 @@ impl Pipeline {
 /// error naming the available profiles.
 #[napi]
 pub fn get_pipeline(profile: String) -> Result<Pipeline, NapiError> {
-    Ok(Pipeline {
-        inner: api::get_pipeline(&profile).map_err(|e| map_err(&e))?,
+    guard(|| {
+        Ok(Pipeline {
+            inner: api::get_pipeline(&profile).map_err(|e| map_err(&e))?,
+        })
     })
 }

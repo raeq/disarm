@@ -56,14 +56,14 @@ impl std::str::FromStr for AmbiguousWidth {
     }
 }
 
-/// Total terminal column width of `text`, summed over UAX #29 grapheme clusters
-/// (#224). Measures cells, not pixels; does not expand tabs or model wrapping.
+/// Total terminal column width of `text`, summed over UAX #29 grapheme clusters.
+/// Measures cells, not pixels; does not expand tabs or model wrapping.
 ///
 /// `ambiguous_wide` selects the East-Asian Ambiguous policy (UAX #11): when
 /// `true`, ambiguous-width characters count as 2 cells, otherwise 1.
 ///
-/// With `ambiguous_wide` off, a character and its NFC and NFD spellings measure the same
-/// (#1259). With it on they can differ: a legacy CJK terminal draws `U+00E0` in two columns
+/// With `ambiguous_wide` off, a character and its NFC and NFD spellings measure the same.
+/// With it on they can differ: a legacy CJK terminal draws `U+00E0` in two columns
 /// and `a` + `U+0300` in one, and so does this.
 #[deprecated(
     since = "0.22.0",
@@ -121,7 +121,7 @@ impl TerminalWidth {
 /// `true`, ambiguous-width characters count as 2 cells, otherwise 1.
 ///
 /// A cluster whose base takes no cell is measured composed: `U+0CBF` + `U+0CD5`, the
-/// NFD spelling of `U+0CC0`, is one column, as `U+0CC0` is (#1259).
+/// NFD spelling of `U+0CC0`, is one column, as `U+0CC0` is.
 #[deprecated(
     since = "0.22.0",
     note = "use `GraphemeWidth::new().ambiguous_width(..).run(cluster)`; this signature is \
@@ -172,7 +172,7 @@ impl GraphemeWidth {
 // ── Whitespace ───────────────────────────────────────────────────────────────
 
 /// Fold interior Unicode whitespace runs to a single ASCII space and **strip
-/// leading and trailing whitespace** (#433): `"  café   world  "` → `"café world"`.
+/// leading and trailing whitespace**: `"  café   world  "` → `"café world"`.
 ///
 /// Folds **whitespace only** — the line controls (TAB/LF/VT/FF/CR), the
 /// information separators (`U+001C`–`U+001F`), NEL, the `Zs`/`Zl`/`Zp` spaces,
@@ -186,7 +186,7 @@ pub fn collapse_whitespace(text: &str) -> String {
     crate::whitespace::collapse_whitespace(text)
 }
 
-/// Remove C0/C1 control characters that are **not** whitespace (#433): NUL, DEL,
+/// Remove C0/C1 control characters that are **not** whitespace: NUL, DEL,
 /// the C1 block, etc. are stripped, while the line controls (TAB, LF, VT, FF, CR,
 /// `U+001C`–`U+001F`, NEL) are preserved for [`collapse_whitespace`] to fold. A
 /// composable primitive of [`collapse_whitespace`].
@@ -207,7 +207,7 @@ pub fn strip_zero_width_chars(text: &str) -> String {
 /// Fold typographic punctuation to its ASCII spelling: the dash family and the minus
 /// sign to `-`, the curly, low-9 and reversed-9 quotes and the primes (`U+2032` to
 /// `U+2037`, a triple prime to `'''`) to `'` / `"`, the ellipsis to `...`, and every space
-/// separator (`Zs`) to a space (#703).
+/// separator (`Zs`) to a space.
 ///
 /// Nothing else in disarm does this as a stated purpose. [`canonicalize`](crate::api::canonicalize) folds five
 /// dashes and skips `U+2014 EM DASH` and `U+2015 HORIZONTAL BAR`; [`transliterate`](crate::api::transliterate) folds
@@ -277,24 +277,22 @@ pub fn strip_pua(text: &str) -> String {
 pub const DEFAULT_ZALGO_THRESHOLD: usize = crate::zalgo::DEFAULT_THRESHOLD;
 
 /// The default `max_marks` of [`strip_zalgo`], equal to [`DEFAULT_ZALGO_THRESHOLD`] on
-/// purpose (#788): with a lower cap the transform removed marks from text the predicate
-/// had just declined to flag, such as pointed and cantillated Hebrew.
+/// purpose: with a lower cap the transform removed marks from text the predicate had
+/// just declined to flag, such as pointed and cantillated Hebrew.
 ///
-/// Every binding that gives `strip_zalgo` a default takes it from here. Node and Ruby
-/// had kept the old cap of 2 as a literal of their own after #788 raised it
-/// (`formal/bindings`, B1).
+/// Every binding that gives `strip_zalgo` a default takes it from here.
 pub const DEFAULT_ZALGO_MAX_MARKS: usize = crate::zalgo::DEFAULT_MAX_MARKS;
 
 /// True if any base character carries more than `threshold` marks of one canonical
 /// combining class in NFD (zalgo-style abuse). The default the bindings use is
 /// [`DEFAULT_ZALGO_THRESHOLD`] (3).
 ///
-/// The count is per class (#842), since zalgo is many marks at *one* position: a base may
+/// The count is per class, since zalgo is many marks at *one* position: a base may
 /// carry `threshold` marks of each class. It runs over everything up to the next non-mark.
 /// Class-0 marks, which a renderer positions rather than stacks, are not counted unless
 /// `threshold` is 0, and do not split the count of the marks around them. The first
 /// negation overlay (`U+0338`, `U+20D2`) on a symbol is not counted either, matching
-/// [`strip_zalgo`](crate::api::strip_zalgo) (#749), so that function's output is never
+/// [`strip_zalgo`](crate::api::strip_zalgo), so that function's output is never
 /// zalgo at the same threshold.
 ///
 /// ```
@@ -310,7 +308,7 @@ pub fn is_zalgo(text: &str, threshold: usize) -> bool {
 /// Cap the marks of each canonical combining class at `max_marks` per base character
 /// (recomposed to NFC), stripping zalgo stacking while preserving legitimate diacritics.
 /// Counted as [`is_zalgo`](crate::api::is_zalgo) counts: class-0 marks are kept, and the
-/// first negation overlay on a symbol is kept beyond the cap (#749). `max_marks` of 0
+/// first negation overlay on a symbol is kept beyond the cap. `max_marks` of 0
 /// strips every combining mark but that overlay. The default the bindings use is
 /// [`DEFAULT_ZALGO_MAX_MARKS`] (3).
 #[must_use]
@@ -331,7 +329,7 @@ pub fn fold_case(text: &str) -> Cow<'_, str> {
 }
 
 /// True when `text` is a stable identity key under case folding — when
-/// [`fold_case`] and `str::to_lowercase` agree on it (#619).
+/// [`fold_case`] and `str::to_lowercase` agree on it.
 ///
 /// `false` means some *other* string folds to the same value, so a table keyed
 /// on this one can collide: `groß`/`gross` (CVE-2026-23950), `ſtraße`/`straße`,
@@ -349,8 +347,8 @@ pub fn fold_case(text: &str) -> Cow<'_, str> {
 /// A `true` answer is not a promise the value is unique; two distinct stable
 /// strings can still be equal after some *other* normalization step.
 ///
-/// **Two builds of the same disarm version can disagree here (#718), and today they
-/// do.** The `to_lowercase` side is whatever UCD the compiling toolchain shipped
+/// **Two builds of the same disarm version can disagree here, and today they do.**
+/// The `to_lowercase` side is whatever UCD the compiling toolchain shipped
 /// (`char::UNICODE_VERSION`), which the crate does not control, while the fold table
 /// is pinned at Unicode 16.0. A toolchain on a *newer* Unicode than the table
 /// lowercases letters the table does not fold. On a Unicode 17 toolchain the 28 cased
@@ -476,7 +474,7 @@ impl std::str::FromStr for NormalizationForm {
 /// another implementation for code points assigned in between; disarm is the more
 /// current side of any such disagreement. `docs/provenance.md` records the version
 /// per surface per release, and [`crate::api::UNICODE_VERSION`] reports this one at
-/// runtime (#645), so the comparison against a host's UCD can be made rather than
+/// runtime, so the comparison against a host's UCD can be made rather than
 /// inferred from behaviour.
 ///
 /// The version above is not hand-maintained: `unicode-normalization` is a floating
@@ -513,8 +511,8 @@ pub fn is_normalized(text: &str, form: NormalizationForm) -> bool {
 /// - **Not a zalgo control.** [`crate::api::strip_zalgo`] answers that question. 30
 ///   non-starters is far above anything a reader would call stacking abuse, and this makes
 ///   no judgement about whether the text is abusive — it only bounds the run.
-/// - **Not a size bound.** The presets already cap how far a call can grow its input
-///   (#768); this does not change how much text a call can return.
+/// - **Not a size bound.** The presets already cap how far a call can grow its input;
+///   this does not change how much text a call can return.
 ///
 /// ```
 /// use disarm::api;
@@ -615,7 +613,7 @@ impl std::str::FromStr for UrlComponent {
 /// Percent-encode `text` for `component` (RFC 3986): the input is UTF-8 encoded,
 /// then every byte outside the component's safe set becomes `%XX`. Output is ASCII.
 ///
-/// **The result is opaque to the rest of the library (#727).** It is valid, NFC,
+/// **The result is opaque to the rest of the library.** It is valid, NFC,
 /// all-ASCII Unicode — it is simply not the Unicode that carries the meaning — and every
 /// detector reports it clean rather than unknown: `has_anomalies` is `true` on
 /// `ad\u{200B}min` and `false` on its encoding `ad%E2%80%8Bmin`. Apply at the output
@@ -741,13 +739,13 @@ impl Demojize {
     }
 }
 
-/// Replace every emoji in `text` with `replacement`, verbatim (#972).
+/// Replace every emoji in `text` with `replacement`, verbatim.
 ///
 /// The counterpart to [`demojize`], and a different question of a different table.
 /// `demojize` asks *what does CLDR call this?*, so its domain is the CLDR name table,
 /// which is wider than the emoji: `demojize("x™y")` is `"x trade mark y"`. This asks
 /// *is this an emoji by the UCD's properties?*, so its domain is the emoji-presentation
-/// set — `Emoji_Presentation=Yes`, an `Emoji=Yes` base carrying `U+FE0F` (#992: not an
+/// set — `Emoji_Presentation=Yes`, an `Emoji=Yes` base carrying `U+FE0F` (not an
 /// `Extended_Pictographic` one, so `★` + `U+FE0F` stays), and the ZWJ, modifier, keycap and
 /// flag sequences built on those. Nothing else moves.
 ///
@@ -767,7 +765,7 @@ impl Demojize {
 /// ```
 ///
 /// No shipped preset or profile does this. `llm_guardrail` keeps a visible emoji on a
-/// measured decision (#910): naming writes attacker-chosen English into screened text,
+/// measured decision: naming writes attacker-chosen English into screened text,
 /// and removing fuses the words an emoji separates. Which is right depends on whether
 /// the caller's emoji sit inside a word or between two, which the library cannot know.
 #[must_use]

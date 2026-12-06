@@ -282,10 +282,8 @@ pub(crate) fn validate_transliterate_args(
     Ok(())
 }
 
-#[cfg(feature = "extension-module")]
-type ContextDictRef = &'static crate::context::ContextDict;
-
-/// Context-aware transliteration using dictionary-based vowel restoration.
+/// Context-aware transliteration using dictionary-based vowel restoration: the Python
+/// binding's entry, which takes `errors` as its string.
 ///
 /// Returns an error if no context dictionary is loaded for the language.
 /// Individual words that are absent from a loaded dictionary fall back to
@@ -293,8 +291,6 @@ type ContextDictRef = &'static crate::context::ContextDict;
 ///
 /// Pure Layer-1 core (#38): returns the native [`crate::ErrorRepr`]; the PyO3
 /// shim `crate::py::transliterate::_transliterate_context` converts via `?`.
-// Only that shim calls it, and the Rust API has no context transliteration, so
-// the pure build leaves it out.
 #[cfg(feature = "extension-module")]
 pub(crate) fn transliterate_context(
     text: &str,
@@ -311,6 +307,32 @@ pub(crate) fn transliterate_context(
     }
     validate_lang(lang)?;
     let error_mode = ErrorMode::parse(errors)?;
+    transliterate_context_with(
+        text,
+        lang,
+        error_mode,
+        replace_with,
+        strict_iso9,
+        gost7034,
+        crate::context::dictionaries,
+    )
+}
+
+/// The body of context-aware transliteration that the Python binding and
+/// `api::Transliterate::context` share, reading the dictionaries `dictionaries` returns
+/// for the language (`crate::context::dictionaries`, or a stub in a unit test).
+///
+/// `lang` must already be validated ([`validate_lang`]), and the Cyrillic schemes are not
+/// both set.
+pub(crate) fn transliterate_context_with<'d>(
+    text: &str,
+    lang: Option<&str>,
+    error_mode: ErrorMode,
+    replace_with: &str,
+    strict_iso9: bool,
+    gost7034: bool,
+    dictionaries: impl FnOnce(Option<&str>) -> crate::context::Dictionaries<'d>,
+) -> Result<String, crate::ErrorRepr> {
     // Global pre-transliteration replacements (no-op unless registered), applied
     // before context tokenisation so forward transliteration behaves the same
     // with and without context=True. Output of the pre-pass is bounded
@@ -328,22 +350,9 @@ pub(crate) fn transliterate_context(
         lang
     };
 
-    // #107: Try to get the appropriate context dictionary, distinguishing
-    // "corrupt" (file present but malformed) from "absent" (not found).
-    // Persian: the curated vocabulary first, then Arabic for what it lacks, since about
-    // 40% of Persian vocabulary is Arabic-origin (#1148).
-    let dict_result: Result<(Option<ContextDictRef>, Option<ContextDictRef>), &'static str> =
-        match lang {
-            Some("he") => crate::context::get_hebrew_dict().map(|d| (d, None)),
-            Some("fa") => crate::context::get_persian_dict().and_then(|persian| {
-                let arabic = crate::context::get_arabic_dict()?;
-                Ok(match persian {
-                    Some(persian) => (Some(persian), arabic),
-                    None => (arabic, None),
-                })
-            }),
-            _ => crate::context::get_arabic_dict().map(|d| (d, None)),
-        };
+    // #107: distinguish "corrupt" (file present but malformed) from "absent" (not
+    // found).
+    let dict_result = dictionaries(lang);
 
     let lang_name = match lang {
         Some("he") => "Hebrew",
@@ -371,8 +380,8 @@ pub(crate) fn transliterate_context(
         }
         Ok((None, _)) => {
             // Dictionary not loaded — point the user at a remedy that actually works
-            // (#60). Context dictionaries are not shipped in the wheel; build them
-            // and expose them via DISARM_DICT_DIR.
+            // (#60). Context dictionaries are not shipped in the wheel or the crate;
+            // build them and expose them via DISARM_DICT_DIR.
             Err(crate::ErrorRepr::ContextDictNotFound {
                 lang: lang_name.to_owned(),
             })

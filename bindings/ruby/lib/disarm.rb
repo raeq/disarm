@@ -586,6 +586,8 @@ module Disarm
     end
 
     # The language codes with context-aware transliteration support, sorted by code.
+    # This gem has no context option: context-aware transliteration is in the Python
+    # package and the Rust API (`Transliterate::context`).
     def list_context_langs
       translate_errors { _list_context_langs }
     end

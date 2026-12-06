@@ -735,7 +735,7 @@ such as the emoji tables behind the keycap rules, are in the core either way.
 | `fuzzy` | — | `edit_distance`, `nearest_match` and `NearestMatch`. |
 | `encoding` | — | `detect_encoding`, `DecodeToUtf8`, `decode_to_utf8` and their types (`EncodingDetection`, `DecodedText`, `OnMalformed`). Pulls in `encoding_rs` and `chardetng`. |
 | `extension-module` | — | Builds the `disarm._core` Python extension (pulls in `pyo3`, and turns on every feature above). **Python wheel only** — Rust consumers never enable it; a bare `cargo build --features extension-module` fails to link without an interpreter. |
-| `embed-dicts` | — | Embeds the compiled Arabic/Persian/Hebrew context dictionaries into the Python extension (otherwise it loads them at runtime). Only the extension transliterates with context, so the feature has no effect on the Rust API. |
+| `embed-dicts` | — | Embeds the compiled Arabic/Persian/Hebrew context dictionaries into the Python extension (otherwise it loads them at runtime). It has no effect on the Rust API: the published crate carries no dictionary to embed, so `Transliterate::context` loads them at runtime from the directory in `DISARM_DICT_DIR`. |
 | `log` | — | Opt-in diagnostic logging via the [`log`](https://docs.rs/log) facade (#208). OFF by default — the shipped artifact has **no** logging code in the hot path unless turned on. Records carry only **metadata** (lengths, lang, mode, flags, counts, durations, error codes) — never input/output text. The *sink* is the consumer's choice (`env_logger`, `tracing-subscriber`, …). A library **must not** set `log`'s `release_max_level_*` — that is the application's call. |
 
 ## Verifying the published surface

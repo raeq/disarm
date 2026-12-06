@@ -532,6 +532,8 @@ findUnmappedConfusables('am') // => [{ char: 'm', offset: 1 }]
 
 Enumerate, respectively, every Unicode script name known to the transliteration
 tables and every language code that has a context-aware transliteration profile.
+This package has no context option: context-aware transliteration is in the Python
+package and the Rust API (`Transliterate::context`).
 
 ```ts
 listScripts().includes('Latin') // => true

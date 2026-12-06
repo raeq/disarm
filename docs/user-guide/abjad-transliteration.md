@@ -76,6 +76,8 @@ transliterate("کتاب فارسی", lang="fa", context=True)  # "ketab farsy"
 
 This mode uses a **dictionary-based vowel restoration** system to recover the missing vowels before transliterating. The result is readable romanized text rather than a consonant skeleton.
 
+From Rust, `Transliterate::new().lang("fa").context(true).try_run(text)` runs the same code on the same dictionaries. The Ruby, Node and Java bindings have no context option.
+
 **When to use:** Any application where a human will read the output — display, NLP preprocessing, content moderation, transliteration for non-native readers.
 
 **Requires the prebuilt context dictionaries**, which are **not** shipped in the

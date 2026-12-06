@@ -600,7 +600,9 @@ Disarm.find_unmapped_confusables("am")           # => [{ char: "m", offset: 1 }]
 Enumerate what disarm knows: `list_scripts` is every Unicode script as a stable
 UCD identifier (includes `"Common"`/`"Inherited"`), sorted by name;
 `list_context_langs` is the language codes with context-aware transliteration
-support, sorted by code. Both return an `Array<String>`.
+support, sorted by code. Both return an `Array<String>`. This gem has no context
+option: context-aware transliteration is in the Python package and the Rust API
+(`Transliterate::context`).
 
 ```ruby
 Disarm.list_scripts.include?("Latin")              # => true

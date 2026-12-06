@@ -152,12 +152,13 @@ pub struct Transliterate {
     // the sentinel — so `transliterate(ascii)` stays allocation-free (#352 review).
     on_unknown: Option<OnUnknown>,
     tones: bool,
+    context: bool,
 }
 
 impl Transliterate {
     /// A new builder with defaults: default tables, `OnUnknown::Replace("[?]")`,
-    /// tones off. The default policy is stored lazily, so building and running on
-    /// pure-ASCII input allocates nothing.
+    /// tones and context off. The default policy is stored lazily, so building and
+    /// running on pure-ASCII input allocates nothing.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -197,11 +198,36 @@ impl Transliterate {
         self
     }
 
+    /// Restore the vowels an abjad script leaves unwritten, from a dictionary of
+    /// diacritized words, before romanizing: Arabic `كتب` gives `kataba` instead of `ktb`.
+    /// The languages with a dictionary are
+    /// [`list_context_langs`](crate::api::list_context_langs); any other `lang`, or none,
+    /// reads the Arabic one. A word the dictionary lacks is romanized from the tables.
+    /// This is Python's `transliterate(text, lang=..., context=True)`, on the same code.
+    ///
+    /// The published crate carries no dictionary. Build them from a source checkout with
+    /// `scripts/bootstrap_dicts.sh`, and put their directory, as an absolute path, in the
+    /// `DISARM_DICT_DIR` environment variable (a build from the checkout itself also finds
+    /// them in its own `data/`). The first call that needs a dictionary looks for it, and
+    /// the process keeps that answer, found or not. Without one, [`try_run`](Self::try_run)
+    /// fails.
+    ///
+    /// Only `try_run` and the deprecated [`run`](Self::run) read this, and it cannot be
+    /// combined with [`tones`](Self::tones).
+    #[must_use]
+    pub fn context(mut self, context: bool) -> Self {
+        self.context = context;
+        self
+    }
+
     /// Transliterate `text` with the tables alone. Returns `Cow::Borrowed` for
     /// pure-ASCII input (zero allocation), `Cow::Owned` otherwise. Infallible, and so
     /// **lenient** in two ways [`try_run`](Self::try_run) is not: an unknown
     /// [`lang`](Self::lang) falls back to the default tables instead of being rejected,
     /// and the replacements registered with [`register_replacements`] are not applied.
+    ///
+    /// With [`context`](Self::context), this returns what `try_run` returns when that
+    /// succeeds, and the tables' output when it fails.
     ///
     /// Deprecated since 0.17: a typo in `lang` (`"UK"` for `"uk"`) gave quietly wrong
     /// output here, and every binding already calls `try_run` (`formal/bindings`, B2).
@@ -213,6 +239,11 @@ impl Transliterate {
     )]
     #[must_use]
     pub fn run<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if self.context {
+            if let Ok(out) = self.try_run_context(text) {
+                return Cow::Owned(out);
+            }
+        }
         self.run_tables(text)
     }
 
@@ -242,7 +273,7 @@ impl Transliterate {
     /// [`register_replacements`], then run the tables.
     ///
     /// Returns `Cow::Borrowed` only when nothing changed, so a borrowed result is the
-    /// input itself.
+    /// input itself. With [`context`](Self::context) the result is always owned.
     ///
     /// # Errors
     ///
@@ -254,6 +285,13 @@ impl Transliterate {
     /// [`ErrorKind::Other`](crate::ErrorKind::Other), code `registry_poisoned`, once a thread has panicked while
     /// holding the lock of a registry this call reads.
     ///
+    /// With [`context`](Self::context), also
+    /// [`ErrorKind::InvalidArgument`](crate::ErrorKind::InvalidArgument), code
+    /// `tones_with_context`, when [`tones`](Self::tones) is set too (checked before
+    /// `lang`, as Python does), and [`ErrorKind::Other`](crate::ErrorKind::Other), code
+    /// `context_dict_not_found` when the language's dictionary is not found, or
+    /// `context_dict_corrupt` when the file found does not load.
+    ///
     /// ```
     /// use disarm::api::Transliterate;
     /// use disarm::ErrorKind;
@@ -264,6 +302,9 @@ impl Transliterate {
     /// assert_eq!(Transliterate::new().lang("uk").try_run(kyiv).unwrap(), "Kyiv");
     /// ```
     pub fn try_run<'a>(&self, text: &'a str) -> Result<Cow<'a, str>, Error> {
+        if self.context {
+            return self.try_run_context(text).map(Cow::Owned);
+        }
         if let Some(lang) = &self.lang {
             validate_lang(lang)?;
         }
@@ -280,6 +321,45 @@ impl Transliterate {
             strict_iso9,
             gost7034,
             self.tones,
+        )
+        .map_err(Error::from)
+    }
+
+    /// The [`context`](Self::context) path of [`try_run`](Self::try_run): kept out of
+    /// line, so the tables' path it branches from stays as small as it was.
+    #[cold]
+    #[inline(never)]
+    fn try_run_context(&self, text: &str) -> Result<String, Error> {
+        self.try_run_context_with(text, crate::context::dictionaries)
+    }
+
+    /// [`try_run_context`](Self::try_run_context) with the dictionary loader passed in,
+    /// so a unit test can stand in for a missing or corrupt dictionary.
+    fn try_run_context_with<'d>(
+        &self,
+        text: &str,
+        dictionaries: impl FnOnce(Option<&str>) -> crate::context::Dictionaries<'d>,
+    ) -> Result<String, Error> {
+        // The order of Python's checks: the combination, then the language.
+        if self.tones {
+            return Err(Error::from(crate::ErrorRepr::TonesWithContext));
+        }
+        if let Some(lang) = &self.lang {
+            validate_lang(lang)?;
+        }
+        let (error_mode, replacement) = match &self.on_unknown {
+            None => (crate::ErrorMode::Replace, "[?]"),
+            Some(on_unknown) => on_unknown.parts(),
+        };
+        let (strict_iso9, gost7034) = self.scheme.flags();
+        crate::transliterate::transliterate_context_with(
+            text,
+            self.lang.as_deref(),
+            error_mode,
+            replacement,
+            strict_iso9,
+            gost7034,
+            dictionaries,
         )
         .map_err(Error::from)
     }
@@ -313,7 +393,8 @@ impl Transliterate {
     /// [`find_untranslatable`](Self::find_untranslatable) as [`try_run`](Self::try_run)
     /// sees the text: an unknown [`lang`](Self::lang) is rejected, and the registered
     /// replacements are applied first, so offsets are relative to the post-replacement
-    /// text (identical to the input when none are registered).
+    /// text (identical to the input when none are registered). It reads the tables
+    /// alone, whatever [`context`](Self::context) says.
     ///
     /// # Errors
     ///
@@ -480,4 +561,52 @@ pub fn seal_registrations() {
 #[must_use]
 pub fn registrations_sealed() -> bool {
     crate::tables::registrations_sealed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Transliterate;
+    use crate::ErrorKind;
+
+    /// "He wrote", unpointed Arabic.
+    const AR_KTB: &str = "\u{643}\u{62A}\u{628}";
+
+    // The loader is stubbed, so these hold where the dictionaries are installed too.
+
+    #[test]
+    fn context_without_a_dictionary_is_context_dict_not_found() {
+        for lang in ["ar", "fa", "he", "auto"] {
+            let err = Transliterate::new()
+                .lang(lang)
+                .context(true)
+                .try_run_context_with(AR_KTB, |_| Ok((None, None)))
+                .unwrap_err();
+            assert_eq!(err.code(), "context_dict_not_found", "{lang}");
+            assert_eq!(err.kind(), ErrorKind::Other, "{lang}");
+        }
+    }
+
+    #[test]
+    fn context_with_a_corrupt_dictionary_is_context_dict_corrupt() {
+        let err = Transliterate::new()
+            .lang("ar")
+            .context(true)
+            .try_run_context_with(AR_KTB, |_| Err("truncated"))
+            .unwrap_err();
+        assert_eq!(err.code(), "context_dict_corrupt");
+        assert!(err.to_string().contains("truncated"), "{err}");
+    }
+
+    #[test]
+    fn the_loader_is_asked_for_the_detected_lang_under_auto() {
+        let mut asked = None;
+        let _ = Transliterate::new()
+            .lang("auto")
+            .context(true)
+            .try_run_context_with(AR_KTB, |lang| {
+                asked = Some(lang.map(str::to_owned));
+                Ok((None, None))
+            });
+        assert_eq!(asked, Some(Some("ar".to_owned())));
+    }
 }

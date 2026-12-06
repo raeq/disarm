@@ -143,6 +143,7 @@ jobs:
               - 'tests/conftest.py'
               - 'tests/test_context_*.py'
               - 'tests/test_register_replacements.py'
+              - 'tests/transliterate_context.rs'
               - 'tests/fixtures/context_dicts/**'
               - '.github/workflows/ci.yml'
             # What a preset's wasm size depends on (#1287): the core, and the probe and test
@@ -907,6 +908,17 @@ jobs:
           DISARM_DICT_DIR: ${{ github.workspace }}/data
           DISARM_REQUIRE_CONTEXT_DICTS: "1"
         run: pytest tests/test_context_arabic.py tests/test_context_hebrew.py tests/test_context_persian.py tests/test_register_replacements.py -q --tb=short -rs
+
+      - name: Run the Rust API's context test against the same dictionaries
+        # `#[ignore]`d in every other `cargo test`, since no other job builds the
+        # dictionaries. A name that matched nothing would pass with 0 tests run, so the
+        # step also requires the one pass.
+        env:
+          DISARM_DICT_DIR: ${{ github.workspace }}/data
+        run: |
+          set -o pipefail
+          cargo test --no-default-features --test transliterate_context -- --ignored --exact context_restores_the_vowels_with_the_dictionaries | tee "$RUNNER_TEMP/rust-context.log"
+          grep -q "^test result: ok. 1 passed" "$RUNNER_TEMP/rust-context.log"
 
 
   # ── Cookbook doc-tests (#154: executable, asserted recipes) ─────

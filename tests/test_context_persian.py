@@ -24,7 +24,7 @@ class TestPersianContextBasic:
 
     def test_context_aware_restores_vowels(self):
         result = transliterate("\u06a9\u062a\u0627\u0628", lang="fa", context=True)
-        assert "e" in result  # ketab — kasra renders as 'e' in Persian
+        assert result == "ketab"  # kasra renders as 'e' in Persian, as in the Rust API
 
     def test_salam(self):
         result = transliterate("\u0633\u0644\u0627\u0645", lang="fa", context=True)

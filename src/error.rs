@@ -370,7 +370,6 @@ pub(crate) enum ErrorRepr {
          source checkout) and set the DISARM_DICT_DIR environment variable to the \
          output directory (see docs/user-guide/abjad-transliteration.md)"
     )]
-    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ContextDictNotFound {
         /// Human-readable language name (e.g. "Arabic").
         lang: String,
@@ -381,7 +380,6 @@ pub(crate) enum ErrorRepr {
         "context dictionary for {lang} is corrupt and could not be loaded: {reason}; \
          rebuild it with `bash scripts/bootstrap_dicts.sh` (from a source checkout)"
     )]
-    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     ContextDictCorrupt {
         /// Human-readable language name (e.g. "Arabic").
         lang: String,
@@ -482,7 +480,6 @@ pub(crate) enum ErrorRepr {
         "'tones' cannot be used with 'context' — context-aware \
          transliteration does not produce toned pinyin"
     )]
-    #[cfg_attr(not(feature = "extension-module"), allow(dead_code))]
     TonesWithContext,
 
     /// `transliterate()`: `errors="strict"` combined with `context` (#231).

@@ -149,7 +149,17 @@ fn all_token_enums_roundtrip_as_str_display_fromstr() {
         AmbiguousWidth, EmojiStyle, NormalizationForm, Platform, Preset, ReverseLang, Scheme,
         TargetScript, UrlComponent,
     };
-    assert_token_enum!(TargetScript, [TargetScript::Latin, TargetScript::Cyrillic]);
+    assert_token_enum!(
+        TargetScript,
+        [
+            TargetScript::Latin,
+            TargetScript::Cyrillic,
+            TargetScript::Arabic,
+            TargetScript::Hebrew,
+        ]
+    );
+    // The list above is every target, so a fifth one fails here until it is added there.
+    assert_eq!(TargetScript::ALL.len(), 4);
     assert_token_enum!(
         Scheme,
         [Scheme::Default, Scheme::StrictIso9, Scheme::GostR7034]

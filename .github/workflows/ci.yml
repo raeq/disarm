@@ -7,6 +7,11 @@ on:
     branches: [main]
   schedule:
     - cron: "0 5 * * 1"  # Weekly RustSec advisory scan (Monday 05:00 UTC)
+  # By hand on `main` (`gh workflow run ci.yml --ref main`) to save the caches a pull
+  # request restores, which only a run on `main` saves (cache-cleanup.yml keeps them).
+  # Every job runs as on the weekly run, except the RustSec audit and the best-effort
+  # report: see those jobs.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -167,7 +172,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy, rustfmt
+      # Saved on `main` only, by the weekly run, where every pull request reads it
+      # (cache-cleanup.yml keeps it there). With each pull request saving its own, one
+      # pull request's runs saved about 2.4 GB, Gradle's included; four open pull
+      # requests passed GitHub's 10 GB limit, and least-recently-used eviction then
+      # removed whatever nobody had read for about 25 minutes, `main`'s entries too.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust format
         run: cargo fmt --all -- --check
@@ -432,7 +444,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
         # Three builds (#1314, #1330): no features (the security core alone), the
@@ -592,7 +607,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the abi3 wheel
         # --release for the reason the `test` job gives: the suite runs ~7x slower on a
@@ -669,7 +687,10 @@ jobs:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
         # Every feature group, so all of the crate's code runs here (#1314); the
@@ -703,7 +724,10 @@ jobs:
           package-manager-cache: false
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build wheel and install
         # `tests/conftest.py` imports disarm, so these tests need it installed even
@@ -769,7 +793,9 @@ jobs:
   context-dictionaries:
     name: Context dictionaries
     needs: changes
-    if: needs.changes.outputs.context == 'true' || github.event_name == 'schedule'
+    if: >-
+      needs.changes.outputs.context == 'true' || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -781,7 +807,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build wheel and install
         run: |
@@ -835,7 +864,10 @@ jobs:
           python-version: "3.12"
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install maturin
         run: pip install maturin[patchelf]
@@ -872,6 +904,36 @@ jobs:
       # toolchain above; this step is its consumer.
       - name: Doc Rust examples (#50)
         run: python3 scripts/check_doc_rust_examples.py
+
+
+  # ── Rustdoc: no broken link, no issue number (#1295) ────────────
+  # docs.rs renders `cargo doc`, and nothing else here built it: #620 and #624 found six
+  # broken intra-doc links live at once. `-D warnings` rejects one before a release
+  # ships it. The checker then reads the rendered pages, which is what docs.rs shows,
+  # including the doc comment rustdoc copies from a `pub use` onto every item it names,
+  # and fails on an issue number. The Python half is tests/test_public_docstrings.py.
+  rustdoc:
+    name: Rustdoc (no warnings, no issue numbers)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: cargo doc, warnings denied
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --no-deps
+
+      - name: No issue number on a rendered page
+        run: python3 scripts/check_rustdoc_issue_refs.py target/doc/disarm
 
 
   # ── Ruby binding, built against the LOCAL core (#374) ───────────
@@ -998,8 +1060,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/node
 
       - name: Allocation lint gate (napi glue, #456)
@@ -1044,7 +1108,9 @@ jobs:
     # The weekly run saves the Gradle cache below, where every pull request can read
     # it. The filter already matches every file there (a one-commit checkout has no
     # parent to diff against), but the cache should not rest on that.
-    if: needs.changes.outputs.java == 'true' || github.event_name == 'schedule'
+    if: >-
+      needs.changes.outputs.java == 'true' || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -1077,8 +1143,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/java/rust
 
       - name: Allocation lint gate (JNI glue)
@@ -1101,10 +1169,12 @@ jobs:
       # Compiling both modules and the Javadoc locally took 102 downloads and 54s from an
       # empty Gradle home, and none and 10s from a warm one (about 250 MB). Keyed on the
       # files that choose them, per OS, so both JDK legs share one entry. A pull request
-      # reads the default branch's entry, which the weekly run saves, and saves its own
-      # only on a miss, as when it changes the build files.
+      # reads the entry the weekly run saves on `main` (cache-cleanup.yml keeps it) and
+      # saves none: each Java run saved about 670 MB, one entry per OS, which helped
+      # push the repository past GitHub's 10 GB limit and evict the `main` entry.
       - name: Restore Gradle's downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
             ~/.gradle/caches/modules-2
@@ -1145,6 +1215,17 @@ jobs:
           -PtestJdk="$TEST_JDK"
           -Porg.gradle.java.installations.fromEnv="JAVA_HOME_${TEST_JDK}_${RUNNER_ARCH}"
 
+      - name: Save Gradle's downloads for pull requests
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
 
   cabi:
     name: C ABI (safer-ffi)
@@ -1165,8 +1246,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
         with:
           components: clippy
+      # Saved on `main` only: see the `lint` job.
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: bindings/cabi
 
       - name: Clippy (C-ABI glue)
@@ -1206,6 +1289,11 @@ jobs:
   # cargo-audit and the rest find it. `!cancelled()` so one finding does not hide another.
   cargo-audit:
     name: Cargo audit (RustSec)
+    # Not on a manual run. audit-check opens issues only on `schedule`; on any other event
+    # it writes a check run, which needs `checks: write`, and falls back to the log only
+    # when GITHUB_HEAD_REF is set, as on a pull request. A manual run would fail here
+    # whatever the audit found. The weekly run and every pull request still audit.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     # #782: on `schedule` there is no pull request to annotate, so `audit-check` reports
     # by opening an issue — `POST /repos/:owner/:repo/issues`. The workflow grants only
@@ -1342,6 +1430,7 @@ jobs:
   # The weekly `schedule` run is the run on main, and every binding job runs in it. This
   # files one rolling issue that names the failed jobs. `issues: write` is on this job
   # alone, and naming it drops every other permission, which the script does not need.
+  # Not on a manual run: whoever starts one reads its result.
   best-effort-report:
     name: Report a best-effort binding failure
     needs: [ruby, node, cabi]
@@ -1430,7 +1519,7 @@ jobs:
   all-ok:
     name: All checks passed
     if: always()
-    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
+    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, rustdoc, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate every language gate
@@ -1449,6 +1538,7 @@ jobs:
           WHEEL="${{ needs['python-wheel'].result }}"
           PYTHON="${{ needs.python.result }}"
           RUST_OS="${{ needs['rust-os'].result }}"
+          RUSTDOC="${{ needs.rustdoc.result }}"
 
           failed=0
           fail() { echo "::error title=$1::$2"; failed=1; }
@@ -1457,7 +1547,9 @@ jobs:
           # An advisory or a supply-chain policy violation can appear without any
           # code change in this PR, so these block merge unconditionally. So does
           # workflow lint, which is deterministic and too cheap to filter.
-          [[ "$AUDIT" == "success" ]] || fail "cargo audit" "RustSec advisory outstanding ($AUDIT)"
+          # A manual run skips the audit (see the job); a failure there still fails.
+          [[ "$AUDIT" == "success" || ( "$EVENT" == "workflow_dispatch" && "$AUDIT" == "skipped" ) ]] \
+            || fail "cargo audit" "RustSec advisory outstanding ($AUDIT)"
           [[ "$DENY"  == "success" ]] || fail "cargo deny"  "supply-chain policy violation ($DENY)"
           [[ "$WFLINT" == "success" ]] || fail "workflow lint" "actionlint or zizmor reported a finding ($WFLINT)"
 
@@ -1472,14 +1564,15 @@ jobs:
             [[ "$WHEEL" == "success" ]] || fail "python-wheel" "a wheel did not build ($WHEEL)"
             [[ "$PYTHON" == "success" ]] || fail "python" "a CPython/OS leg failed ($PYTHON)"
             [[ "$RUST_OS" == "success" ]] || fail "rust-os" "Rust tests failed on macOS or Windows ($RUST_OS)"
+            [[ "$RUSTDOC" == "success" ]] || fail "rustdoc" "cargo doc warned, or a rendered page cites an issue ($RUSTDOC)"
           else
             echo "No code changes — lint/test not required"
           fi
 
           # ── Changelog (#993) ───────────────────────────────────────────────
           # Required exactly when the job's own `if:` runs it: on a pull request that
-          # touches shipped code, a binding or the docs. It is skipped on `schedule`,
-          # where there is no base to diff against, and must not fail the gate there.
+          # touches shipped code, a binding or the docs. It is skipped on `schedule` and
+          # on a manual run, which have no base to diff against, and must not fail there.
           # The job itself waives the fragment for Dependabot, the `no changelog`
           # label and docs-only changes.
           if [[ "$EVENT" == "pull_request" ]] && [[ "$SHIPPED" == "true" || "$DOCS" == "true" ]]; then
@@ -1520,7 +1613,7 @@ jobs:
           fi
 
           # ── The context dictionaries (#1151) ───────────────────────────────
-          if [[ "${{ needs.changes.outputs.context }}" == "true" || "$EVENT" == "schedule" ]]; then
+          if [[ "${{ needs.changes.outputs.context }}" == "true" || "$EVENT" == "schedule" || "$EVENT" == "workflow_dispatch" ]]; then
             CONTEXT="${{ needs['context-dictionaries'].result }}"
             [[ "$CONTEXT" == "success" ]] || fail "context dictionaries" "the dictionary tests failed ($CONTEXT)"
           else

@@ -74,3 +74,27 @@ pub(crate) fn inject_folding_singleton_rows(
         }
     }
 }
+
+/// Fail the build if any character of any value in `table` is itself a source of `table`
+/// (#831, #723).
+///
+/// A chained row makes the fold take more than one step, so a single-pass caller stops
+/// one step short of the fixed point the iterating ones reach. Every character of the
+/// target, not just a single-character one: `044B` -> `\u{0185}i` passed a `len() == 1`
+/// form of this check, and `0185` is itself a source that folds to `b`.
+///
+/// Run on every table and every value, ASCII included. The cyrillic, hebrew and arabic
+/// tables hold ASCII sources, so an ASCII character in one of their values can chain.
+pub(crate) fn assert_no_chained_rows(table: &str, entries: &BTreeMap<u32, String>) {
+    for (&cp, value) in entries {
+        for (i, ch) in value.chars().enumerate() {
+            assert!(
+                !entries.contains_key(&(ch as u32)),
+                "{table}: U+{cp:04X} maps to {value:?}, whose character {i} (U+{:04X}) is \
+                 itself a source. That chains the fold, so a single-pass caller stops one \
+                 step short of the fixed point the iterating ones reach (#831, #723).",
+                ch as u32
+            );
+        }
+    }
+}

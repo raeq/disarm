@@ -105,6 +105,23 @@ def test_a_fully_supported_surface_blocks(job: str) -> None:
     assert result.returncode == 1, result.stdout + result.stderr
 
 
+def test_a_manual_run_passes_without_the_audit() -> None:
+    """A manual run skips the RustSec audit; `ci.yml` and test_cache_sweep.py say why."""
+    result = _gate({"cargo-audit": "skipped", "changelog": "skipped"}, event="workflow_dispatch")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("event", ["schedule", "pull_request"])
+def test_every_other_run_requires_the_audit(event: str) -> None:
+    result = _gate({"cargo-audit": "skipped"}, event=event)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_a_failed_audit_fails_a_manual_run_too() -> None:
+    result = _gate({"cargo-audit": "failure"}, event="workflow_dispatch")
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
 def test_every_fully_supported_job_is_awaited() -> None:
     needs = _jobs()["all-ok"]["needs"]
     for job in (*FULL, "python", "python-wheel", "rust-os", "test"):
@@ -142,7 +159,7 @@ def test_java_runs_on_every_os() -> None:
 
 def _gradle_cache_step() -> dict:
     steps = _jobs()["java"]["steps"]
-    (step,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")]
+    (step,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache/restore@")]
     gradle = [i for i, s in enumerate(steps) if "./gradlew" in str(s.get("run", ""))]
     assert gradle and steps.index(step) < gradle[0], "the cache must be restored before Gradle runs"
     return step

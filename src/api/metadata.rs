@@ -5,6 +5,19 @@
 //! metadata: which scripts it knows, which languages have context-aware
 //! transliteration, and the descriptive details of a single language or script.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::Error;
 
 /// Metadata for one language — returned by [`lang_info`].
@@ -299,7 +312,7 @@ pub fn confusable_coverage(script: &str) -> Result<ConfusableCoverage, Error> {
     match crate::metadata::SCRIPTS
         .binary_search(&script)
         .ok()
-        .map(|idx| crate::metadata::SCRIPTS[idx])
+        .and_then(|idx| crate::metadata::SCRIPTS.get(idx).copied())
     {
         Some(name) => Ok(ConfusableCoverage {
             script: name,

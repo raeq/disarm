@@ -30,8 +30,8 @@ fuzz_target!(|data: &[u8]| {
     let policy = DigitPolicy::from(o.policy);
 
     // 1.
-    let folded = d::normalize_confusables_with(&s, target, policy);
-    let again = d::normalize_confusables_with(&folded, target, policy);
+    let folded = d::normalize_confusables_with(&s, target, policy).unwrap();
+    let again = d::normalize_confusables_with(&folded, target, policy).unwrap();
     assert_eq!(
         folded, again,
         "fold not idempotent ({target}, {policy}) on {s:?}"
@@ -57,7 +57,7 @@ fuzz_target!(|data: &[u8]| {
     // 4.
     if detected {
         assert_ne!(
-            d::normalize_confusables(&s, target),
+            d::normalize_confusables(&s, target).unwrap(),
             s,
             "detected but the fold left {s:?} unchanged"
         );

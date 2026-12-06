@@ -77,7 +77,9 @@ const RENDERING_STRIP: invisibles::StripPolicy = invisibles::StripPolicy {
 /// each folding pass removing at least one mark. A fold cycle removes only one a
 /// pass (`C` + U+0327 NFCs to `Ç`, which folds to `C`), so a loop that reaches
 /// this bound unsettled hands its text to `confusables::converge_slow`, which
-/// finishes it without one pass per mark.
+/// finishes it without one pass per mark. A loop the cycle skip does not cover, and
+/// `converge_slow` itself, return `ErrorRepr::FoldDidNotConverge` when the bound runs
+/// out with the text still changing.
 pub(crate) const CONFUSABLE_FIXED_POINT_ITERS: usize = 8;
 
 // disarm does not cap input size in the pipeline presets — bounding untrusted

@@ -126,11 +126,11 @@ quantities — so `4`, `0`, `1` are left alone:
     use disarm::api::{self, TargetScript};
 
     // Identifiers and version numbers survive untouched:
-    assert_eq!(api::normalize_confusables("gpt-4o", TargetScript::Latin), "gpt-4o");
-    assert_eq!(api::normalize_confusables("Llama-3.1-70B", TargetScript::Latin), "Llama-3.1-70B");
+    assert_eq!(api::normalize_confusables("gpt-4o", TargetScript::Latin).unwrap(), "gpt-4o");
+    assert_eq!(api::normalize_confusables("Llama-3.1-70B", TargetScript::Latin).unwrap(), "Llama-3.1-70B");
 
     // But cross-script homoglyph spoofs are folded to their Latin skeleton:
-    assert_eq!(api::normalize_confusables("pаypаl", TargetScript::Latin), "paypal"); // Cyrillic а → a
+    assert_eq!(api::normalize_confusables("pаypаl", TargetScript::Latin).unwrap(), "paypal"); // Cyrillic а → a
     ```
 
 === "Ruby"

@@ -12,11 +12,11 @@ fn main() {
     // TR39 confusable folding (Cyrillic look-alikes → Latin prototypes) — free
     // function or, via the `DisarmStr` extension trait, method syntax.
     assert_eq!(
-        api::normalize_confusables("раypal", TargetScript::Latin),
+        api::normalize_confusables("раypal", TargetScript::Latin).unwrap(),
         "paypal"
     );
     assert_eq!(
-        "раypal".normalize_confusables(TargetScript::Latin),
+        "раypal".normalize_confusables(TargetScript::Latin).unwrap(),
         "paypal"
     );
 

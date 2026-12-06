@@ -15,7 +15,7 @@ use disarm::api;
 fn confusables() {
     // Cyrillic 'а' (U+0430) folds to Latin 'a'.
     assert_eq!(
-        api::normalize_confusables("\u{0430}pple", api::TargetScript::Latin),
+        api::normalize_confusables("\u{0430}pple", api::TargetScript::Latin).unwrap(),
         "apple"
     );
     assert!(api::is_confusable(
@@ -195,7 +195,7 @@ fn emoji() {
 #[test]
 fn normalize_confusables_composes_what_a_fold_exposes() {
     assert_eq!(
-        api::normalize_confusables("\u{00A5}\u{0300}", api::TargetScript::Latin),
+        api::normalize_confusables("\u{00A5}\u{0300}", api::TargetScript::Latin).unwrap(),
         "\u{1EF2}"
     );
 }
@@ -204,7 +204,7 @@ fn normalize_confusables_composes_what_a_fold_exposes() {
 #[test]
 fn normalize_confusables_folds_what_a_composition_exposes() {
     assert_eq!(
-        api::normalize_confusables("\u{04AA}\u{0327}", api::TargetScript::Latin),
+        api::normalize_confusables("\u{04AA}\u{0327}", api::TargetScript::Latin).unwrap(),
         "C"
     );
 }
@@ -214,7 +214,7 @@ fn normalize_confusables_folds_what_a_composition_exposes() {
 #[test]
 fn normalize_confusables_output_is_never_confusable() {
     for input in ["\u{04AA}\u{0327}", "\u{00A5}\u{0300}", "p\u{0430}ypal"] {
-        let folded = api::normalize_confusables(input, api::TargetScript::Latin);
+        let folded = api::normalize_confusables(input, api::TargetScript::Latin).unwrap();
         assert!(
             !api::is_confusable(&folded, api::TargetScript::Latin),
             "{input:?} folded to {folded:?}, which is still confusable"
@@ -230,11 +230,13 @@ fn normalize_confusables_output_is_never_confusable() {
 fn preserve_keeps_what_is_confusable_flags() {
     let zero = "\u{0966}"; // DEVANAGARI DIGIT ZERO
     let kept =
-        api::normalize_confusables_with(zero, api::TargetScript::Latin, api::DigitPolicy::Preserve);
+        api::normalize_confusables_with(zero, api::TargetScript::Latin, api::DigitPolicy::Preserve)
+            .unwrap();
     assert_eq!(kept, zero);
     assert!(api::is_confusable(&kept, api::TargetScript::Latin));
     for policy in [api::DigitPolicy::Numeric, api::DigitPolicy::Tr39] {
-        let folded = api::normalize_confusables_with(zero, api::TargetScript::Latin, policy);
+        let folded =
+            api::normalize_confusables_with(zero, api::TargetScript::Latin, policy).unwrap();
         assert!(
             !api::is_confusable(&folded, api::TargetScript::Latin),
             "{policy:?}"
@@ -247,7 +249,7 @@ fn preserve_keeps_what_is_confusable_flags() {
 #[test]
 fn normalize_confusables_borrows_as_documented() {
     use std::borrow::Cow;
-    let fold = |s| api::normalize_confusables(s, api::TargetScript::Latin);
+    let fold = |s| api::normalize_confusables(s, api::TargetScript::Latin).unwrap();
     assert!(matches!(fold("paypal"), Cow::Borrowed(_)));
     // NFC, and nothing folds, but a mark could compose: owned, and equal to the input.
     let marked = fold("x\u{0301}");
@@ -273,7 +275,8 @@ fn normalize_confusables_composes_a_starter_pair() {
             api::DigitPolicy::Tr39,
             api::DigitPolicy::Preserve,
         ] {
-            let fold = |s| api::normalize_confusables_with(s, api::TargetScript::Latin, policy);
+            let fold =
+                |s| api::normalize_confusables_with(s, api::TargetScript::Latin, policy).unwrap();
             assert_eq!(fold(nfd), fold(nfc), "{nfd:?} under {policy:?}");
             assert_eq!(fold(nfd), nfc);
         }
@@ -295,8 +298,8 @@ fn normalize_confusables_is_idempotent() {
                 "\u{00A5}\u{0300}",
                 "g\u{0966}\u{0966}gle",
             ] {
-                let once = api::normalize_confusables_with(input, target, policy);
-                let twice = api::normalize_confusables_with(&once, target, policy);
+                let once = api::normalize_confusables_with(input, target, policy).unwrap();
+                let twice = api::normalize_confusables_with(&once, target, policy).unwrap();
                 assert_eq!(
                     once, twice,
                     "{input:?} not idempotent for {target:?}/{policy:?}"

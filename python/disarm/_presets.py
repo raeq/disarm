@@ -103,7 +103,8 @@ def _on_empty(text: str, key: str, on_empty: str | None) -> str:
 
 
 def canonicalize(text: str, *, digit_policy: str = "numeric") -> str:
-    r"""Canonicalize text for security-sensitive comparison.
+    r"""Canonicalize untrusted text so that lookalike and invisible-character variants compare
+    equal; choose it to match a username or other identifier at login.
 
     For **cleaning untrusted input before comparison**, this is the entry point.
     It does not make text safe to emit; encode at the sink.
@@ -247,7 +248,8 @@ def ml_normalize(
     emoji: str = "cldr",
     fold_case: bool = True,
 ) -> str:
-    """ML/NLP text normalization pipeline.
+    """Normalize text for a language model or tokenizer: strip accents, fold case and name
+    emoji by default, and transliterate when given a language.
 
     Pipeline: resolve deletions → NFKC → emoji→text → [transliterate] → strip_accents
               → emoji→text → [fold_case] → strip_control → strip_zero_width →
@@ -331,7 +333,8 @@ def catalog_key(
     digit_policy: str = "numeric",
     on_empty: str | None = None,
 ) -> str:
-    """Library catalog key generation pipeline.
+    """Build a catalog deduplication key that romanizes, strips accents and folds case and
+    confusables, so variant spellings of one record share a key.
 
     Pipeline: resolve deletions → [digit-policy pre-fold] → NFKC → strip_bidi → strip
     invisibles → fold_case → (transliterate → confusables → strip_accents, to a fixed
@@ -421,7 +424,8 @@ def catalog_key(
 
 
 def strip_format(text: str) -> str:
-    """Strip bidi/format and invisible-injection vectors from rendered content.
+    """Remove bidi controls and invisible characters from user content before it is displayed,
+    keeping its letters, accents and case.
 
     Pipeline: strip bidi/format → strip invisibles (rendering policy) →
               strip control → strip zero-width → collapse_whitespace
@@ -475,7 +479,8 @@ def search_key(
     digit_policy: str = "numeric",
     on_empty: str | None = None,
 ) -> str:
-    """Search index key generation pipeline.
+    """Build a search index key that romanizes, strips accents and folds case, so a query
+    matches across scripts and accents, without a confusable fold.
 
     Pipeline: resolve deletions → [digit-policy pre-fold] → NFKC → strip_bidi → strip
     invisibles → fold_case → transliterate → strip_accents → fold_case → strip_control →
@@ -549,7 +554,10 @@ def search_key(
 
 
 def skeleton_key(text: str, *, digit_policy: str = "numeric", on_empty: str | None = None) -> str:
-    """A spoof key: the TR39 skeleton plus the prototype classes disarm keeps apart.
+    """Build a spoof key that visually confusable identifiers share, to reject a new name that
+    imitates an existing one; never display it.
+
+    The TR39 skeleton plus the prototype classes disarm keeps apart.
 
     Pipeline: resolve deletions → strip_bidi → strip invisibles → strip_control →
     strip_zero_width → NFKC → confusables → **prototype fold** →
@@ -638,7 +646,8 @@ def sort_key(
     digit_policy: str = "numeric",
     on_empty: str | None = None,
 ) -> str:
-    """Sort key generation pipeline.
+    """Build a collation key that romanizes non-Latin scripts and folds case but keeps
+    accented Latin letters, so sorted text orders correctly.
 
     Pipeline: resolve deletions → [digit-policy pre-fold] → NFKC → strip_bidi → strip
     invisibles → fold_case → transliterate-non-Latin → fold_case → strip_control →
@@ -846,7 +855,10 @@ def strip_pua(text: str) -> str:
 
 
 def canonicalize_strict(text: str, *, digit_policy: str = "numeric") -> str:
-    """Strict Unicode canonicalization of user input — **not** an injection defense.
+    """Canonicalize untrusted input before it is stored or used as a key, also removing
+    combining marks of a script other than their base's.
+
+    Strict Unicode canonicalization of user input — **not** an injection defense.
 
     Warning:
         This normalizes Unicode; it does **not** make text safe to emit into
@@ -944,7 +956,8 @@ def normalize_user_input(text: str) -> str:
 
 
 def strip_obfuscation(text: str, *, digit_policy: str = "numeric") -> str:
-    """Maximum-strength text deobfuscation.
+    """Remove as much obfuscation as possible, every accent and combining mark included, to
+    match adversarial text against a blocklist or moderation filter.
 
     Neutralizes homoglyph spoofing, zalgo abuse, invisible character
     injection, and bidi attacks. Uses TR39 confusable mapping (visual
@@ -1396,6 +1409,14 @@ def get_pipeline(profile: str, *, digit_policy: str = "numeric") -> TextPipeline
     ``normalize_web_input``, ``library_catalog_key_eu``); on the others a policy would
     never run, so a non-default one is refused rather than kept. ``rag_ingest`` recovers
     by transliteration, not by a fold.
+
+    Warning:
+        ``normalize_web_input`` is for Latin-script input. It folds confusables toward
+        Latin without transliterating, so a non-Latin letter with a Latin look-alike is
+        replaced and the rest of the word is not: Moscow in Cyrillic comes back as
+        ``Mockba``, and a Hebrew or Arabic word gains a Latin ``l``. For multilingual
+        input, build keys with `canonicalize_strict` or use a profile that transliterates,
+        such as ``search_index``.
 
     Note:
         A *profile* name is not a `PRESETS` key, and the two sets are

@@ -26,9 +26,9 @@ use disarm::{api, DisarmStr};
 use disarm::api::{Transliterate, Scheme, TargetScript};
 
 // Visual (TR39) confusable folding — homoglyph defence
-assert_eq!(api::normalize_confusables("раypal", TargetScript::Latin), "paypal");
+assert_eq!(api::normalize_confusables("раypal", TargetScript::Latin).unwrap(), "paypal");
 // …or via the DisarmStr extension trait on any string:
-assert_eq!("раypal".normalize_confusables(TargetScript::Latin), "paypal");
+assert_eq!("раypal".normalize_confusables(TargetScript::Latin).unwrap(), "paypal");
 
 // Phonetic romanization — readable ASCII, NOT a security control.
 // A language profile sharpens the result: the uk profile gives Київ → Kyiv.
@@ -87,9 +87,9 @@ numeric.
 use disarm::api::{normalize_confusables, normalize_confusables_with, DigitPolicy, TargetScript};
 
 let spoof = "g\u{0966}\u{0966}gle";
-assert_eq!(normalize_confusables(spoof, TargetScript::Latin), "g00gle");
+assert_eq!(normalize_confusables(spoof, TargetScript::Latin).unwrap(), "g00gle");
 assert_eq!(
-    normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39),
+    normalize_confusables_with(spoof, TargetScript::Latin, DigitPolicy::Tr39).unwrap(),
     "google"
 );
 ```

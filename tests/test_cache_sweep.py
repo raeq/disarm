@@ -13,9 +13,10 @@ two reasons:
   read for about 25 minutes.
 
 Now the sweep keeps the entries a pull request reads from `main`, and `ci.yml` saves its
-Rust build caches and the Gradle downloads on `main` only. The sweep's script runs here
-under bash with `gh` and `date` replaced, so these tests read what it deletes rather than
-what its source looks like.
+Rust build caches and the Gradle downloads on `main` only. Its weekly run saves them, and
+so does a manual run (`gh workflow run ci.yml --ref main`), which refills them without
+waiting for Monday. The sweep's script runs here under bash with `gh` and `date`
+replaced, so these tests read what it deletes rather than what its source looks like.
 """
 
 from __future__ import annotations
@@ -123,16 +124,103 @@ def _saved_on_main() -> set[str]:
     return prefixes
 
 
-def test_ci_reaches_main_only_on_its_weekly_run() -> None:
-    """So what it saves on `main` comes from that run, and every job runs in it."""
+def _ci_triggers() -> dict:
     workflow = _workflow("ci.yml")
-    triggers = workflow.get(True, workflow.get("on"))
+    return workflow.get(True, workflow.get("on"))  # YAML 1.1 reads a bare `on` as True
+
+
+def test_ci_reaches_main_only_on_its_weekly_run_or_by_hand() -> None:
+    """So what it saves on `main` comes from those runs, and every job runs in them."""
+    triggers = _ci_triggers()
     assert "schedule" in triggers and "push" not in triggers
-    changes = workflow["jobs"]["changes"]["steps"]
+    changes = _workflow("ci.yml")["jobs"]["changes"]["steps"]
     (checkout,) = [s for s in changes if str(s.get("uses", "")).startswith("actions/checkout@")]
-    # A one-commit checkout has no parent, so the path filter matches every file on the
-    # weekly run and every `needs.changes.outputs.*` condition holds there.
+    # A one-commit checkout has no parent, so on `main` the path filter matches every file
+    # and every `needs.changes.outputs.*` condition holds.
     assert "fetch-depth" not in (checkout.get("with") or {})
+
+
+def test_ci_can_be_run_by_hand_to_seed_main() -> None:
+    """A pull request restores only what `main` holds, and the weekly run comes once a
+    week. After the caches are lost, `gh workflow run ci.yml --ref main` refills them."""
+    assert "workflow_dispatch" in _ci_triggers()
+
+
+_EXPRESSION = re.compile(r"^\$\{\{(.*)\}\}$", re.S)
+
+
+def _runs(condition: object, event: str, results: dict[str, str], matched: bool = True) -> bool:
+    """A job's `if:` under `event`, with each job in `results` ending that way (others
+    succeed) and every path filter `matched` or not. On `main` every filter matches."""
+    if condition is None:
+        return True
+    expr = str(condition).strip()
+    if m := _EXPRESSION.match(expr):
+        expr = m.group(1)
+
+    def need(m: re.Match[str]) -> str:
+        job = m.group(1) or m.group(2)
+        if m.group(3).startswith("outputs."):
+            return repr(str(matched).lower())
+        return repr(results.get(job, "success"))
+
+    expr = re.sub(r"needs(?:\.([\w-]+)|\['([\w-]+)'\])\.(result|outputs\.\w+)", need, expr)
+    expr = expr.replace("github.event_name", repr(event))
+    expr = re.sub(r"\b(always|success)\(\)", "True", expr)
+    expr = re.sub(r"!cancelled\(\)", "True", expr)
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"!(?!=)", " not ", expr)
+    assert re.fullmatch(r"[\s\w'()=!.\[\]-]*", expr), f"an expression this test cannot read: {expr}"
+    return bool(eval(expr, {"__builtins__": {}}, {"True": True}))  # noqa: S307 - workflow's own
+
+
+#: Jobs a manual run skips although the weekly run runs them, and why.
+MANUAL_RUN_SKIPS = {
+    # rustsec/audit-check opens issues only on `schedule`. On any other event it writes a
+    # check run, which needs `checks: write`; it falls back to the log only when
+    # GITHUB_HEAD_REF is set, as on a pull request. On a manual run it would fail.
+    "cargo-audit",
+    # Files the rolling issue for an unattended failure. A manual run has someone reading it.
+    "best-effort-report",
+}
+
+
+def test_a_manual_run_runs_what_the_weekly_run_runs() -> None:
+    """Also with no path filter matched, so a job that names `schedule` to run whatever
+    changed has to name the manual run too, rather than rest on the filter."""
+    jobs = _workflow("ci.yml")["jobs"]
+    assert MANUAL_RUN_SKIPS <= set(jobs)
+    failed = {need: "failure" for need in jobs}
+    for job_id, job in jobs.items():
+        for results, matched in (({}, True), (failed, True), ({}, False)):
+            weekly = _runs(job.get("if"), "schedule", results, matched)
+            manual = _runs(job.get("if"), "workflow_dispatch", results, matched)
+            if job_id in MANUAL_RUN_SKIPS:
+                assert not manual, f"{job_id} runs on a manual run"
+            else:
+                assert manual == weekly, f"{job_id}: weekly {weekly}, manual {manual}"
+    assert _runs(jobs["cargo-audit"].get("if"), "schedule", {})
+    assert _runs(jobs["best-effort-report"]["if"], "schedule", failed)
+
+
+@pytest.mark.parametrize(
+    "context", ["github.event.pull_request", "github.base_ref", "github.head_ref"]
+)
+def test_no_job_on_a_manual_run_reads_pull_request_context(context: str) -> None:
+    for job_id, job in _workflow("ci.yml")["jobs"].items():
+        if context in yaml.safe_dump(job):
+            assert not _runs(job.get("if"), "workflow_dispatch", {}), (
+                f"{job_id} reads {context}, which a manual run does not have"
+            )
+
+
+def test_the_expression_reader_reads_the_shapes_ci_uses() -> None:
+    assert _runs("needs.changes.outputs.code == 'true'", "schedule", {})
+    assert not _runs("github.event_name == 'pull_request'", "workflow_dispatch", {})
+    assert _runs("github.event_name != 'workflow_dispatch'", "schedule", {})
+    assert not _runs("${{ github.event_name != 'workflow_dispatch' }}", "workflow_dispatch", {})
+    assert _runs("always() && (needs.ruby.result == 'failure')", "schedule", {"ruby": "failure"})
+    assert not _runs("always() && (needs.ruby.result == 'failure')", "schedule", {})
 
 
 def test_the_sweep_keeps_exactly_what_ci_saves_on_main() -> None:

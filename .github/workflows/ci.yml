@@ -7,6 +7,11 @@ on:
     branches: [main]
   schedule:
     - cron: "0 5 * * 1"  # Weekly RustSec advisory scan (Monday 05:00 UTC)
+  # By hand on `main` (`gh workflow run ci.yml --ref main`) to save the caches a pull
+  # request restores, which only a run on `main` saves (cache-cleanup.yml keeps them).
+  # Every job runs as on the weekly run, except the RustSec audit and the best-effort
+  # report: see those jobs.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -773,7 +778,9 @@ jobs:
   context-dictionaries:
     name: Context dictionaries
     needs: changes
-    if: needs.changes.outputs.context == 'true' || github.event_name == 'schedule'
+    if: >-
+      needs.changes.outputs.context == 'true' || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -1056,7 +1063,9 @@ jobs:
     # The weekly run saves the Gradle cache below, where every pull request can read
     # it. The filter already matches every file there (a one-commit checkout has no
     # parent to diff against), but the cache should not rest on that.
-    if: needs.changes.outputs.java == 'true' || github.event_name == 'schedule'
+    if: >-
+      needs.changes.outputs.java == 'true' || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -1235,6 +1244,11 @@ jobs:
   # cargo-audit and the rest find it. `!cancelled()` so one finding does not hide another.
   cargo-audit:
     name: Cargo audit (RustSec)
+    # Not on a manual run. audit-check opens issues only on `schedule`; on any other event
+    # it writes a check run, which needs `checks: write`, and falls back to the log only
+    # when GITHUB_HEAD_REF is set, as on a pull request. A manual run would fail here
+    # whatever the audit found. The weekly run and every pull request still audit.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     # #782: on `schedule` there is no pull request to annotate, so `audit-check` reports
     # by opening an issue — `POST /repos/:owner/:repo/issues`. The workflow grants only
@@ -1371,6 +1385,7 @@ jobs:
   # The weekly `schedule` run is the run on main, and every binding job runs in it. This
   # files one rolling issue that names the failed jobs. `issues: write` is on this job
   # alone, and naming it drops every other permission, which the script does not need.
+  # Not on a manual run: whoever starts one reads its result.
   best-effort-report:
     name: Report a best-effort binding failure
     needs: [ruby, node, cabi]
@@ -1486,7 +1501,9 @@ jobs:
           # An advisory or a supply-chain policy violation can appear without any
           # code change in this PR, so these block merge unconditionally. So does
           # workflow lint, which is deterministic and too cheap to filter.
-          [[ "$AUDIT" == "success" ]] || fail "cargo audit" "RustSec advisory outstanding ($AUDIT)"
+          # A manual run skips the audit (see the job); a failure there still fails.
+          [[ "$AUDIT" == "success" || ( "$EVENT" == "workflow_dispatch" && "$AUDIT" == "skipped" ) ]] \
+            || fail "cargo audit" "RustSec advisory outstanding ($AUDIT)"
           [[ "$DENY"  == "success" ]] || fail "cargo deny"  "supply-chain policy violation ($DENY)"
           [[ "$WFLINT" == "success" ]] || fail "workflow lint" "actionlint or zizmor reported a finding ($WFLINT)"
 
@@ -1507,8 +1524,8 @@ jobs:
 
           # ── Changelog (#993) ───────────────────────────────────────────────
           # Required exactly when the job's own `if:` runs it: on a pull request that
-          # touches shipped code, a binding or the docs. It is skipped on `schedule`,
-          # where there is no base to diff against, and must not fail the gate there.
+          # touches shipped code, a binding or the docs. It is skipped on `schedule` and
+          # on a manual run, which have no base to diff against, and must not fail there.
           # The job itself waives the fragment for Dependabot, the `no changelog`
           # label and docs-only changes.
           if [[ "$EVENT" == "pull_request" ]] && [[ "$SHIPPED" == "true" || "$DOCS" == "true" ]]; then
@@ -1549,7 +1566,7 @@ jobs:
           fi
 
           # ── The context dictionaries (#1151) ───────────────────────────────
-          if [[ "${{ needs.changes.outputs.context }}" == "true" || "$EVENT" == "schedule" ]]; then
+          if [[ "${{ needs.changes.outputs.context }}" == "true" || "$EVENT" == "schedule" || "$EVENT" == "workflow_dispatch" ]]; then
             CONTEXT="${{ needs['context-dictionaries'].result }}"
             [[ "$CONTEXT" == "success" ]] || fail "context dictionaries" "the dictionary tests failed ($CONTEXT)"
           else

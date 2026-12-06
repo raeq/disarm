@@ -15,6 +15,7 @@ Entries from before the rename (#264) use the old identity: `translit-rs` on PyP
 
 | series | releases |
 |---|---|
+| [0.21.x](0.21.md) | 0.21.0 |
 | [0.20.x](0.20.md) | 0.20.0 |
 | [0.19.x](0.19.md) | 0.19.0 |
 | [0.18.x](0.18.md) | 0.18.0 |

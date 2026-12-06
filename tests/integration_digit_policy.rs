@@ -246,10 +246,11 @@ fn preserve_still_folds_letters() {
 #[test]
 fn preserve_applies_under_every_target_script() {
     let year = "\u{0968}\u{0966}\u{0968}\u{096A}";
-    for target in [TargetScript::Latin, TargetScript::Cyrillic] {
+    for &target in TargetScript::ALL {
         assert_eq!(
             fold_with(year, target, DigitPolicy::Preserve).unwrap(),
-            year
+            year,
+            "{target:?}"
         );
     }
 }

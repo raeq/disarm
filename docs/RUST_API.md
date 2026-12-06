@@ -28,6 +28,9 @@ The **only** semver-governed Rust API is:
   [`ErrorKind`](https://docs.rs/disarm/latest/disarm/enum.ErrorKind.html), and
   [`ErrorMode`](https://docs.rs/disarm/latest/disarm/enum.ErrorMode.html).
 
+Some of `disarm::api` compiles only with its cargo feature; [Feature flags](#feature-flags)
+lists which.
+
 The public enums are `#[non_exhaustive]` and implement `FromStr` + `Display`; the
 no-op-returning transforms (`strip_accents`, `fold_case`, …) return `Cow<'_, str>` and
 borrow on the unchanged path, and `normalize_confusables` returns one inside a `Result`.
@@ -708,12 +711,29 @@ changelog. (Dev-only tooling — benches, `cargo test --all-targets` — may req
 a newer toolchain than the shipped library; that is not part of the MSRV
 contract.)
 
+The default build needs Rust 1.88, and so does a build with `default-features = false`.
+Turning `hostname` off removes `idna` and the ICU4X crates, which need 1.88, and leaves
+no dependency that needs more than 1.85 (`phf` 0.14 and `unicode-segmentation` 1.13 set
+that). The crate's own code calls `<[T]>::as_chunks`, stable since 1.88, so the floor
+stays where it is either way.
+
 ## Feature flags
+
+With no features, `disarm` is the pure-Rust security core: the presets, the confusable
+and anomaly detectors, the normalizers and the transliterator, with no `pyo3` and no
+`libpython`. `cargo add disarm` adds `hostname` to it. The four groups with no security
+role are opt-in, one feature each. The Python extension enables all of them, and each
+binding enables the groups it exposes (none of them exposes `encoding`). A group's feature gates its public items only: the tables a security preset reads,
+such as the emoji tables behind the keycap rules, are in the core either way.
 
 | Feature | Default | Purpose |
 | --- | --- | --- |
-| *(none)* | ✅ | Pure-Rust core. No `pyo3`, no `libpython`. This is what `cargo add disarm` gives you. |
-| `extension-module` | — | Builds the `disarm._core` Python extension (pulls in `pyo3`). **Python wheel only** — Rust consumers never enable it; a bare `cargo build --features extension-module` fails to link without an interpreter. |
+| `hostname` | ✅ | `is_suspicious_hostname`, `analyze_hostname`, `AnalyzeHostname`, `HostnameAnalysis`, and the `DisarmStr` methods of the same names. Pulls in `idna` and, through it, ICU4X. A security surface, so it is on by default; `default-features = false` leaves it out. |
+| `keys` | — | `search_key`, `sort_key` and `catalog_key`, their builders (`SearchKey`, `SortKey`, `CatalogKey`) and their `_with` forms; `find_key_collisions` with `KeyForm` and `KeyCollision`. |
+| `emoji` | — | `Demojize`, `demojize`, `demojize_with`, `replace_emoji` and `DisarmStr::demojize`. [`MlNormalize`](https://docs.rs/disarm/latest/disarm/api/struct.MlNormalize.html) names emoji without it. |
+| `fuzzy` | — | `edit_distance`, `nearest_match` and `NearestMatch`. |
+| `encoding` | — | `detect_encoding`, `DecodeToUtf8`, `decode_to_utf8` and their types (`EncodingDetection`, `DecodedText`, `OnMalformed`). Pulls in `encoding_rs` and `chardetng`. |
+| `extension-module` | — | Builds the `disarm._core` Python extension (pulls in `pyo3`, and turns on every feature above). **Python wheel only** — Rust consumers never enable it; a bare `cargo build --features extension-module` fails to link without an interpreter. |
 | `embed-dicts` | — | Embeds the compiled Arabic/Persian/Hebrew context dictionaries into the Python extension (otherwise it loads them at runtime). Only the extension transliterates with context, so the feature has no effect on the Rust API. |
 | `log` | — | Opt-in diagnostic logging via the [`log`](https://docs.rs/log) facade (#208). OFF by default — the shipped artifact has **no** logging code in the hot path unless turned on. Records carry only **metadata** (lengths, lang, mode, flags, counts, durations, error codes) — never input/output text. The *sink* is the consumer's choice (`env_logger`, `tracing-subscriber`, …). A library **must not** set `log`'s `release_max_level_*` — that is the application's call. |
 

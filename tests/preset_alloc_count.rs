@@ -106,26 +106,29 @@ fn preset_per_call_allocations_are_bounded() {
         "canonicalize_strict allocated {strict} times/call (expected <=6)"
     );
 
-    let key_input = "CAFÉ\u{200B} ИМЯ";
-    let key = allocs_for(|| {
-        let _ = disarm::api::search_key(key_input, None);
-    });
-    // Measured: 3 allocs/call. Bound = measured + 1.
-    assert!(
-        key <= 4,
-        "search_key allocated {key} times/call (expected <=4 after ping-pong)"
-    );
+    #[cfg(feature = "keys")]
+    {
+        let key_input = "CAFÉ\u{200B} ИМЯ";
+        let key = allocs_for(|| {
+            let _ = disarm::api::search_key(key_input, None);
+        });
+        // Measured: 3 allocs/call. Bound = measured + 1.
+        assert!(
+            key <= 4,
+            "search_key allocated {key} times/call (expected <=4 after ping-pong)"
+        );
 
-    // sort_key: transliterate-preserving-latin now writes into the runner's scratch
-    // (PR #454 review) instead of returning a fresh String.
-    let sort_input = "Über ИМЯ Война";
-    let sort = allocs_for(|| {
-        let _ = disarm::api::sort_key(sort_input, None);
-    });
-    assert!(
-        sort <= 6,
-        "sort_key allocated {sort} times/call (expected <=6)"
-    );
+        // sort_key: transliterate-preserving-latin now writes into the runner's scratch
+        // (PR #454 review) instead of returning a fresh String.
+        let sort_input = "Über ИМЯ Война";
+        let sort = allocs_for(|| {
+            let _ = disarm::api::sort_key(sort_input, None);
+        });
+        assert!(
+            sort <= 6,
+            "sort_key allocated {sort} times/call (expected <=6)"
+        );
+    }
 
     // #458 fast path: benign / ASCII-dominated input (the deployment norm) that no
     // step can change skips the whole pipeline AND returns the input borrowed
@@ -133,7 +136,7 @@ fn preset_per_call_allocations_are_bounded() {
     // full run. The `disarm::api` presets return `Cow<str>`; only the bindings
     // clone at the FFI edge.
     let benign = "The quick brown fox jumps over the lazy dog. Hello world.";
-    for (name, n) in [
+    let benign_allocs = [
         (
             "canonicalize",
             allocs_for(|| {
@@ -146,14 +149,16 @@ fn preset_per_call_allocations_are_bounded() {
                 let _ = disarm::api::strip_obfuscation(benign);
             }),
         ),
-        // lowercase so FoldCase has nothing to do either
-        (
-            "search_key",
-            allocs_for(|| {
-                let _ = disarm::api::search_key("the quick brown fox jumps over", None);
-            }),
-        ),
-    ] {
+    ];
+    // lowercase so FoldCase has nothing to do either
+    #[cfg(feature = "keys")]
+    let benign_allocs = benign_allocs.into_iter().chain([(
+        "search_key",
+        allocs_for(|| {
+            let _ = disarm::api::search_key("the quick brown fox jumps over", None);
+        }),
+    )]);
+    for (name, n) in benign_allocs {
         assert_eq!(
             n, 0,
             "{name} on benign ASCII allocated {n} times/call (Cow fast path expected 0)"

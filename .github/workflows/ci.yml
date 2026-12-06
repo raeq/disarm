@@ -185,9 +185,15 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Rust clippy (pure core)
-        # Default features = the pyo3-free crates.io core (#38/#42). --all-targets
-        # so test and bench code is linted too (it rots otherwise).
+        # No features: the pyo3-free security core alone (#38/#42, #1314, #1330).
+        # --all-targets so test and bench code is linted too (it rots otherwise).
         run: cargo clippy --all-targets --no-default-features -- -D warnings
+
+      - name: Rust clippy (default features)
+        # The build `cargo add disarm` gives: the core plus `hostname` (#1330). Code
+        # that only a feature reaches is gated on it, so each build reports its own
+        # dead code; the extension-module step below lints every feature group.
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Rust clippy (extension-module)
         # Lints the binding layer too. Code only the binding reaches is gated on
@@ -234,11 +240,11 @@ jobs:
           cargo test --no-default-features --features log --test logging --test hot_path_guard
 
       - name: Cargo package — crates.io publish dry-run (#42)
-        # Build the crate from a packaged tarball with the default (pure) feature
+        # Build the crate from a packaged tarball with the default (pyo3-free) feature
         # set, exactly as a `cargo add disarm` consumer receives it. Catches
         # missing files (readme/license), bad metadata, or pure-build breakage
         # before a release ever reaches crates.io. `--locked`, as publish.yml packages it.
-        run: cargo package --no-default-features --locked
+        run: cargo package --locked
 
       - name: Rust API semver check (#42, advisory)
         # The semver-governed Rust surface is `disarm::api` + the error types
@@ -444,7 +450,14 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
-        run: cargo test --no-default-features
+        # Three builds (#1314, #1330): no features (the security core alone), the
+        # defaults (`hostname`), and every feature group. `--all-features` is not one
+        # of them: it takes in `extension-module`, which links without libpython, and
+        # `embed-dicts`, which reads dictionaries a checkout does not carry.
+        run: |
+          cargo test --no-default-features
+          cargo test
+          cargo test --features keys,emoji,fuzzy,encoding
 
       - name: Cheap exhaustive targets (#658)
         # Three of the four `#[ignore]`d exhaustive targets are near-free, and
@@ -680,7 +693,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Rust tests
-        run: cargo test --no-default-features
+        # Every feature group, so all of the crate's code runs here (#1314); the
+        # Linux job above also runs the no-feature and default builds.
+        run: cargo test --features keys,emoji,fuzzy,encoding
 
 
   # ── The practitioner sandbox (#1144) ────────────────────────────

@@ -8,12 +8,19 @@
 
 use std::borrow::Cow;
 
+#[cfg(feature = "hostname")]
+use disarm::api::AnalyzeHostname;
 use disarm::api::{
-    self, AmbiguousWidth, AnalyzeHostname, Canonicalize, CanonicalizeStrict, CatalogKey,
-    DecodeToUtf8, Demojize, DigitPolicy, EmojiStyle, FindConfusables, GraphemeWidth, IsCanonical,
-    MlNormalize, NormalizeConfusables, OnMalformed, OnUnknown, Platform, Preset, SanitizeFilename,
-    Scheme, SearchKey, SortKey, StripLogInjection, StripObfuscation, TargetScript, TerminalWidth,
+    self, AmbiguousWidth, Canonicalize, CanonicalizeStrict, DigitPolicy, EmojiStyle,
+    FindConfusables, GraphemeWidth, IsCanonical, MlNormalize, NormalizeConfusables, Platform,
+    Preset, SanitizeFilename, StripLogInjection, StripObfuscation, TargetScript, TerminalWidth,
 };
+#[cfg(feature = "keys")]
+use disarm::api::{CatalogKey, Scheme, SearchKey, SortKey};
+#[cfg(feature = "encoding")]
+use disarm::api::{DecodeToUtf8, OnMalformed};
+#[cfg(feature = "emoji")]
+use disarm::api::{Demojize, OnUnknown};
 use disarm::{Error, ErrorKind};
 
 /// Mixed scripts, digits from other scripts, emoji, controls, width-ambiguous
@@ -68,6 +75,7 @@ const POLICIES: [DigitPolicy; 3] = [
     DigitPolicy::Tr39,
     DigitPolicy::Preserve,
 ];
+#[cfg(feature = "keys")]
 const LANGS: [Option<&str>; 3] = [None, Some("de"), Some("ru")];
 
 #[test]
@@ -115,6 +123,7 @@ fn digit_policy_builders_match_the_plain_and_with_forms() {
 }
 
 #[test]
+#[cfg(feature = "keys")]
 fn key_builders_match_the_plain_and_with_forms() {
     for text in CORPUS {
         for lang in LANGS {
@@ -182,6 +191,7 @@ fn key_builders_match_the_plain_and_with_forms() {
 }
 
 #[test]
+#[cfg(feature = "keys")]
 fn catalog_key_refuses_a_scheme_it_cannot_apply() {
     let err = CatalogKey::new()
         .scheme(Scheme::GostR7034)
@@ -317,6 +327,7 @@ fn width_builders_match_the_bool_forms() {
 }
 
 #[test]
+#[cfg(feature = "emoji")]
 fn demojize_builder_matches_the_bool_forms() {
     let policies = [
         OnUnknown::Replace("[?]".to_owned()),
@@ -344,6 +355,7 @@ fn demojize_builder_matches_the_bool_forms() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn hostname_builder_matches_the_contractions_form() {
     let hosts = [
         "example.com",
@@ -408,6 +420,7 @@ fn sanitize_filename_builder_matches_the_wide_function() {
 }
 
 #[test]
+#[cfg(feature = "encoding")]
 fn decode_builder_matches_the_wide_function() {
     let inputs: [&[u8]; 6] = [
         b"hello",

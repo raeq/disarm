@@ -103,7 +103,9 @@ fn disarm_str_extension_trait() {
     assert!("gross.txt".is_case_fold_stable());
     assert!(!"groß.txt".is_case_fold_stable());
     assert_eq!("Москва".transliterate().unwrap(), "Moskva");
+    #[cfg(feature = "hostname")]
     assert!("p\u{0430}ypal.com".is_suspicious_hostname());
+    #[cfg(feature = "hostname")]
     assert!("p\u{0430}ypal.com".analyze_hostname().suspicious);
     assert!("hello".strip_obfuscation().is_ok());
     // Works on String too (blanket AsRef<str> impl).

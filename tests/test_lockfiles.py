@@ -248,3 +248,54 @@ def test_a_lockfile_committed_with_the_redirect_fails() -> None:
     redirected = '[[package]]\nname = "disarm"\nversion = "0.0.0"\n'
     manifest = 'disarm_core = { package = "disarm", version = "0.21" }\n'
     assert check_lockfiles.binding_verdict(redirected, manifest) == "no-registry-core"
+
+
+#: What `cargo metadata --locked` prints when the glue asks the locked core for a feature
+#: that core does not have.
+MISSING_FEATURE = """error: failed to select a version for `disarm`.
+    ... required by package `disarm-cabi v0.0.0 (/repo/bindings/cabi)`
+versions that meet the requirements `^0.21` (locked to 0.21.0) are: 0.21.0
+
+package `disarm-cabi` depends on `disarm` with feature `emoji` but `disarm` does not have that feature.
+help: available features: default, embed-dicts, extension-module, log
+"""
+
+CORE_WITH_GROUPS = """[package]
+name = "disarm"
+version = "0.21.0"
+
+[features]
+default = ["hostname"]
+hostname = []
+keys = []
+emoji = []
+fuzzy = []
+"""
+
+GLUE_ASKING = (
+    'disarm_core = { package = "disarm", version = "0.21", default-features = false, '
+    'features = ["hostname", "keys", "emoji", "fuzzy"] }\n'
+)
+
+
+def test_the_check_reads_the_features_the_glue_asks_for() -> None:
+    assert check_lockfiles.requested_features(GLUE_ASKING) == ["hostname", "keys", "emoji", "fuzzy"]
+    plain = 'disarm_core = { package = "disarm", version = "0.21", default-features = false }\n'
+    assert check_lockfiles.requested_features(plain) == []
+
+
+def test_a_feature_the_next_core_adds_is_left_to_the_publish_path() -> None:
+    """The published core predates the feature; the in-repo core, which the release
+    publishes, declares every feature the glue asks for."""
+    assert check_lockfiles.feature_window(MISSING_FEATURE, GLUE_ASKING, CORE_WITH_GROUPS)
+
+
+def test_a_feature_no_core_declares_still_fails() -> None:
+    """A misspelt feature is not a release window: the in-repo core does not have it either."""
+    glue = GLUE_ASKING.replace('"fuzzy"', '"fuzy"')
+    assert not check_lockfiles.feature_window(MISSING_FEATURE, glue, CORE_WITH_GROUPS)
+
+
+def test_any_other_resolver_failure_still_fails() -> None:
+    stale = "error: the lock file needs to be updated but --locked was passed to prevent this\n"
+    assert not check_lockfiles.feature_window(stale, GLUE_ASKING, CORE_WITH_GROUPS)

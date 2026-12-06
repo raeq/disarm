@@ -9,6 +9,9 @@ edition = "2021"
 # `+1.85` and `+1.87` all fail to build a consumer of this crate; `+1.88` succeeds.
 # The claim of 1.81 was unverified — nothing in CI builds at the declared MSRV.
 # `tests/msrv_declared.rs` derives the floor from the resolved tree and asserts it.
+# `idna` is behind the default `hostname` feature since #1330. Without it no dependency
+# needs more than 1.85 (`phf` 0.14, `unicode-segmentation` 1.13), but the crate's own
+# code calls `<[T]>::as_chunks`, stable in 1.88, so 1.88 holds for every feature set.
 rust-version = "1.88"
 license = "MIT"
 description = "Unicode canonicalization and TR39 visual confusable analysis: building blocks for text-security pipelines (homoglyph/bidi/zalgo handling) plus standards-based phonetic transliteration"
@@ -53,20 +56,45 @@ include = [
 name = "disarm"
 crate-type = ["cdylib", "lib"]
 
-# docs.rs builds the default (pure, pyo3-free) feature set — no libpython needed
-# on the docs.rs builders. The documented surface is `disarm::api` plus the error
-# types; everything else is `#[doc(hidden)]` or `pub(crate)`.
+# docs.rs builds the default feature set plus every utility group, all pyo3-free — no
+# libpython needed on the docs.rs builders. The documented surface is `disarm::api` plus
+# the error types; everything else is `#[doc(hidden)]` or `pub(crate)`.
 [package.metadata.docs.rs]
 all-features = false
 no-default-features = false
+features = ["keys", "emoji", "fuzzy", "encoding"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-# Default is the PURE Rust core: no pyo3, no libpython — the idiomatic crates.io
-# surface is `crate::api` (#38/#42). The Python extension is opt-in via the
-# `extension-module` feature (maturin / pyproject set it).
-default = []
-extension-module = ["dep:pyo3", "pyo3/extension-module"]
+# The default is the pure Rust security core plus the hostname check: no pyo3, no
+# libpython — the idiomatic crates.io surface is `crate::api` (#38/#42). The four
+# utility groups below carry no security role and are opt-in (#1314); `hostname` is a
+# security surface, so it stays on by default (#1330). `default-features = false`
+# leaves out `idna` and ICU4X with it, which is what lowers the MSRV
+# (docs/RUST_API.md, "Cargo features").
+default = ["hostname"]
+# `is_suspicious_hostname`, `analyze_hostname`, `AnalyzeHostname`, `HostnameAnalysis`.
+hostname = ["dep:idna"]
+# The key builders and `find_key_collisions`: `search_key`, `sort_key`, `catalog_key`,
+# their builders and their `_with` forms.
+keys = []
+# `Demojize`, `demojize`, `demojize_with` and `replace_emoji`. The emoji tables the
+# security presets read (the keycap rules) are in the core either way.
+emoji = []
+# `edit_distance` and `nearest_match`.
+fuzzy = []
+# `detect_encoding`, `DecodeToUtf8` and `decode_to_utf8`, and the two crates they use.
+encoding = ["dep:encoding_rs", "dep:chardetng"]
+# The Python extension is opt-in (maturin / pyproject set it), and exposes every group.
+extension-module = [
+    "dep:pyo3",
+    "pyo3/extension-module",
+    "hostname",
+    "keys",
+    "emoji",
+    "fuzzy",
+    "encoding",
+]
 embed-dicts = []
 # #208: opt-in, binding-neutral diagnostic logging via the `log` facade. OFF by
 # default — every shipped artifact compiles with no logging code in the hot path
@@ -92,9 +120,11 @@ bitflags = "2"
 unicode-normalization = "=0.1.26"
 phf = "0.14"
 unicode-segmentation = "1"
-encoding_rs = "0.8"
-chardetng = "1.0"
-idna = "1"  # UTS#46 / punycode decoding for is_suspicious_hostname (#63)
+# The `encoding` feature (#1314).
+encoding_rs = { version = "0.8", optional = true }
+chardetng = { version = "1.0", optional = true }
+# UTS#46 / punycode decoding for is_suspicious_hostname (#63); the `hostname` feature.
+idna = { version = "1", optional = true }
 thiserror = "2.0.18"
 
 [build-dependencies]

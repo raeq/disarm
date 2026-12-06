@@ -6,15 +6,19 @@
 //! followed by a selector was deleted by `replace_emoji` and measured two columns wide,
 //! and so were 1,022 unassigned code points.
 
-use disarm::api::{replace_emoji, TerminalWidth};
+#[cfg(feature = "emoji")]
+use disarm::api::replace_emoji;
+use disarm::api::TerminalWidth;
 
 /// `Extended_Pictographic`, not `Emoji`: a selector after one is stray.
+#[cfg(feature = "emoji")]
 const PICTOGRAPHIC_ONLY: [char; 3] = ['\u{2605}', '\u{2388}', '\u{1FC00}'];
 
 /// `Emoji=Yes`, text by default: a selector after one asks for emoji presentation.
 const EMOJI_TEXT_DEFAULT: [char; 3] = ['\u{263A}', '\u{00A9}', '\u{2665}'];
 
 #[test]
+#[cfg(feature = "emoji")]
 fn replace_emoji_keeps_a_pictograph_and_its_stray_selector() {
     for base in PICTOGRAPHIC_ONLY {
         let text = format!("a{base}\u{FE0F}b");
@@ -23,6 +27,7 @@ fn replace_emoji_keeps_a_pictograph_and_its_stray_selector() {
 }
 
 #[test]
+#[cfg(feature = "emoji")]
 fn replace_emoji_still_removes_an_emoji_base_with_its_selector() {
     for base in EMOJI_TEXT_DEFAULT {
         let text = format!("a{base}\u{FE0F}b");
@@ -42,6 +47,7 @@ fn a_stray_selector_does_not_widen_a_pictograph() {
     }
 }
 
+#[cfg(feature = "emoji")]
 fn ranges(tsv: &str) -> Vec<char> {
     tsv.lines()
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -60,6 +66,7 @@ fn ranges(tsv: &str) -> Vec<char> {
 /// keycap after them, and a regional indicator takes no selector at all (it is replaced
 /// alone and the stray `U+FE0F` stays, as `tables::selector_may_follow` has it).
 #[test]
+#[cfg(feature = "emoji")]
 fn the_selector_opens_exactly_the_emoji_yes_bases() {
     let yes = ranges(include_str!("../src/tables/data/emoji_yes.tsv"));
     let pictographic = ranges(include_str!("../src/tables/data/emoji_property.tsv"));

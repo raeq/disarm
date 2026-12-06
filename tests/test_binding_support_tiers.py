@@ -193,7 +193,8 @@ def test_the_rust_core_is_tested_off_linux() -> None:
     job = _jobs()["rust-os"]
     assert set(job["strategy"]["matrix"]["os"]) == OSES - {"ubuntu-latest"}
     runs = "\n".join(step.get("run", "") for step in job["steps"])
-    assert "cargo test --no-default-features" in runs
+    # Every feature group, so the code behind each one runs off Linux too.
+    assert "cargo test --features keys,emoji,fuzzy,encoding" in runs
 
 
 # ---------------------------------------------------------------------------

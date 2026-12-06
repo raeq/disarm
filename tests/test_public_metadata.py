@@ -126,11 +126,15 @@ TEAM_PHRASES = re.compile(r"small\s+team|many\s+of\s+us|maintainers\s+configure"
 ISSUE_NUMBER = re.compile(r"(?<![A-Za-z])#\d+")
 
 
+#: Optional dependencies SECURITY.md names below its table: the Python extension's and the
+#: logging facade's. The others are optional only because a feature group brings them, and
+#: the table lists them.
+OUTSIDE_THE_TABLE = {"pyo3", "log"}
+
+
 def _runtime_dependencies() -> set[str]:
     deps = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["dependencies"]
-    return {
-        name for name, spec in deps.items() if not (isinstance(spec, dict) and spec.get("optional"))
-    }
+    return set(deps) - OUTSIDE_THE_TABLE
 
 
 def _dependency_table(text: str) -> set[str]:

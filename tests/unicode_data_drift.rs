@@ -71,6 +71,7 @@ fn provenance_states_the_resolved_segmentation_version() {
 ///   `Ⅻ` → `xii`, `℡` → `tel`) — the class `canonicalize`'s two ASCII-producing steps are
 ///   about, arriving here through a different door;
 /// - the `ß` deviation, where UTS #46 transitional and non-transitional disagree.
+#[cfg(feature = "hostname")]
 const UTS46: &[(&str, &str)] = &[
     // punycode → the label the confusable analysis actually sees
     (
@@ -97,6 +98,7 @@ const UTS46: &[(&str, &str)] = &[
 ];
 
 #[test]
+#[cfg(feature = "hostname")]
 fn uts46_behaviour_has_not_moved() {
     let mut moved = Vec::new();
     for (input, expected) in UTS46 {
@@ -119,6 +121,7 @@ fn uts46_behaviour_has_not_moved() {
 }
 
 #[test]
+#[cfg(feature = "hostname")]
 fn the_snapshot_can_fail() {
     // A frozen table that cannot fail is a comment. This proves the comparison is live.
     let (got, _) = idna::domain_to_unicode("xn--pple-43d.com");

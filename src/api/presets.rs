@@ -3,7 +3,9 @@
 
 use std::borrow::Cow;
 
-use crate::api::{DigitPolicy, Scheme};
+use crate::api::DigitPolicy;
+#[cfg(feature = "keys")]
+use crate::api::Scheme;
 use crate::Error;
 
 // ── Precompiled pipeline presets ──────────────────────────────────────────────
@@ -329,6 +331,7 @@ impl MlNormalize {
             three-argument form is removed in 1.0"
 )]
 #[inline]
+#[cfg(feature = "keys")]
 pub fn catalog_key<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -366,12 +369,14 @@ pub fn catalog_key<'a>(
 /// assert!(CatalogKey::new().scheme(Scheme::GostR7034).try_run("x").is_err());
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg(feature = "keys")]
 pub struct CatalogKey {
     lang: Option<String>,
     scheme: Scheme,
     digit_policy: DigitPolicy,
 }
 
+#[cfg(feature = "keys")]
 impl CatalogKey {
     /// A new builder: default tables, [`Scheme::Default`], [`DigitPolicy::Numeric`].
     #[must_use]
@@ -453,6 +458,7 @@ impl CatalogKey {
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
 #[inline]
+#[cfg(feature = "keys")]
 pub fn search_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>, Error> {
     crate::presets::search_key(text, lang).map_err(Error::from)
 }
@@ -478,11 +484,13 @@ pub fn search_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>,
 /// assert!(SearchKey::new().lang("zzz").try_run("x").is_err());
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg(feature = "keys")]
 pub struct SearchKey {
     lang: Option<String>,
     digit_policy: DigitPolicy,
 }
 
+#[cfg(feature = "keys")]
 impl SearchKey {
     /// A new builder: default tables, [`DigitPolicy::Numeric`].
     #[must_use]
@@ -544,6 +552,7 @@ impl SearchKey {
 /// deploying it against stored keys. The contract, and what has moved so far, is
 /// in `docs/RUST_API.md` under *Key stability*.
 #[inline]
+#[cfg(feature = "keys")]
 pub fn sort_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>, Error> {
     crate::presets::sort_key(text, lang).map_err(Error::from)
 }
@@ -564,11 +573,13 @@ pub fn sort_key<'a>(text: &'a str, lang: Option<&str>) -> Result<Cow<'a, str>, E
 /// assert_eq!(SortKey::new().try_run("Москва").unwrap(), "moskva");
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg(feature = "keys")]
 pub struct SortKey {
     lang: Option<String>,
     digit_policy: DigitPolicy,
 }
 
+#[cfg(feature = "keys")]
 impl SortKey {
     /// A new builder: default tables, [`DigitPolicy::Numeric`].
     #[must_use]
@@ -978,6 +989,7 @@ pub fn strip_obfuscation_with(
     since = "0.22.0",
     note = "use `SearchKey::new().lang(..).digit_policy(..).try_run(text)`; removed in 1.0"
 )]
+#[cfg(feature = "keys")]
 pub fn search_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -996,6 +1008,7 @@ pub fn search_key_with<'a>(
     since = "0.22.0",
     note = "use `SortKey::new().lang(..).digit_policy(..).try_run(text)`; removed in 1.0"
 )]
+#[cfg(feature = "keys")]
 pub fn sort_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -1017,6 +1030,7 @@ pub fn sort_key_with<'a>(
     since = "0.22.0",
     note = "use `CatalogKey::new().lang(..).scheme(..).digit_policy(..).try_run(text)`; removed in 1.0"
 )]
+#[cfg(feature = "keys")]
 pub fn catalog_key_with<'a>(
     text: &'a str,
     lang: Option<&str>,
@@ -1072,6 +1086,7 @@ pub fn catalog_key_with<'a>(
 /// # Errors
 ///
 /// [`Error`] if `digit_policy` is not `"numeric"`, `"tr39"` or `"preserve"`.
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 pub fn skeleton_key(
     text: &str,
     digit_policy: crate::api::DigitPolicy,
@@ -1125,6 +1140,7 @@ pub fn is_canonical(text: &str, preset: &str) -> Result<bool, Error> {
 /// names [`list_profiles`] returns, each the pipeline [`get_pipeline`] builds. `FromStr`
 /// also accepts the three deprecated 0.11 preset names (`security_clean`,
 /// `display_clean`, `normalize_user_input`) as the presets they were renamed to.
+#[cfg_attr(not(feature = "keys"), allow(rustdoc::broken_intra_doc_links))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum Preset {

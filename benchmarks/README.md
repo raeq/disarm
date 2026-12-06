@@ -55,10 +55,10 @@ Keep it sub-minute or it rots. Criterion baselines live in `target/` (gitignored
 ```bash
 # before a change — record a LOCAL baseline:
 PYO3_PYTHON=$(which python3) cargo bench --no-default-features \
-    --bench bench_personas -- --save-baseline pre
+    --features keys --bench bench_personas -- --save-baseline pre
 # after — compare on the SAME box:
 PYO3_PYTHON=$(which python3) cargo bench --no-default-features \
-    --bench bench_personas -- --baseline pre
+    --features keys --bench bench_personas -- --baseline pre
 ```
 
 This answers only "did it get faster on *this* box." It is not a cross-machine

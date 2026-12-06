@@ -10,7 +10,9 @@ One case is not a mismatch to fix in the pull request. A minor release bumps eac
 binding's core requirement (`disarm_core = { package = "disarm", version = "0.MINOR" }`)
 before that core is on crates.io, so no lockfile can resolve it yet. That binding is
 reported and skipped; the publish path pins it (`scripts/pin_published_core.sh`), and
-the same script, run once the core is published, updates the committed lockfile.
+the same script, run once the core is published, updates the committed lockfile. The
+same holds when the glue asks the core for a cargo feature that the in-repo core declares
+and the published one predates: no lockfile can resolve that before the release either.
 
     python3 scripts/check_lockfiles.py
 
@@ -41,6 +43,11 @@ GLUE = {
 }
 
 _REQUIREMENT = re.compile(r'disarm_core\s*=\s*\{[^}]*\bversion\s*=\s*"([^"]+)"')
+_FEATURES = re.compile(r"disarm_core\s*=\s*\{[^}]*\bfeatures\s*=\s*\[([^\]]*)\]")
+#: cargo's resolver error for a feature the locked core does not have.
+_MISSING_FEATURE = re.compile(
+    r"depends on `disarm` with feature `[^`]+` but `disarm` does not have that feature"
+)
 
 
 def registry_core(lock_text: str) -> str | None:
@@ -61,6 +68,26 @@ def core_requirement(manifest_text: str) -> str | None:
     """The `version` of the glue crate's `disarm_core` dependency."""
     match = _REQUIREMENT.search(manifest_text)
     return match.group(1) if match else None
+
+
+def requested_features(manifest_text: str) -> list[str]:
+    """The `features` the glue crate's `disarm_core` dependency asks for."""
+    match = _FEATURES.search(manifest_text)
+    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
+
+
+def feature_window(stderr: str, glue_text: str, core_text: str) -> bool:
+    """Whether a `--locked` failure is only the glue asking for a feature the next core adds.
+
+    True when cargo reports a feature the locked core lacks and the in-repo core, which the
+    release publishes, declares every feature the glue asks for. A feature no core declares
+    (a typo) and every other resolver failure stay errors.
+    """
+    if not _MISSING_FEATURE.search(stderr):
+        return False
+    declared = tomllib.loads(core_text).get("features", {})
+    requested = requested_features(glue_text)
+    return bool(requested) and all(feature in declared for feature in requested)
 
 
 def _parts(version: str) -> tuple[int, ...]:
@@ -129,6 +156,18 @@ def check(workspace: str) -> bool:
     )
     if result.returncode == 0:
         print(f"ok   {lock.relative_to(ROOT)}")
+        return True
+    if workspace in GLUE and feature_window(
+        result.stderr,
+        (ROOT / GLUE[workspace]).read_text(encoding="utf-8"),
+        (ROOT / "Cargo.toml").read_text(encoding="utf-8"),
+    ):
+        _annotate(
+            "notice",
+            f"{name}: it asks the core for a feature the published core does not have yet, "
+            "so its lockfile cannot be checked. Once the core is published, run "
+            f"`bash scripts/pin_published_core.sh {workspace}` and commit the lockfile.",
+        )
         return True
     _annotate(
         "error",

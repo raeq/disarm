@@ -40,8 +40,10 @@ use thiserror::Error;
 ///   command, or a flag to pass) wherever one applies.
 //
 // A variant marked `cfg_attr(not(feature = "extension-module"), allow(dead_code))`
-// is raised only by the Python binding, so the pure build never constructs it. It
-// stays defined in every build: its message, code and `ErrorKind` are shared.
+// is raised only by the Python binding, so the pure build never constructs it; one
+// marked with a feature group (`keys`, `encoding`) is raised only by that group's
+// functions. Each stays defined in every build: its message, code and `ErrorKind` are
+// shared.
 #[derive(Debug, Error)]
 pub(crate) enum ErrorRepr {
     /// Invalid `errors=` mode string (`ErrorMode::parse`).
@@ -101,6 +103,7 @@ pub(crate) enum ErrorRepr {
         "key must be 'fold_case', 'search_key', 'catalog_key', 'canonicalize', \
          'canonicalize_strict', or 'normalize_confusables', got '{got}'"
     )]
+    #[cfg_attr(not(feature = "keys"), allow(dead_code))]
     InvalidKeyForm {
         /// The offending value.
         got: String,
@@ -146,6 +149,7 @@ pub(crate) enum ErrorRepr {
 
     /// Invalid `OnMalformed` token (`OnMalformed::from_str`).
     #[error("on_malformed must be 'replace' or 'fail', got '{got}'")]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     InvalidOnMalformed {
         /// The offending value.
         got: String,
@@ -153,6 +157,7 @@ pub(crate) enum ErrorRepr {
 
     /// A `Scheme` the catalog key has no romanization step for (`CatalogKey::try_run`).
     #[error("catalog_key supports the 'default' and 'strict_iso9' schemes, got '{got}'")]
+    #[cfg_attr(not(feature = "keys"), allow(dead_code))]
     UnsupportedCatalogScheme {
         /// The offending scheme's token.
         got: String,
@@ -231,6 +236,10 @@ pub(crate) enum ErrorRepr {
 
     /// Batch size over [`crate::MAX_BATCH_SIZE`].
     #[error("batch too large ({len} items); maximum is {max} items")]
+    #[cfg_attr(
+        not(any(feature = "keys", feature = "extension-module")),
+        allow(dead_code)
+    )]
     BatchTooLarge {
         /// The submitted batch length.
         len: usize,
@@ -360,6 +369,7 @@ pub(crate) enum ErrorRepr {
 
     /// Explicit encoding label not recognised (`decode_to_utf8`).
     #[error("unknown encoding: '{got}'{suggestion}")]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     UnknownEncoding {
         /// The unrecognised label.
         got: String,
@@ -369,6 +379,7 @@ pub(crate) enum ErrorRepr {
 
     /// Auto-detected encoding label is not supported (`decode_to_utf8`).
     #[error("auto-detected encoding '{got}' is not supported")]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     UnsupportedAutoEncoding {
         /// The detected-but-unsupported label.
         got: String,
@@ -380,6 +391,7 @@ pub(crate) enum ErrorRepr {
          minimum {min_confidence:.2} (best guess: '{guess}'); \
          provide an explicit encoding instead"
     )]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     EncodingConfidenceTooLow {
         /// The detection confidence.
         confidence: f64,
@@ -395,6 +407,7 @@ pub(crate) enum ErrorRepr {
     /// which bypasses that wrapper — is held to the same contract. Maps to
     /// `InvalidArgumentError`.
     #[error("min_confidence must be between 0.0 and 1.0, got {min_confidence}")]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     MinConfidenceOutOfRange {
         /// The caller-supplied confidence threshold.
         min_confidence: f64,
@@ -426,6 +439,7 @@ pub(crate) enum ErrorRepr {
         "decoding as '{encoding}' replaced malformed or invalid byte sequences \
          (lossy); pass strict=False to accept the lossy result and inspect had_errors"
     )]
+    #[cfg_attr(not(feature = "encoding"), allow(dead_code))]
     LossyDecode {
         /// The encoding that was decoded from.
         encoding: String,

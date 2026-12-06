@@ -1,6 +1,6 @@
 """Render an lcov file as a Markdown coverage table, lowest-covered module first.
 
-    cargo llvm-cov --no-default-features --branch --lcov --output-path lcov.info
+    cargo llvm-cov --features keys,emoji,fuzzy,encoding --branch --lcov --output-path lcov.info
     python3 scripts/coverage_summary.py lcov.info
 
 Used by ``.github/workflows/coverage.yml`` for the job summary, and locally for the

@@ -57,8 +57,8 @@ Benchmark groups:
 - **confusable_detection** — `is_confusable` on ASCII, quoted-JSON and homoglyph documents; `find_confusables` on the ASCII and homoglyph ones
 
 ```bash
-# Run all Criterion benchmarks
-cargo bench --no-default-features
+# Run all Criterion benchmarks (`keys` adds the search_key cases)
+cargo bench --no-default-features --features keys
 
 # Run a specific group
 cargo bench --no-default-features -- transliterate

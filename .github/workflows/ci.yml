@@ -698,6 +698,72 @@ jobs:
         run: cargo test --features keys,emoji,fuzzy,encoding
 
 
+  # ── The declared rust-version builds (#1380) ────────────────────
+  # `rust-version` in Cargo.toml is the floor a consumer's cargo trusts, and no job built
+  # at it. `tests/msrv_declared.rs` derives the floor from the dependency graph, so it
+  # cannot see one the crate's own build script sets: `build.rs` asked the toolchain's
+  # Unicode tables whether a fold target was a letter, and every rustc below 1.92 failed
+  # the build while the manifest declared an older floor. This builds the library at the
+  # declared version, read from the manifest so the two cannot drift, with no default
+  # features and with the defaults. The library only: dev-dependencies and benches may
+  # need a newer toolchain (docs/RUST_API.md, "MSRV").
+  msrv:
+    name: Build at the declared rust-version
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # Not the workflow's `-D warnings`. The question here is whether the floor builds, and
+    # the lint gate is the `lint` job's, on stable. An older rustc lints differently: 1.88
+    # calls `HANGUL_SYLLABLE_COUNT` (src/tables/mod.rs) dead, because only a `const _`
+    # assertion reads it, and 1.91 does not. A consumer never sees either, since cargo caps
+    # the lints of a registry dependency.
+    env:
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner's python3, which has tomllib. A value that is not a version stops
+      # here: an empty one would reach the toolchain step below as no input at all, and
+      # that installs the action's default, stable, the toolchain this job must not use.
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"].get("rust-version", ""))')"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Cargo.toml declares no usable rust-version: '$version'"
+            exit 1
+          fi
+          echo "rust-version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      # Saved on `main` only: see the `lint` job.
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266  # master
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: The toolchain is the declared one
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+        run: |
+          actual="$(rustc --version | cut -d' ' -f2)"
+          echo "rustc $actual, rust-version $MSRV"
+          if [[ "$actual" != "$MSRV" && "$actual" != "$MSRV".* ]]; then
+            echo "::error::rustc is $actual, not the declared $MSRV"
+            exit 1
+          fi
+
+      - name: Build the library, no default features
+        run: cargo build --lib --locked --no-default-features
+
+      - name: Build the library, default features
+        run: cargo build --lib --locked
+
+
   # ── The practitioner sandbox (#1144) ────────────────────────────
   # `generate` runs upstream's JavaScript under Node's permission model, which denies
   # the network from Node 25. The test job's Node is the image's, 22, so the tests that
@@ -1519,7 +1585,7 @@ jobs:
   all-ok:
     name: All checks passed
     if: always()
-    needs: [changes, lint, test, python-wheel, python, rust-os, doc-tests, rustdoc, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
+    needs: [changes, lint, test, python-wheel, python, rust-os, msrv, doc-tests, rustdoc, changelog, cargo-audit, cargo-deny, workflow-lint, ruby, node, java, cabi, practitioner-sandbox, context-dictionaries, wasm-size]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate every language gate
@@ -1538,6 +1604,7 @@ jobs:
           WHEEL="${{ needs['python-wheel'].result }}"
           PYTHON="${{ needs.python.result }}"
           RUST_OS="${{ needs['rust-os'].result }}"
+          MSRV="${{ needs.msrv.result }}"
           RUSTDOC="${{ needs.rustdoc.result }}"
 
           failed=0
@@ -1564,6 +1631,8 @@ jobs:
             [[ "$WHEEL" == "success" ]] || fail "python-wheel" "a wheel did not build ($WHEEL)"
             [[ "$PYTHON" == "success" ]] || fail "python" "a CPython/OS leg failed ($PYTHON)"
             [[ "$RUST_OS" == "success" ]] || fail "rust-os" "Rust tests failed on macOS or Windows ($RUST_OS)"
+            # The library builds at the rust-version the manifest declares (#1380).
+            [[ "$MSRV" == "success" ]] || fail "msrv" "the library does not build at Cargo.toml's rust-version ($MSRV)"
             [[ "$RUSTDOC" == "success" ]] || fail "rustdoc" "cargo doc warned, or a rendered page cites an issue ($RUSTDOC)"
           else
             echo "No code changes — lint/test not required"

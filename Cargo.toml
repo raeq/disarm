@@ -7,8 +7,9 @@ edition = "2021"
 # every one of which declares `rust-version = "1.88"`, and `idna_adapter` 1.2.2 uses
 # edition 2024, which cargo below 1.85 cannot even parse. Measured: `cargo +1.81`,
 # `+1.85` and `+1.87` all fail to build a consumer of this crate; `+1.88` succeeds.
-# The claim of 1.81 was unverified — nothing in CI builds at the declared MSRV.
-# `tests/msrv_declared.rs` derives the floor from the resolved tree and asserts it.
+# The claim of 1.81 was unverified — nothing in CI built at the declared MSRV.
+# `tests/msrv_declared.rs` derives the floor from the resolved tree and asserts it, and
+# the `msrv` job in ci.yml builds the library at this version (#1380).
 # `idna` is behind the default `hostname` feature since #1330. Without it no dependency
 # needs more than 1.85 (`phf` 0.14, `unicode-segmentation` 1.13), but the crate's own
 # code calls `<[T]>::as_chunks`, stable in 1.88, so 1.88 holds for every feature set.
@@ -129,6 +130,10 @@ thiserror = "2.0.18"
 
 [build-dependencies]
 phf_codegen = "0.14"
+# For the two traits a table key implements, so codegen/phf_tables.rs can spell keys the
+# same way on every toolchain. Already in the tree under phf_codegen and phf at the same
+# version, so this adds no crate to the graph.
+phf_shared = "0.14"
 # Read only for its `UNICODE_VERSION` const, so `api::UNICODE_VERSION` is derived
 # from the crate that actually normalizes rather than typed a second time (#645).
 # Already in the runtime tree at the same version — this adds no crate to the graph.

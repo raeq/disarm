@@ -24,28 +24,58 @@ pub(crate) const COMMON_SCRIPT_TARGETS: &[char] = &[
     '\u{00F7}',
 ];
 
+/// The letters [`is_latin_letter`] accepts beyond ASCII, as inclusive code point ranges:
+/// every letter Unicode 17.0 assigns in the blocks named below.
+///
+/// A pinned list, not `char::is_alphabetic`. That answer comes from the compiling
+/// toolchain's Unicode tables, so it moved with the compiler: U+A7CE, the target of the
+/// U+0295 row, is a Unicode 17.0 letter, and every rustc before 1.92 called it a
+/// non-letter and failed the build below the declared `rust-version` (#1380). These ranges
+/// are what `is_alphabetic` answers inside the same blocks on a Unicode 17.0 toolchain, so
+/// the check is as strict as it was there, on every toolchain.
+/// `tests/codegen_toolchain_independence.rs` holds the list to that.
+const LATIN_LETTERS: &[(u32, u32)] = &[
+    // Latin-1 Supplement letters, then Latin Extended-A and -B. The block is not all
+    // letters: U+00D7 MULTIPLICATION SIGN and U+00F7 DIVISION SIGN sit inside it and are
+    // `Sm`, so a block test alone would admit a mathematical operator as a fold target and
+    // weaken the assert this exists to make.
+    (0x00C0, 0x00D6),
+    (0x00D8, 0x00F6),
+    (0x00F8, 0x024F),
+    (0x0250, 0x02AF), // IPA Extensions
+    (0x1D00, 0x1DBF), // Phonetic Extensions (+ Supplement)
+    (0x1E00, 0x1EFF), // Latin Extended Additional
+    (0x2C60, 0x2C7F), // Latin Extended-C
+    // Latin Extended-D, less the modifier symbols (`Sk`) U+A720, U+A721, U+A789 and
+    // U+A78A, and less U+A7DD..=U+A7F0, which Unicode 17.0 does not assign.
+    (0xA722, 0xA788),
+    (0xA78B, 0xA7DC),
+    (0xA7F1, 0xA7FF),
+    // Latin Extended-E, less the modifier symbols (`Sk`) U+AB5B, U+AB6A and U+AB6B, and
+    // less U+AB6C..=U+AB6F, which Unicode 17.0 does not assign.
+    (0xAB30, 0xAB5A),
+    (0xAB5C, 0xAB69),
+];
+
 /// True for a Latin **letter** (#831).
 ///
 /// `build.rs` has no script property and no dependency that supplies one, so this is a
-/// block-range list. It is deliberately STRICTER than `Script=Latin`: a Latin letter in a
-/// block not listed here fails the build rather than passing quietly, which is the safe
-/// direction for an assert whose job is to keep a Greek or Cyrillic target out of a table
-/// that folds toward Latin. Widen it when a row needs it, and look at the row.
+/// range list ([`LATIN_LETTERS`]). It is narrower than `Script=Latin` in one direction: a
+/// Latin letter outside the list, in a block it does not name or assigned after Unicode
+/// 17.0, fails the build rather than passing quietly, which is the safe direction for an
+/// assert whose job is to keep a Greek or Cyrillic target out of a table that folds toward
+/// Latin. Widen it when a row needs it, and look at the row.
+///
+/// It is not narrower in the other direction. By Scripts.txt 17.0, the list admits 17
+/// Greek and 2 Cyrillic letters in Phonetic Extensions and Latin Extended-E
+/// (U+1D26..=U+1D2B, U+1D5D..=U+1D61, U+1D66..=U+1D6A, U+1D78, U+1DBF, U+AB65), and
+/// U+A788 MODIFIER LETTER LOW CIRCUMFLEX ACCENT, which is `Common`.
 pub(crate) fn is_latin_letter(ch: char) -> bool {
     let cp = ch as u32;
-    // `is_alphabetic` is what makes this a *letter* test rather than a block test. The
-    // Latin-1 Supplement range below is not all letters: U+00D7 MULTIPLICATION SIGN and
-    // U+00F7 DIVISION SIGN sit inside it and are `Sm`, so a block test alone would admit
-    // a mathematical operator as a fold target and weaken the assert this exists to make.
     ch.is_ascii()
-        || (ch.is_alphabetic()
-            && ((0x00C0..=0x024F).contains(&cp)  // Latin-1 Supplement letters, Extended-A/B
-            || (0x0250..=0x02AF).contains(&cp)  // IPA Extensions
-            || (0x1D00..=0x1DBF).contains(&cp)  // Phonetic Extensions (+ Supplement)
-            || (0x1E00..=0x1EFF).contains(&cp)  // Latin Extended Additional
-            || (0x2C60..=0x2C7F).contains(&cp)  // Latin Extended-C
-            || (0xA720..=0xA7FF).contains(&cp)  // Latin Extended-D
-            || (0xAB30..=0xAB6F).contains(&cp))) // Latin Extended-E
+        || LATIN_LETTERS
+            .iter()
+            .any(|&(lo, hi)| (lo..=hi).contains(&cp))
 }
 
 /// #481: inject "real" canonical-singleton rows into a char→str fold table. For each

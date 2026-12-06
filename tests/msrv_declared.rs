@@ -10,11 +10,14 @@
 //! Measured before the fix: `cargo +1.81`, `+1.85` and `+1.87` all fail on a minimal
 //! consumer of this crate; `+1.88` succeeds.
 //!
-//! Nothing in CI builds at the declared MSRV, so the number was documentation rather than
-//! a fact. This gate makes it a fact: the floor is computed from `cargo metadata` over the
-//! resolved graph and compared against what the manifest publishes. A `cargo update` that
-//! raises a dependency's `rust-version` now fails here instead of shipping a manifest that
-//! promises a toolchain the crate cannot be built on.
+//! Nothing in CI built at the declared MSRV, so the number was documentation rather than
+//! a fact. This gate makes the dependency half of it a fact: the floor is computed from
+//! `cargo metadata` over the resolved graph and compared against what the manifest
+//! publishes. A `cargo update` that raises a dependency's `rust-version` now fails here
+//! instead of shipping a manifest that promises a toolchain the crate cannot be built on.
+//! It cannot see a floor the crate's own code sets, such as a build script that asked the
+//! toolchain's Unicode tables a question (#1380); the `msrv` job in ci.yml builds the
+//! library at the declared version for that.
 //!
 //! Deliberately scoped to the **runtime** graph. A dev-dependency's floor never reaches a
 //! downstream consumer — `criterion` has wanted 1.86 for some time — so folding dev-deps

@@ -9,6 +9,19 @@
 //! private-in-public leak). They are promoted to `pub` together with the opaque
 //! public `Error` in the first fallible-module extraction sub-PR (#38).
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
 use crate::tables;
 /// Whether a *detection* should ignore `ch`: printable ASCII that is not a letter the
 /// target's table can fold (#957).
@@ -189,7 +202,7 @@ fn lookup_with_policy(
         }
     }
     let hit = map.and_then(|m| m.get(&ch).copied())?;
-    if preserve_digits && hit.len() == 1 && hit.as_bytes()[0].is_ascii_digit() {
+    if preserve_digits && matches!(hit.as_bytes(), [b] if b.is_ascii_digit()) {
         return None;
     }
     Some(hit)
@@ -290,13 +303,15 @@ pub(crate) fn normalize_confusables_cow<'a>(
         return Ok(Cow::Owned(out));
     }
 
-    for (i, ch) in text.char_indices() {
+    let mut chars = text.char_indices();
+    while let Some((i, ch)) = chars.next() {
         if let Some(replacement) = lookup_with_policy(map, ch, tr39_digits, preserve_digits) {
-            // First fold found: copy the borrowed prefix, then fold the rest.
+            // First fold found: copy the borrowed prefix (`i` is a char boundary, so the
+            // `get` cannot miss), then fold the rest.
             let mut out = String::with_capacity(text.len());
-            out.push_str(&text[..i]);
+            out.push_str(text.get(..i).unwrap_or_default());
             out.push_str(replacement);
-            for ch in text[i + ch.len_utf8()..].chars() {
+            for ch in chars.as_str().chars() {
                 match lookup_with_policy(map, ch, tr39_digits, preserve_digits) {
                     Some(replacement) => out.push_str(replacement),
                     None => out.push(ch),
@@ -469,13 +484,16 @@ pub(crate) fn converge_slow(
     for _ in 0..budget {
         let mut next = String::with_capacity(text.len());
         let mut start = 0;
+        // `start` and `i` are char boundaries of `text`, so neither `get` can miss.
         for (i, ch) in text.char_indices().skip(1) {
             if cuts_before(ch) {
-                next.push_str(&converge_span(&text[start..i], pass, folds)?);
+                let span = text.get(start..i).unwrap_or_default();
+                next.push_str(&converge_span(span, pass, folds)?);
                 start = i;
             }
         }
-        next.push_str(&converge_span(&text[start..], pass, folds)?);
+        let last = text.get(start..).unwrap_or_default();
+        next.push_str(&converge_span(last, pass, folds)?);
         if pass(&next)? == next {
             return Ok(next);
         }
@@ -578,20 +596,19 @@ fn skip_cycle(
     if before.len() != after.len() {
         return Ok(None);
     }
-    // `(run, copies before, copies after)` for each run whose length the pass changed.
+    // `(run, mark, copies before, copies after)` for each run whose length the pass changed.
     let mut changed = Vec::new();
     for (run, (&(mark, was), &(still, now))) in before.iter().zip(&after).enumerate() {
         if mark != still {
             return Ok(None);
         }
         if was != now {
-            changed.push((run, was, now));
+            changed.push((run, mark, was, now));
         }
     }
     // The passes to skip: each needs `CYCLE_RUN_MIN` copies of every run it shortens going in.
     let mut passes = None::<usize>;
-    for &(run, was, now) in &changed {
-        let mark = before[run].0;
+    for &(_, mark, was, now) in &changed {
         let mut own_nfkd = true;
         decompose_compatible(mark, |c| own_nfkd &= c == mark);
         if canonical_combining_class(mark) == 0 || !own_nfkd || folds(mark) {
@@ -613,17 +630,25 @@ fn skip_cycle(
         return Ok(None);
     };
 
-    for &(run, _, _) in &changed {
+    // `run` indexes `before` and `after`, which have one length, so no `get_mut` below
+    // misses; if one did, not skipping is the answer that cannot be wrong.
+    for &(run, _, _, _) in &changed {
         let mut longer = before.clone();
-        longer[run].1 += 1;
         let mut want = after.clone();
-        want[run].1 += 1;
+        let (Some(l), Some(w)) = (longer.get_mut(run), want.get_mut(run)) else {
+            return Ok(None);
+        };
+        l.1 += 1;
+        w.1 += 1;
         if pass(&from_runs(&longer))? != from_runs(&want) {
             return Ok(None);
         }
     }
-    for &(run, was, now) in &changed {
-        after[run].1 = if now < was {
+    for &(run, _, was, now) in &changed {
+        let Some(slot) = after.get_mut(run) else {
+            return Ok(None);
+        };
+        slot.1 = if now < was {
             now - passes * (was - now)
         } else {
             now + passes * (now - was)

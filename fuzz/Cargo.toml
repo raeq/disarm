@@ -19,7 +19,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 arbitrary = { version = "1.4.2", features = ["derive"] }
-disarm = { path = ".." }
+# Every feature group: the targets reach the key, emoji, fuzzy and encoding surfaces.
+disarm = { path = "..", features = ["keys", "emoji", "fuzzy", "encoding"] }
 
 [workspace]
 members = ["."]

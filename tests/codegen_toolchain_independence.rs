@@ -8,8 +8,9 @@
 //! it the other way: on a Unicode 18.0 rustc the check also admitted U+A7DD and U+AB6C,
 //! which Unicode 17.0 does not assign. The check now reads a pinned list. The tests below
 //! hold it to what `is_alphabetic` answers on a Unicode 17.0 toolchain inside the blocks the
-//! check names, which is how strict it was on rustc 1.92, and keep the rejections it exists
-//! for.
+//! check names, less the letters `Scripts.txt` 17.0 gives to another script, and keep the
+//! rejections it exists for. Those blocks hold 17 Greek letters, 2 Cyrillic letters and a
+//! `Common` modifier letter, which `is_alphabetic` alone accepted.
 //!
 //! `phf_codegen` wrote each table key with `Debug`, which prints a character raw or as a
 //! `\u{..}` escape by asking the same tables whether it is printable. Rustc 1.88 and a
@@ -57,9 +58,135 @@ fn assigned() -> Vec<(u32, u32)> {
     readers::read_range_tsv(&path)
 }
 
-fn is_assigned(ranges: &[(u32, u32)], cp: u32) -> bool {
+fn in_ranges(ranges: &[(u32, u32)], cp: u32) -> bool {
     let i = ranges.partition_point(|&(_, end)| end < cp);
     ranges.get(i).is_some_and(|&(start, _)| start <= cp)
+}
+
+/// UCD 17.0 `Scripts.txt` for the scripts `src/scripts.rs` curates, Latin among them. It is
+/// the independent answer to "is this Latin": the build script has no script property.
+const SCRIPTS: &str = include_str!("fixtures/ucd_script_ranges.tsv");
+
+/// The `Script=Latin` ranges of the fixture, sorted.
+fn latin_ranges() -> Vec<(u32, u32)> {
+    let mut ranges = Vec::new();
+    for line in SCRIPTS.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [start, end, script] = fields[..] else {
+            panic!("not a `start\\tend\\tscript` row: {line:?}");
+        };
+        if script.trim() == "Latin" {
+            let hex = |h: &str| u32::from_str_radix(h.trim(), 16).expect("a hex code point");
+            ranges.push((hex(start), hex(end)));
+        }
+    }
+    ranges.sort_unstable();
+    // A misread fixture would make every test below that reads it pass, so check the
+    // reading on letters whose script is not in doubt.
+    for (cp, latin) in [
+        (0x0041, true),
+        (0x1E00, true),
+        (0x03BF, false),
+        (0x043E, false),
+    ] {
+        assert_eq!(in_ranges(&ranges, cp), latin, "U+{cp:04X} in the fixture");
+    }
+    ranges
+}
+
+fn assert_rejected(lo: u32, hi: u32, script: &str) {
+    for cp in lo..=hi {
+        assert!(
+            !is_latin_letter(ch(cp)),
+            "U+{cp:04X} is {script} in Scripts.txt 17.0, not Latin"
+        );
+    }
+}
+
+#[test]
+fn the_greek_small_capitals_in_phonetic_extensions_are_not_latin() {
+    // U+1D26 GREEK LETTER SMALL CAPITAL GAMMA .. U+1D2A GREEK LETTER SMALL CAPITAL PSI.
+    assert_rejected(0x1D26, 0x1D2A, "Greek");
+}
+
+#[test]
+fn the_greek_modifier_letters_in_phonetic_extensions_are_not_latin() {
+    // U+1D5D MODIFIER LETTER SMALL BETA .. U+1D61 MODIFIER LETTER SMALL CHI.
+    assert_rejected(0x1D5D, 0x1D61, "Greek");
+}
+
+#[test]
+fn the_greek_subscript_letters_in_phonetic_extensions_are_not_latin() {
+    // U+1D66 GREEK SUBSCRIPT SMALL LETTER BETA .. U+1D6A GREEK SUBSCRIPT SMALL LETTER CHI.
+    assert_rejected(0x1D66, 0x1D6A, "Greek");
+}
+
+#[test]
+fn modifier_letter_small_theta_is_not_latin() {
+    // U+1DBF, the last letter of Phonetic Extensions Supplement.
+    assert_rejected(0x1DBF, 0x1DBF, "Greek");
+}
+
+#[test]
+fn greek_letter_small_capital_omega_is_not_latin() {
+    // U+AB65, inside Latin Extended-E.
+    assert_rejected(0xAB65, 0xAB65, "Greek");
+}
+
+#[test]
+fn cyrillic_letter_small_capital_el_is_not_latin() {
+    assert_rejected(0x1D2B, 0x1D2B, "Cyrillic");
+}
+
+#[test]
+fn modifier_letter_cyrillic_en_is_not_latin() {
+    assert_rejected(0x1D78, 0x1D78, "Cyrillic");
+}
+
+#[test]
+fn a_common_modifier_letter_passes_only_by_name() {
+    // U+A788 MODIFIER LETTER LOW CIRCUMFLEX ACCENT is `Lm` in Latin Extended-D, and its
+    // script is `Common`. A `Common` target is admitted by COMMON_SCRIPT_TARGETS, and that
+    // list does not name it.
+    assert_rejected(0xA788, 0xA788, "Common");
+    assert!(!COMMON_SCRIPT_TARGETS.contains(&ch(0xA788)));
+}
+
+#[test]
+fn the_latin_letters_beside_the_removed_ones_are_still_latin() {
+    // U+A7CE is the target of the U+0295 row; U+0250 and U+1D00 open the IPA and Phonetic
+    // Extensions blocks. The rest are the neighbours of each removed code point.
+    for cp in [
+        0xA7CE, 0x0250, 0x1D00, 0x1D25, 0x1D2C, 0x1D5C, 0x1D62, 0x1D65, 0x1D6B, 0x1D77, 0x1D79,
+        0x1DBE, 0xA787, 0xA78B, 0xAB64, 0xAB66,
+    ] {
+        assert!(
+            is_latin_letter(ch(cp)),
+            "U+{cp:04X} is a Unicode 17.0 Latin letter"
+        );
+    }
+}
+
+#[test]
+fn every_letter_the_check_accepts_beyond_ascii_is_latin() {
+    // Derived from the fixture rather than from a list of the letters to leave out, so a
+    // range widened later cannot take in another script's letter unnoticed.
+    let latin = latin_ranges();
+    let wrong: Vec<String> = (0x80..=0x10_FFFF_u32)
+        .filter_map(char::from_u32)
+        .filter(|&c| is_latin_letter(c) && !in_ranges(&latin, c as u32))
+        .map(|c| format!("U+{:04X}", c as u32))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "is_latin_letter accepts {} code points that Scripts.txt 17.0 does not call \
+         Latin: {}",
+        wrong.len(),
+        wrong.join(" ")
+    );
 }
 
 #[test]
@@ -108,8 +235,9 @@ fn nothing_in_a_greek_or_cyrillic_block_is_latin() {
 }
 
 #[test]
-fn the_check_is_as_strict_as_is_alphabetic_on_unicode_17() {
+fn the_check_accepts_the_latin_letters_is_alphabetic_finds_on_unicode_17() {
     let assigned = assigned();
+    let latin = latin_ranges();
     // A toolchain older than Unicode 17.0 cannot say what Unicode 17.0 calls a letter;
     // it can only confirm that every letter it knows is still accepted.
     let toolchain_knows_17 = char::UNICODE_VERSION >= (17, 0, 0);
@@ -119,7 +247,7 @@ fn the_check_is_as_strict_as_is_alphabetic_on_unicode_17() {
             continue;
         };
         let pinned = is_latin_letter(c);
-        if !is_assigned(&assigned, cp) {
+        if !in_ranges(&assigned, cp) {
             if pinned {
                 wrong.push(format!(
                     "U+{cp:04X} is accepted and Unicode 17.0 does not assign it"
@@ -127,11 +255,13 @@ fn the_check_is_as_strict_as_is_alphabetic_on_unicode_17() {
             }
             continue;
         }
-        let toolchain = c.is_ascii() || (in_blocks(cp) && c.is_alphabetic());
+        // The letters of the blocks, less those `Scripts.txt` gives to another script.
+        let toolchain =
+            c.is_ascii() || (in_blocks(cp) && c.is_alphabetic() && in_ranges(&latin, cp));
         if pinned != toolchain && (toolchain_knows_17 || toolchain) {
             wrong.push(format!(
-                "U+{cp:04X}: the check says {pinned}, `is_alphabetic` in the blocks says \
-                 {toolchain}"
+                "U+{cp:04X}: the check says {pinned}, `is_alphabetic` on the Latin code \
+                 points of the blocks says {toolchain}"
             ));
         }
     }

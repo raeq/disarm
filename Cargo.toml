@@ -37,6 +37,7 @@ include = [
     "!/tests/normalization_ucd_drift.rs",
     "!/tests/unicode_data_drift.rs",
     "/tests/fixtures/derived_age_18.txt",
+    "/tests/fixtures/ucd_script_ranges.tsv",
     "/tests/common/*.rs",
     "/benchmarks/*.rs",
     "/examples/*.rs",

@@ -106,7 +106,7 @@ jobs:
 
       - name: Python formal invariant tests (Tier 3)
         id: formal
-        run: pytest -m formal
+        run: pytest -m formal -rs
 
       - name: Name the failed test steps
         id: verdict

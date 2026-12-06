@@ -330,9 +330,11 @@ pub(crate) fn normalize_confusables_cow<'a>(
 /// Most input settles in two or three passes. A fold cycle takes one pass per mark:
 /// `C` with U+0327 composes to `Ç`, which folds back to `C`, ready for the next
 /// cedilla: nine use up [`MAX_CONFUSABLE_PASSES`] and ten outlast it (found by the nightly
-/// fuzz run). Input still changing at the cap goes to [`converge_slow`], which finishes
-/// it span by span and skips a cycle's repeats: a few passes, not one per mark. If that
-/// runs out of passes too, the result is [`crate::ErrorRepr::FoldDidNotConverge`].
+/// fuzz run). So does a fold that moves a mark: `g` with U+0327 composes to `ģ`, which
+/// folds to `ġ`, and the next pass composes the next cedilla. Input still changing at the
+/// cap goes to [`converge_slow`], which finishes it span by span and skips the repeats of
+/// both: a few passes, not one per mark. If that runs out of passes too, the result is
+/// [`crate::ErrorRepr::FoldDidNotConverge`].
 ///
 /// Borrows on a no-op exactly as `_cow` does (#352): input with nothing to fold is
 /// already a fixed point, so the common case still never allocates.
@@ -370,20 +372,19 @@ pub(crate) fn normalize_confusables_fixed_cow<'a>(
 /// map can touch only a run's first and last copy. Eight leaves copies between them.
 const CYCLE_RUN_MIN: usize = 8;
 
-/// The pass budget of one span in [`converge_span`], on top of one pass per character.
+/// The pass budget of one span in [`converge_span`], whatever the span's length.
 ///
-/// A pass over a span folds or composes something new, takes copies of a mark in a fold
-/// cycle, or moves a copy of a mark to another class. The first kind is bounded by the
-/// longest chain of compositions and folds the tables allow, which is short
-/// ([`MAX_CONFUSABLE_PASSES`] covers it, as it does for the whole string). The second is
-/// bounded once [`skip_cycle`] has skipped a long run: what is left is shorter than
-/// [`CYCLE_RUN_MIN`], and each of those passes takes a copy. The third is not a cycle, so
-/// nothing skips it, and it takes one pass per copy: `g` + U+0327 composes to `ģ`, which
-/// folds to `ġ`, so each pass over `g` and a stack of cedillas turns one cedilla into a
-/// U+0307. That is what the pass per character pays for.
-/// `every_fold_cycle_is_a_self_loop`, `the_longest_fold_cycle_fits_the_span_budget` and
-/// `a_fold_that_moves_a_mark_takes_a_pass_per_copy` hold the three.
-const MAX_SPAN_PASSES: usize = MAX_CONFUSABLE_PASSES + CYCLE_RUN_MIN;
+/// A pass over a span folds or composes something new, or changes only the lengths of
+/// runs of marks. The first kind is bounded by the longest chain of compositions and folds
+/// the tables allow, which is short ([`MAX_CONFUSABLE_PASSES`] covers it, as it does for
+/// the whole string). The second is a fold cycle taking copies of a mark (`C` + U+0327
+/// composes to `Ç`, which folds back to `C`), or a fold moving them to another mark (`g` +
+/// U+0327 composes to `ģ`, which folds to `ġ`, `g` + U+0307). [`skip_cycle`] skips those
+/// passes once every run they change holds [`CYCLE_RUN_MIN`] copies: a run that grows gets
+/// there in at most that many passes, and a run that shrinks has fewer than that left
+/// after the skip, and loses a copy a pass. `every_fold_cycle_is_a_self_loop` and
+/// `every_span_whose_passes_grow_with_a_run_is_skipped` hold the two.
+const MAX_SPAN_PASSES: usize = MAX_CONFUSABLE_PASSES + 2 * CYCLE_RUN_MIN;
 
 /// The fold's own pass, for [`converge_slow`].
 fn fold_pass<'p>(
@@ -479,19 +480,28 @@ pub(crate) fn converge_slow(
     Err(did_not_converge(budget))
 }
 
-/// The fixed point of `pass` on one span, skipping the repeats of a fold cycle
-/// ([`skip_cycle`]).
+/// The fixed point of `pass` on one span, skipping the repeats of a fold cycle or of a fold
+/// that moves a mark ([`skip_cycle`]), in at most [`MAX_SPAN_PASSES`] passes at any length.
 fn converge_span(
     span: &str,
     pass: &dyn Fn(&str) -> Result<String, crate::ErrorRepr>,
     folds: &dyn Fn(char) -> bool,
 ) -> Result<String, crate::ErrorRepr> {
+    span_fixed_point(span, pass, folds).map(|(text, _)| text)
+}
+
+/// [`converge_span`], with the passes it took, the last one confirming.
+fn span_fixed_point(
+    span: &str,
+    pass: &dyn Fn(&str) -> Result<String, crate::ErrorRepr>,
+    folds: &dyn Fn(char) -> bool,
+) -> Result<(String, usize), crate::ErrorRepr> {
     let mut cur = span.to_owned();
-    let budget = pass_budget(span.chars().count() + MAX_SPAN_PASSES);
-    for _ in 0..budget {
+    let budget = pass_budget(MAX_SPAN_PASSES);
+    for passes in 1..=budget {
         let next = pass(&cur)?;
         if next == cur {
-            return Ok(cur);
+            return Ok((cur, passes));
         }
         cur = match skip_cycle(&cur, &next, pass, folds)? {
             Some(skipped) => skipped,
@@ -519,31 +529,39 @@ fn from_runs(runs: &[(char, usize)]) -> String {
         .collect()
 }
 
-/// When the pass `prev` → `next` is a fold cycle eating a run of marks, the string the
-/// cycle leaves once the run is shorter than [`CYCLE_RUN_MIN`]: every pass whose input
-/// still has that many copies is skipped, and ordinary passes take it from there.
+/// When the pass `prev` → `next` only changes the lengths of runs of marks, the string the
+/// same pass leaves once a run it shortens is shorter than [`CYCLE_RUN_MIN`]: every pass
+/// whose input still has that many copies in each run it changes is skipped, and ordinary
+/// passes take it from there. A fold cycle shortens one run: `C` + U+0327 composes to `Ç`,
+/// which folds back to `C`. A fold that moves a mark shortens one run and lengthens
+/// another: `g` + U+0327 composes to `ģ`, which folds to `ġ`, and the U+0307 of `ġ` sorts
+/// after the cedillas, so each pass turns one cedilla of the run into a U+0307 after it.
 ///
-/// The pass must have removed `d` copies of one mark `m` from one run and changed nothing
-/// else, with at least [`CYCLE_RUN_MIN`] copies left. `m` has a nonzero combining class,
-/// is its own NFKD and does not fold. Then, for any length `x` of that run of at least
-/// [`CYCLE_RUN_MIN`], a pass maps the string to `P' m^(x - c) S'`, with `P'`, `S'` and
-/// `c` the same at every `x`:
+/// Every run must keep its character, and at least one must get shorter. The mark `m` of
+/// each run that changes has a nonzero combining class, is its own NFKD and does not fold.
+/// A run that gets shorter loses fewer than [`CYCLE_RUN_MIN`] copies and keeps at least
+/// that many; a run that gets longer has at least that many going in. Then the copies in
+/// the middle of each of those runs pass through a pass unchanged, and what the pass does
+/// at a run's ends does not depend on its length:
 ///
-/// * canonical ordering keeps the copies together, and composition takes at most three
+/// * canonical ordering keeps a run's copies together, and composition takes at most three
 ///   of them, a prefix, into the starter; the first copy it leaves blocks the rest, and
 ///   blocks nothing a copy would not;
-/// * the excluded-composition map of compose-at-lookup can take only the run's first or
+/// * the excluded-composition map of compose-at-lookup can take only a run's first or
 ///   last copy, since no key holds a character twice in a row;
 /// * the fold leaves every copy alone.
+///
+/// So for any lengths of those runs of at least [`CYCLE_RUN_MIN`], a pass gives the same
+/// string around them, and moves each run's length by the same amount.
 ///
 /// That holds for every pass [`converge_slow`] is given: compose-at-lookup then the
 /// fold; the fold then NFC or NFKC; and `skeleton_key`'s case fold, fold and NFKC.
 /// `folds` then covers a case fold as well.
 ///
-/// Where `P'` ends is checked, not assumed: one more pass, on `prev` with the run one
-/// copy longer, must give `next` with the run one copy longer. Then the insertion point
-/// lies inside the run, and a pass at any length `x` gives `next`'s shape with `x - d`
-/// copies, so the cycle is applied as many times as that holds at once.
+/// Where the middle of each run lands is checked, not assumed: one more pass per run that
+/// changes, on `prev` with that run one copy longer, must give `next` with it one copy
+/// longer. Then the pass is applied as many times at once as every run it shortens still
+/// has [`CYCLE_RUN_MIN`] copies going in.
 fn skip_cycle(
     prev: &str,
     next: &str,
@@ -556,39 +574,57 @@ fn skip_cycle(
     if before.len() != after.len() {
         return Ok(None);
     }
-    let mut changed = before
-        .iter()
-        .zip(&after)
-        .enumerate()
-        .filter(|(_, (b, a))| b != a);
-    let Some((run, (&(mark, was), &(still, left)))) = changed.next() else {
+    // `(run, copies before, copies after)` for each run whose length the pass changed.
+    let mut changed = Vec::new();
+    for (run, (&(mark, was), &(still, now))) in before.iter().zip(&after).enumerate() {
+        if mark != still {
+            return Ok(None);
+        }
+        if was != now {
+            changed.push((run, was, now));
+        }
+    }
+    // The passes to skip: each needs `CYCLE_RUN_MIN` copies of every run it shortens going in.
+    let mut passes = None::<usize>;
+    for &(run, was, now) in &changed {
+        let mark = before[run].0;
+        let mut own_nfkd = true;
+        decompose_compatible(mark, |c| own_nfkd &= c == mark);
+        if canonical_combining_class(mark) == 0 || !own_nfkd || folds(mark) {
+            return Ok(None);
+        }
+        if now < was {
+            let taken = was - now;
+            if taken >= CYCLE_RUN_MIN || now < CYCLE_RUN_MIN {
+                return Ok(None);
+            }
+            let here = (now - CYCLE_RUN_MIN) / taken + 1;
+            passes = Some(passes.map_or(here, |p| p.min(here)));
+        } else if was < CYCLE_RUN_MIN {
+            return Ok(None);
+        }
+    }
+    // A pass that shortens no run is not one that ends.
+    let Some(passes) = passes else {
         return Ok(None);
     };
-    let taken = was.saturating_sub(left);
-    if changed.next().is_some()
-        || mark != still
-        || taken == 0
-        || taken >= CYCLE_RUN_MIN
-        || left < CYCLE_RUN_MIN
-    {
-        return Ok(None);
-    }
-    let mut own_nfkd = true;
-    decompose_compatible(mark, |c| own_nfkd &= c == mark);
-    if canonical_combining_class(mark) == 0 || !own_nfkd || folds(mark) {
-        return Ok(None);
-    }
 
-    let mut longer = before;
-    longer[run].1 += 1;
-    let probe = pass(&from_runs(&longer))?;
-    after[run].1 += 1;
-    if probe != from_runs(&after) {
-        return Ok(None);
+    for &(run, _, _) in &changed {
+        let mut longer = before.clone();
+        longer[run].1 += 1;
+        let mut want = after.clone();
+        want[run].1 += 1;
+        if pass(&from_runs(&longer))? != from_runs(&want) {
+            return Ok(None);
+        }
     }
-    // Each pass needs `CYCLE_RUN_MIN` copies going in: skip every pass that has them.
-    let passes = (left - CYCLE_RUN_MIN) / taken + 1;
-    after[run].1 = left - passes * taken;
+    for &(run, was, now) in &changed {
+        after[run].1 = if now < was {
+            now - passes * (was - now)
+        } else {
+            now + passes * (now - was)
+        };
+    }
     Ok(Some(from_runs(&after)))
 }
 
@@ -1202,10 +1238,12 @@ mod tests {
 
     /// `skip_cycle` jumps over passes; the result must be the one the passes reach. The
     /// three cycles the tables hold ([`every_fold_cycle_is_a_self_loop`]), plus a
-    /// precomposed and a cross-script way in, at run lengths either side of
+    /// precomposed and a cross-script way in, and the fold that moves a cedilla of a run
+    /// after `g` to a U+0307 after the run, at run lengths either side of
     /// `CYCLE_RUN_MIN` and the pass cap, with context the skip must carry unchanged: a
     /// mark of a higher class after the run, a second run the first one blocks, a
-    /// spacing mark that starts a run of its own, and a second cluster.
+    /// spacing mark that starts a run of its own, and a second cluster. The texts hold no
+    /// digit, so the digit policy cannot change them.
     #[test]
     fn skipping_a_fold_cycle_matches_the_pass_by_pass_fixed_point() {
         let cycles = [
@@ -1214,6 +1252,7 @@ mod tests {
             ('i', '\u{309}'),
             ('\u{C7}', '\u{327}'),
             ('\u{4AA}', '\u{327}'),
+            ('g', '\u{327}'),
         ];
         for (base, mark) in cycles {
             for n in 0..40 {
@@ -1225,13 +1264,11 @@ mod tests {
                     format!("{base}{run}\u{9BE}{run}"),
                     format!("{base}{run} {base}{run}{run}\u{301}"),
                 ] {
-                    for policy in ["numeric", "tr39", "preserve"] {
-                        assert_eq!(
-                            normalize_confusables(&text, "latin", policy).unwrap(),
-                            fixed_point_by_passes(&text, "latin", policy),
-                            "{text:?} ({policy})"
-                        );
-                    }
+                    assert_eq!(
+                        normalize_confusables(&text, "latin", "numeric").unwrap(),
+                        fixed_point_by_passes(&text, "latin", "numeric"),
+                        "{text:?}"
+                    );
                 }
             }
         }
@@ -1241,7 +1278,12 @@ mod tests {
     /// reach the fixed point its passes reach too.
     #[test]
     fn the_presets_slow_path_matches_their_passes() {
-        let cycles = [('C', '\u{327}'), ('c', '\u{327}'), ('i', '\u{309}')];
+        let cycles = [
+            ('C', '\u{327}'),
+            ('c', '\u{327}'),
+            ('i', '\u{309}'),
+            ('g', '\u{327}'),
+        ];
         for (base, mark) in cycles {
             for n in [0, 7, 8, 9, 17, 39] {
                 let run: String = std::iter::repeat_n(mark, n).collect();
@@ -1341,10 +1383,10 @@ mod tests {
         assert_did_not_converge(converge_span("abc", &never_settles(&calls), &|_| false));
     }
 
-    /// A span's budget is one pass per character and `MAX_SPAN_PASSES` more, and a pass
-    /// that never settles uses all of it and no more.
+    /// A span's budget is `MAX_SPAN_PASSES` at every length, and a pass that never settles
+    /// uses all of it and no more.
     #[test]
-    fn a_span_has_a_pass_per_character_and_a_constant() {
+    fn a_span_has_the_same_pass_budget_at_every_length() {
         let counts: Vec<usize> = [1, 10, 1_000]
             .into_iter()
             .map(|len| {
@@ -1354,98 +1396,211 @@ mod tests {
                 calls.get()
             })
             .collect();
-        assert_eq!(
-            counts,
-            [
-                1 + MAX_SPAN_PASSES,
-                10 + MAX_SPAN_PASSES,
-                1_000 + MAX_SPAN_PASSES
-            ]
-        );
+        assert_eq!(counts, [MAX_SPAN_PASSES; 3]);
     }
 
-    /// Why the span budget cannot be a constant. `g` + U+0327 composes to `ģ`, which
-    /// folds to `ġ`: each pass turns one cedilla of a stack into a U+0307, and the
-    /// changes span two runs, so [`skip_cycle`] declines. The passes a stack needs grow
-    /// with its length, and fit one per character.
+    /// The presets' pass: the fold, then the normal form `form`.
+    fn fold_then(
+        script: &'static str,
+        form: &'static str,
+        policy: DigitPolicy,
+    ) -> impl Fn(&str) -> Result<String, crate::ErrorRepr> {
+        move |text| {
+            let mut folded = String::new();
+            normalize_confusables_into(text, script, policy, &mut folded)?;
+            let mut out = String::new();
+            crate::normalize::normalize_into(&folded, form, &mut out)?;
+            Ok(out)
+        }
+    }
+
+    /// The passes `pass` takes from `span` one at a time with no cap, the last one
+    /// confirming, and the fixed point they reach.
+    fn passes_by_hand(
+        span: &str,
+        pass: &dyn Fn(&str) -> Result<String, crate::ErrorRepr>,
+    ) -> (usize, String) {
+        let mut cur = span.to_owned();
+        let mut passes = 0;
+        loop {
+            passes += 1;
+            let next = pass(&cur).unwrap();
+            if next == cur {
+                return (passes, cur);
+            }
+            cur = next;
+        }
+    }
+
+    /// `g` + U+0327 composes to `ģ`, which folds to `ġ`: each pass turns one cedilla of a
+    /// stack into a U+0307, so a pass changes two runs. The passes a stack takes, and the
+    /// calls of the pass, are the same at every length, under the fold's own pass and the
+    /// presets' fold-then-NFC pass.
     #[test]
-    fn a_fold_that_moves_a_mark_takes_a_pass_per_copy() {
+    fn a_fold_that_moves_a_mark_takes_the_same_passes_at_every_length() {
         let folds = folds("latin", false, false);
         let fold = fold_pass("latin", "numeric");
-        let needed = |n: usize| {
-            let span: String = std::iter::once('g')
-                .chain(std::iter::repeat_n('\u{327}', n))
-                .collect();
-            let budget = (1..=n + MAX_SPAN_PASSES)
-                .find(|&budget| {
-                    with_pass_budget(budget, || converge_span(&span, &fold, &folds)).is_ok()
-                })
-                .unwrap_or_else(|| panic!("g + {n} cedillas did not settle"));
-            assert!(budget > n, "g + {n} cedillas settled in {budget} passes");
-            budget
-        };
-        assert_eq!(needed(40) - needed(20), 20);
+        let then_nfc = fold_then("latin", "NFC", DigitPolicy::Numeric);
+        let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] = [&fold, &then_nfc];
+        for pass in passes {
+            let cost = |n: usize| {
+                let span: String = std::iter::once('g')
+                    .chain(std::iter::repeat_n('\u{327}', n))
+                    .collect();
+                let calls = std::cell::Cell::new(0);
+                let counted = |text: &str| {
+                    calls.set(calls.get() + 1);
+                    pass(text)
+                };
+                let (settled, taken) = span_fixed_point(&span, &counted, &folds)
+                    .unwrap_or_else(|e| panic!("g + {n} cedillas: {e:?}"));
+                let dots: String = std::iter::repeat_n('\u{307}', n - 1).collect();
+                assert_eq!(settled, format!("\u{121}{dots}"), "g + {n} cedillas");
+                (taken, calls.get())
+            };
+            let costs: Vec<(usize, usize)> = [40, 400, 4_000].into_iter().map(cost).collect();
+            assert_eq!(costs, [costs[0]; 3]);
+        }
         let settled =
             normalize_confusables(&format!("g{}", "\u{327}".repeat(200)), "latin", "numeric")
                 .unwrap();
         assert_eq!(settled, format!("\u{121}{}", "\u{307}".repeat(199)));
+        assert!(!is_confusable(&settled, "latin").unwrap());
     }
 
-    /// The worst span the tables allow settles inside that budget: a source that folds to
-    /// a cycle's base, then a run of the cycle's mark, at every length either side of
-    /// `CYCLE_RUN_MIN`, under the fold's own pass and the presets' fold-then-normal-form
-    /// pass. The worst takes 11 passes, under the second: the pass that composes
-    /// the first copy, the pass the skip starts from, the seven copies the skip leaves,
-    /// the fold of the last composite, and the pass that confirms.
-    #[test]
-    fn the_longest_fold_cycle_fits_the_span_budget() {
-        let mut worst = (0, String::new());
-        for (base, mark) in [
-            ('C', '\u{327}'),
-            ('\u{C7}', '\u{327}'),
-            ('\u{4AA}', '\u{327}'),
-            ('c', '\u{327}'),
-            ('i', '\u{309}'),
-            ('\u{456}', '\u{309}'),
-        ] {
-            for n in 0..64 {
-                let span: String = std::iter::once(base)
-                    .chain(std::iter::repeat_n(mark, n))
-                    .collect();
-                for policy in [
-                    DigitPolicy::Numeric,
-                    DigitPolicy::Tr39,
-                    DigitPolicy::Preserve,
-                ] {
-                    let tr39 = policy == DigitPolicy::Tr39;
-                    let preserve = policy == DigitPolicy::Preserve;
-                    let folds = folds("latin", tr39, preserve);
-                    let fold = fold_pass("latin", policy.as_token());
-                    let then_nfc = |text: &str| {
-                        let mut folded = String::new();
-                        normalize_confusables_into(text, "latin", policy, &mut folded)?;
-                        let mut out = String::new();
-                        crate::normalize::normalize_into(&folded, "NFC", &mut out)?;
-                        Ok(out)
-                    };
-                    let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] =
-                        [&fold, &then_nfc];
-                    for pass in passes {
-                        // The smallest budget that settles it is the passes it takes.
-                        let needed = (1..=MAX_SPAN_PASSES)
-                            .find(|&budget| {
-                                with_pass_budget(budget, || converge_span(&span, pass, &folds))
-                                    .is_ok()
-                            })
-                            .unwrap_or_else(|| panic!("{span:?} ({policy:?}) did not settle"));
-                        if needed > worst.0 {
-                            worst = (needed, format!("{span:?} ({policy:?})"));
+    /// Every span of a base and a run of one mark that the tables allow and whose passes
+    /// grow with the run, under the fold's own pass or the presets' fold-then-NFC pass:
+    /// `(script, base, mark)`. A base is a table key, the key with one of its marks left
+    /// out, or a key that folds to one of those.
+    fn growing_spans() -> &'static [(&'static str, char, char)] {
+        static SPANS: std::sync::OnceLock<Vec<(&'static str, char, char)>> =
+            std::sync::OnceLock::new();
+        SPANS.get_or_init(|| {
+            use std::collections::{BTreeMap, BTreeSet};
+            use unicode_normalization::UnicodeNormalization;
+
+            let mut growing = Vec::new();
+            for script in ["latin", "cyrillic", "arabic", "hebrew"] {
+                let map = tables::resolve_confusable_map(script).unwrap();
+                let mut marks: BTreeMap<char, BTreeSet<char>> = BTreeMap::new();
+                for (&key, _) in map.entries() {
+                    let nfd: Vec<char> = std::iter::once(key).nfd().collect();
+                    for (i, &mark) in nfd.iter().enumerate().skip(1) {
+                        let rest: String = nfd
+                            .iter()
+                            .enumerate()
+                            .filter(|&(j, _)| j != i)
+                            .map(|(_, &c)| c)
+                            .nfc()
+                            .collect();
+                        let mut chars = rest.chars();
+                        if let (Some(base), None) = (chars.next(), chars.next()) {
+                            marks.entry(base).or_default().insert(mark);
+                            marks.entry(key).or_default().insert(mark);
                         }
                     }
                 }
+                let mut spans: BTreeSet<(char, char)> = marks
+                    .iter()
+                    .flat_map(|(&base, ms)| ms.iter().map(move |&m| (base, m)))
+                    .collect();
+                for (&key, value) in map.entries() {
+                    if let Some(ms) = value.chars().last().and_then(|v| marks.get(&v)) {
+                        spans.extend(ms.iter().map(|&m| (key, m)));
+                    }
+                }
+                let fold = fold_pass(script, "numeric");
+                let then_nfc = fold_then(script, "NFC", DigitPolicy::Numeric);
+                let passes: [&dyn Fn(&str) -> Result<String, crate::ErrorRepr>; 2] =
+                    [&fold, &then_nfc];
+                for (base, mark) in spans {
+                    let span = |n: usize| -> String {
+                        std::iter::once(base)
+                            .chain(std::iter::repeat_n(mark, n))
+                            .collect()
+                    };
+                    if passes.iter().any(|pass| {
+                        passes_by_hand(&span(16), pass).0 > passes_by_hand(&span(8), pass).0
+                    }) {
+                        growing.push((script, base, mark));
+                    }
+                }
+            }
+            growing
+        })
+    }
+
+    /// The tables' spans whose passes grow with a run of one mark, and the budget. Each
+    /// folds to one of the three fold cycles ([`every_fold_cycle_is_a_self_loop`]) or to
+    /// the fold that moves a mark, `g` + U+0327, by way of a precomposed or cross-script
+    /// base. [`skip_cycle`] skips every one, under the fold's own pass and the presets'
+    /// fold-then-NFC pass: each settles at the fixed point its passes reach at each length
+    /// either side of where a run reaches [`CYCLE_RUN_MIN`] and of where the skip can start,
+    /// and in no more passes at 64 marks than at 40. The spans hold no digit, so the digit
+    /// policy cannot change them.
+    ///
+    /// The worst takes 19 passes, under the fold-then-NFC pass, on `g` and 16 cedillas: by
+    /// the time the run of U+0307 holds [`CYCLE_RUN_MIN`] copies, fewer than that many
+    /// cedillas are left to skip, and the passes take them one at a time.
+    #[test]
+    fn every_span_whose_passes_grow_with_a_run_is_skipped() {
+        use std::collections::BTreeSet;
+        use unicode_normalization::UnicodeNormalization;
+
+        let spans = growing_spans();
+        let roots: BTreeSet<(&str, char, char)> = spans
+            .iter()
+            .map(|&(script, base, mark)| {
+                let folded = passes_by_hand(&base.to_string(), &fold_pass(script, "numeric")).1;
+                let last = folded.chars().last().unwrap();
+                (script, std::iter::once(last).nfd().next().unwrap(), mark)
+            })
+            .collect();
+        assert_eq!(
+            roots.into_iter().collect::<Vec<_>>(),
+            [
+                ("latin", 'C', '\u{327}'),
+                ("latin", 'c', '\u{327}'),
+                ("latin", 'g', '\u{327}'),
+                ("latin", 'i', '\u{309}'),
+            ]
+        );
+        assert_eq!(spans.len(), 150);
+
+        let mut worst = (0, String::new());
+        for &(script, base, mark) in spans {
+            let folds = folds(script, false, false);
+            let fold = fold_pass(script, "numeric");
+            let then_nfc = fold_then(script, "NFC", DigitPolicy::Numeric);
+            let passes: [(&str, &dyn Fn(&str) -> Result<String, crate::ErrorRepr>); 2] =
+                [("fold", &fold), ("fold then NFC", &then_nfc)];
+            for (name, pass) in passes {
+                let mut taken_at = |n: usize| {
+                    let span: String = std::iter::once(base)
+                        .chain(std::iter::repeat_n(mark, n))
+                        .collect();
+                    let (got, taken) = span_fixed_point(&span, pass, &folds).unwrap_or_else(|e| {
+                        panic!("{base:?} + {n} x {mark:?} ({script}, {name}): {e:?}")
+                    });
+                    if n < 40 {
+                        assert_eq!(
+                            got,
+                            passes_by_hand(&span, pass).1,
+                            "{base:?} + {n} x {mark:?} ({script}, {name})"
+                        );
+                    }
+                    if taken > worst.0 {
+                        worst = (taken, format!("{span:?} ({name})"));
+                    }
+                    taken
+                };
+                for n in [0, 1, 2, 7, 8, 9, 15, 16, 17, 18, 24] {
+                    taken_at(n);
+                }
+                assert_eq!(taken_at(64), taken_at(40), "{base:?} x {mark:?} ({name})");
             }
         }
-        assert_eq!(worst.0, 11, "{worst:?}");
+        assert_eq!(worst.0, 19, "{worst:?}");
         assert!(worst.0 < MAX_SPAN_PASSES);
     }
 

@@ -59,6 +59,8 @@ SHAPES: list[tuple[str, str, str]] = [
     ("ellipsis in a word", "", "a" + chr(0x2026)),
     ("enclosing marks", "a", chr(0x20DD)),
     ("combining marks", "a", chr(0x301)),
+    # `g` + U+0327 folds to `g` + U+0307, and the fold moved one cedilla a pass (#1354).
+    ("cedillas the fold moves", "g", chr(0x327)),
     ("strike marks", "", "a" + chr(0x336)),
     # One payload per two characters: fewer, and an insert per payload stays under the bound
     # at this size, which is how `findings.insert(0, ..)` hid (#1246).
